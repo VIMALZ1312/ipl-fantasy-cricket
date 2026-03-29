@@ -1,7 +1,7 @@
-import D11App from "./FantasyCricket";
+import FantasyCricket from "./FantasyCricket";
 
 function App() {
-  return <D11App />;
+  return <FantasyCricket />;
 }
 
 export default App;
