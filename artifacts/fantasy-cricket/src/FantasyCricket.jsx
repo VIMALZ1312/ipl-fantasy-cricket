@@ -133,34 +133,52 @@ function parseJSON(raw){
 /* ── STORAGE ──────────────────────────────────────────────────────────── */
 const ST={
   async save(id,data){try{const r=localStorage.setItem("fc_"+id,JSON.stringify(data));return r!=null;}catch{return false;}},
-  async load(id){try{const r=JSON.parse(localStorage.getItem("fc_"+id)||"null");return r;}catch{return null;}},
+  async load(id){try{const r={value:localStorage.getItem("fc_"+id)};return r?.value?JSON.parse(r.value):null;}catch{return null;}},
   async del(id){try{localStorage.removeItem("fc_"+id);}catch{}},
 };
 
 const LEAGUE_REGISTRY={};
 function genCode(){const c="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";return Array.from({length:6},()=>c[Math.floor(Math.random()*c.length)]).join("");}
+
+/* Encode/decode league for URL - the link IS the storage for cross-session sharing */
+function lgEncode(lg){
+  try{
+    // Strip large selected arrays to keep URL compact; keep metadata + team basics
+    const slim={...lg,teams:lg.teams.map(t=>({...t,selected:undefined}))};
+    return btoa(unescape(encodeURIComponent(JSON.stringify(slim))));
+  }catch{return "";}
+}
+function lgDecode(s){try{return JSON.parse(decodeURIComponent(escape(atob(s))));}catch{return null;}}
+
 const LG={
   async save(lg){
     LEAGUE_REGISTRY[lg.code]=JSON.parse(JSON.stringify(lg));
-    // Persist in multiple storage tiers silently
+    // Best-effort storage — cross-session sharing relies on the URL link
     try{}catch{}
     try{localStorage.setItem("lg_"+lg.code,JSON.stringify(lg));}catch{}
-    try{
-      const idx=JSON.parse(localStorage.getItem("my_leagues") || "null");
-      const codes=idx?.value?JSON.parse(idx.value):[];
-      if(!codes.includes(lg.code))localStorage.setItem("my_leagues",JSON.stringify([...codes,lg.code]));
-    }catch{}
     return true;
   },
   async load(code){
     const k=code.toUpperCase().trim();
+    // 1. In-memory (same session)
     if(LEAGUE_REGISTRY[k])return JSON.parse(JSON.stringify(LEAGUE_REGISTRY[k]));
+    // 2. Shared storage (works if on same Claude.ai instance)
     try{const r={value:localStorage.getItem("lg_"+k)};if(r?.value){const d=JSON.parse(r.value);LEAGUE_REGISTRY[k]=d;return d;}}catch{}
+    // 3. Personal storage backup
     try{const r={value:localStorage.getItem("lg_"+k)};if(r?.value){const d=JSON.parse(r.value);LEAGUE_REGISTRY[k]=d;return d;}}catch{}
     return null;
   },
 };
-function getShareLink(code){try{const b=window.location.href.split("?")[0];return b+"?join="+code;}catch{return "?join="+code;}}
+
+/* Share link embeds compact league data so recipients can join cross-session */
+function getShareLink(lg){
+  try{
+    const base=window.location.href.split("?")[0];
+    const enc=typeof lg==="object"?lgEncode(lg):"";
+    const code=typeof lg==="object"?lg.code:lg;
+    return base+"?join="+code+(enc?"&lg="+enc:"");
+  }catch{return "?join="+(typeof lg==="object"?lg.code:lg);}
+}
 
 /* ── DEMO TEAMS ───────────────────────────────────────────────────────── */
 function buildDemoTeams(match){
@@ -276,7 +294,19 @@ export default function App(){
     try{
       const p=new URLSearchParams(window.location.search);
       const jc=p.get("join");
-      if(jc&&/^[A-Z0-9]{6}$/i.test(jc)){setAutoJoinCode(jc.toUpperCase());}
+      const lgParam=p.get("lg");
+      if(jc&&/^[A-Z0-9]{6}$/i.test(jc)){
+        const code=jc.toUpperCase();
+        setAutoJoinCode(code);
+        // Decode league from URL — this is the primary cross-session mechanism
+        if(lgParam){
+          const decoded=lgDecode(lgParam);
+          if(decoded&&decoded.code){
+            LEAGUE_REGISTRY[decoded.code]=decoded;
+            LG.save(decoded); // best-effort persist
+          }
+        }
+      }
     }catch{}
   },[]);
 
@@ -419,7 +449,7 @@ export default function App(){
     if(!lgForm.owner.trim()){setLgErr("Enter your name.");return;}
     setLgLoading(true);setLgErr("");
     const existing=await LG.load(lgForm.code);
-    if(!existing){setLgErr("League not found. Check the code.");setLgLoading(false);return;}
+    if(!existing){setLgErr("League not found. Ask the creator to share the invite link (not just the code) - the link carries the league data.");setLgLoading(false);return;}
     if(existing.matchId!==match?.m){setLgErr("This code is for a different match: "+existing.matchTitle);setLgLoading(false);return;}
     if(isMatchStarted(match)){setLgErr("Match started - league closed to new members.");setLgLoading(false);return;}
     if(existing.teams.length>=existing.maxTeams){setLgErr("League is full ("+existing.maxTeams+"/"+existing.maxTeams+").");setLgLoading(false);return;}
@@ -951,7 +981,7 @@ export default function App(){
               <button onClick={()=>copyText(league.code,"code")} style={{background:copied==="code"?"rgba(45,212,191,0.15)":"rgba(255,255,255,0.08)",border:"none",borderRadius:6,padding:"5px 10px",color:copied==="code"?"#2DD4BF":"#8B949E",fontSize:10,fontWeight:600,cursor:"pointer"}}>
                 {copied==="code"?"Copied!":"Copy Code"}
               </button>
-              <button onClick={()=>copyText(getShareLink(league.code),"link")} style={{background:copied==="link"?"rgba(99,102,241,0.15)":"rgba(255,255,255,0.08)",border:"none",borderRadius:6,padding:"5px 10px",color:copied==="link"?"#818CF8":"#8B949E",fontSize:10,fontWeight:600,cursor:"pointer"}}>
+              <button onClick={()=>copyText(getShareLink(league),"link")} style={{background:copied==="link"?"rgba(99,102,241,0.15)":"rgba(255,255,255,0.08)",border:"none",borderRadius:6,padding:"5px 10px",color:copied==="link"?"#818CF8":"#8B949E",fontSize:10,fontWeight:600,cursor:"pointer"}}>
                 {copied==="link"?"Link Copied!":"Copy Link"}
               </button>
             </div>
@@ -1012,7 +1042,7 @@ export default function App(){
         {!matchStarted&&spotsLeft>0&&(
           <div style={{padding:"12px 14px 24px",background:th.card,borderTop:"1px solid "+th.sep,textAlign:"center"}}>
             <div style={{fontSize:11,color:th.t2,marginBottom:8}}>Share code <span style={{fontFamily:"'DM Mono',monospace",fontWeight:700,color:th.t1,letterSpacing:"2px"}}>{league.code}</span> to invite friends</div>
-            <button onClick={()=>copyText(getShareLink(league.code),"link2")} style={{...btn(copied==="link2"?th.success:th.accent,{width:"100%",padding:"10px"})}}>
+            <button onClick={()=>copyText(getShareLink(league),"link2")} style={{...btn(copied==="link2"?th.success:th.accent,{width:"100%",padding:"10px"})}}>
               {copied==="link2"?"Link Copied!":"Copy Invite Link"}
             </button>
           </div>
