@@ -1,36 +1,14 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 
-/* ── FONTS (DM Sans  -  clean, modern, editorial) ─────────────────────── */
-const GFONT = "@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&display=swap');";
-const FONT = {fontFamily:"'DM Sans',system-ui,sans-serif"};
+const GFONT="@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&display=swap');";
+const FONT={fontFamily:"'DM Sans',system-ui,sans-serif"};
 
-/* ── THEME  -  warm ivory + dark navy + soft indigo ────────────────────── */
-const TH = {
-  dark:{
-    bg:"#0D1117", card:"#161B22", card2:"#21262D", hdr:"#161B22",
-    t1:"#E6EDF3", t2:"#8B949E", t3:"#484F58",
-    brd:"rgba(240,246,252,0.08)", sep:"rgba(240,246,252,0.06)",
-    selBg:"rgba(99,102,241,0.14)", selBrd:"#818CF8",
-    inp:"#21262D", inpBrd:"rgba(240,246,252,0.14)",
-    accent:"#818CF8", accentBg:"rgba(99,102,241,0.15)",
-    success:"#2DD4BF", successBg:"rgba(45,212,191,0.12)",
-    warn:"#FCD34D", warnBg:"rgba(252,211,77,0.12)",
-    danger:"#F87171", pill:"rgba(240,246,252,0.07)",
-  },
-  light:{
-    bg:"#F7F5F0", card:"#FFFFFF", card2:"#F0EDE8", hdr:"#0D1117",
-    t1:"#1C1917", t2:"#78716C", t3:"#A8A29E",
-    brd:"rgba(28,25,23,0.08)", sep:"rgba(28,25,23,0.05)",
-    selBg:"rgba(99,102,241,0.07)", selBrd:"#6366F1",
-    inp:"#F0EDE8", inpBrd:"rgba(28,25,23,0.12)",
-    accent:"#6366F1", accentBg:"rgba(99,102,241,0.08)",
-    success:"#0D9488", successBg:"rgba(13,148,136,0.08)",
-    warn:"#B45309", warnBg:"rgba(180,83,9,0.08)",
-    danger:"#DC2626", pill:"rgba(28,25,23,0.05)",
-  },
+const TH={
+  dark:{bg:"#0D1117",card:"#161B22",card2:"#21262D",hdr:"#161B22",t1:"#E6EDF3",t2:"#8B949E",t3:"#484F58",brd:"rgba(240,246,252,0.08)",sep:"rgba(240,246,252,0.06)",selBg:"rgba(99,102,241,0.14)",selBrd:"#818CF8",inp:"#21262D",inpBrd:"rgba(240,246,252,0.14)",accent:"#818CF8",accentBg:"rgba(99,102,241,0.15)",success:"#2DD4BF",successBg:"rgba(45,212,191,0.12)",warn:"#FCD34D",warnBg:"rgba(252,211,77,0.12)",danger:"#F87171",pill:"rgba(240,246,252,0.07)"},
+  light:{bg:"#F7F5F0",card:"#FFFFFF",card2:"#F0EDE8",hdr:"#0D1117",t1:"#1C1917",t2:"#78716C",t3:"#A8A29E",brd:"rgba(28,25,23,0.08)",sep:"rgba(28,25,23,0.05)",selBg:"rgba(99,102,241,0.07)",selBrd:"#6366F1",inp:"#F0EDE8",inpBrd:"rgba(28,25,23,0.12)",accent:"#6366F1",accentBg:"rgba(99,102,241,0.08)",success:"#0D9488",successBg:"rgba(13,148,136,0.08)",warn:"#B45309",warnBg:"rgba(180,83,9,0.08)",danger:"#DC2626",pill:"rgba(28,25,23,0.05)"},
 };
 
-/* ── SQUADS ──────────────────────────────────────────────────────────── */
+/* ── SQUADS ── */
 const P=(n,r,c,os=false)=>({n,r,c,os});
 const SQUADS={
   RCB:[P("Phil Salt","WK",9.5,true),P("Jitesh Sharma","WK",8.0),P("Virat Kohli","BAT",10.5),P("Rajat Patidar","BAT",9.5),P("Devdutt Padikkal","BAT",8.5),P("Venkatesh Iyer","BAT",8.5),P("Jacob Bethell","BAT",8.5,true),P("Tim David","AR",9.5,true),P("Krunal Pandya","AR",9.0),P("Romario Shepherd","AR",8.5,true),P("Swapnil Singh","AR",7.0),P("Mangesh Yadav","AR",7.0),P("Josh Hazlewood","BWL",9.5,true),P("Bhuvneshwar Kumar","BWL",8.5),P("Nuwan Thushara","BWL",8.0,true),P("Suyash Sharma","BWL",7.5),P("Yash Dayal","BWL",7.5),P("Rasikh Salam","BWL",7.0)],
@@ -45,7 +23,7 @@ const SQUADS={
   LSG:[P("Rishabh Pant","WK",10.0),P("Nicholas Pooran","WK",9.5,true),P("Josh Inglis","WK",8.5,true),P("Mukul Choudhary","WK",7.0),P("Aiden Markram","BAT",9.0,true),P("Ayush Badoni","BAT",8.0),P("Abdul Samad","BAT",8.0),P("Himmat Singh","BAT",7.0),P("Mitchell Marsh","AR",9.5,true),P("Wanindu Hasaranga","AR",9.0,true),P("Shahbaz Ahmed","AR",8.0),P("Arshin Kulkarni","AR",7.5),P("Digvesh Rathi","AR",7.5),P("Mohammed Shami","BWL",9.5),P("Mayank Yadav","BWL",8.5),P("Avesh Khan","BWL",8.5),P("Mohsin Khan","BWL",8.0),P("Anrich Nortje","BWL",8.5,true),P("Arjun Tendulkar","BWL",7.0),P("Naman Tiwari","BWL",7.0)],
 };
 
-/* ── SCHEDULE ─────────────────────────────────────────────────────────── */
+/* ── SCHEDULE ── */
 const SC=[
   {m:1,d:"Mar 28",t1:"RCB",t2:"SRH",v:"Chinnaswamy, Bengaluru",hh:19,mm:30},{m:2,d:"Mar 29",t1:"MI",t2:"KKR",v:"Wankhede, Mumbai",hh:19,mm:30},{m:3,d:"Mar 30",t1:"RR",t2:"CSK",v:"Barsapara, Guwahati",hh:19,mm:30},{m:4,d:"Mar 31",t1:"PBKS",t2:"GT",v:"MYS, Chandigarh",hh:19,mm:30},{m:5,d:"Apr 01",t1:"LSG",t2:"DC",v:"Ekana, Lucknow",hh:19,mm:30},{m:6,d:"Apr 02",t1:"KKR",t2:"SRH",v:"Eden Gardens, Kolkata",hh:19,mm:30},{m:7,d:"Apr 03",t1:"CSK",t2:"PBKS",v:"Chepauk, Chennai",hh:19,mm:30},{m:8,d:"Apr 04",t1:"DC",t2:"MI",v:"Arun Jaitley, Delhi",hh:15,mm:30},{m:9,d:"Apr 04",t1:"GT",t2:"RR",v:"NM Stadium, Ahmedabad",hh:19,mm:30},{m:10,d:"Apr 05",t1:"SRH",t2:"LSG",v:"RGI Stadium, Hyderabad",hh:15,mm:30},
   {m:11,d:"Apr 05",t1:"RCB",t2:"CSK",v:"Chinnaswamy, Bengaluru",hh:19,mm:30},{m:12,d:"Apr 06",t1:"KKR",t2:"PBKS",v:"Eden Gardens, Kolkata",hh:19,mm:30},{m:13,d:"Apr 07",t1:"RR",t2:"MI",v:"Barsapara, Guwahati",hh:19,mm:30},{m:14,d:"Apr 08",t1:"DC",t2:"GT",v:"Arun Jaitley, Delhi",hh:19,mm:30},{m:15,d:"Apr 09",t1:"KKR",t2:"LSG",v:"Eden Gardens, Kolkata",hh:19,mm:30},{m:16,d:"Apr 10",t1:"RR",t2:"RCB",v:"Barsapara, Guwahati",hh:19,mm:30},{m:17,d:"Apr 11",t1:"PBKS",t2:"SRH",v:"MYS, Chandigarh",hh:15,mm:30},{m:18,d:"Apr 11",t1:"CSK",t2:"DC",v:"Chepauk, Chennai",hh:19,mm:30},{m:19,d:"Apr 12",t1:"LSG",t2:"GT",v:"Ekana, Lucknow",hh:15,mm:30},{m:20,d:"Apr 12",t1:"MI",t2:"RCB",v:"Wankhede, Mumbai",hh:19,mm:30},
@@ -56,7 +34,7 @@ const SC=[
   {m:61,d:"May 20",t1:"KKR",t2:"MI",v:"Eden Gardens, Kolkata",hh:19,mm:30},{m:62,d:"May 21",t1:"CSK",t2:"GT",v:"Chepauk, Chennai",hh:19,mm:30},{m:63,d:"May 22",t1:"SRH",t2:"RCB",v:"RGI Stadium, Hyderabad",hh:19,mm:30},{m:64,d:"May 23",t1:"LSG",t2:"GT",v:"Ekana, Lucknow",hh:19,mm:30},{m:65,d:"May 24",t1:"KKR",t2:"DC",v:"Eden Gardens, Kolkata",hh:15,mm:30},{m:66,d:"May 24",t1:"MI",t2:"RR",v:"Wankhede, Mumbai",hh:19,mm:30},
 ];
 
-/* ── CONSTANTS ────────────────────────────────────────────────────────── */
+/* ── CONSTANTS ── */
 const BUDGET=100.0;
 const ROLE_LIM={WK:[1,4],BAT:[3,8],AR:[1,4],BWL:[3,6]};
 const ROLE_ICO={WK:"🧤",BAT:"🏏",AR:"⚡",BWL:"🎳"};
@@ -64,52 +42,37 @@ const TC={RCB:"#c8102e",SRH:"#ff6b00",MI:"#0057a8",KKR:"#6b3fa0",CSK:"#c9a227",R
 const RC={WK:"#D97706",BAT:"#6366F1",AR:"#8B5CF6",BWL:"#0EA5E9"};
 const MON={Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
 
-/* ── TIME HELPERS ─────────────────────────────────────────────────────── */
-function startUTC(s){const[mon,day]=s.d.split(" ");return new Date(Date.UTC(2026,MON[mon],+day,s.hh-5,s.mm-30));}
+/* ── HELPERS ── */
+function startUTC(s){const[m,d]=s.d.split(" ");return new Date(Date.UTC(2026,MON[m],+d,s.hh-5,s.mm-30));}
 function lockUTC(s){const d=new Date(startUTC(s));d.setMinutes(d.getMinutes()-5);return d;}
 function isLocked(s){return s?Date.now()>=lockUTC(s).getTime():false;}
-function isMatchStarted(s){return s?Date.now()>=startUTC(s).getTime():false;}
+function isStarted(s){return s?Date.now()>=startUTC(s).getTime():false;}
 function secsLeft(s){if(!s)return null;const ms=lockUTC(s).getTime()-Date.now();return ms>0?Math.floor(ms/1000):0;}
 function secsToStart(s){if(!s)return 0;const ms=startUTC(s).getTime()-Date.now();return ms>0?Math.floor(ms/1000):0;}
 function fmtCD(s){if(!s||s<=0)return"LOCKED";if(s>3600)return Math.floor(s/3600)+"h "+String(Math.floor((s%3600)/60)).padStart(2,"0")+"m";return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
-function fmtStart(s){const sec=secsToStart(s);if(sec<=0)return"Starting soon";if(sec>86400){const d=Math.floor(sec/86400);const h=Math.floor((sec%86400)/3600);return d+"d "+h+"h";}if(sec>3600)return Math.floor(sec/3600)+"h "+String(Math.floor((sec%3600)/60)).padStart(2,"0")+"m";return String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");}
+function fmtStart(s){const sec=secsToStart(s);if(sec<=0)return"Starting soon";if(sec>86400){return Math.floor(sec/86400)+"d "+Math.floor((sec%86400)/3600)+"h";}if(sec>3600)return Math.floor(sec/3600)+"h "+String(Math.floor((sec%3600)/60)).padStart(2,"0")+"m";return String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");}
 function dispT(s){return s.hh===15?"3:30 PM":"7:30 PM";}
 
-/* ── SCORING ──────────────────────────────────────────────────────────── */
+/* ── SCORING ── */
 function calcPts(stats){
   if(!stats)return{base:4,log:[{l:"Playing XI",p:4}]};
   let pts=4;const log=[{l:"Playing XI",p:4}];
   const{didBat=false,runs=0,balls=0,fours=0,sixes=0,isOut=false,didBowl=false,wickets=0,overs=0,runsConceded=0,maidens=0,lbwBowled=0,catches=0,stumpings=0,roDirect=0,roIndirect=0}=stats;
-  if(didBat||balls>0){
-    if(runs){pts+=runs;log.push({l:runs+" runs",p:runs});}
-    if(fours){pts+=fours;log.push({l:fours+"x4",p:fours});}
-    if(sixes){pts+=sixes*2;log.push({l:sixes+"x6",p:sixes*2});}
-    const ms=runs>=100?[16,"Century"]:runs>=75?[12,"75+"]:runs>=50?[8,"50+"]:runs>=25?[4,"25+"]:null;
-    if(ms){pts+=ms[0];log.push({l:ms[1],p:ms[0]});}
-    if(runs===0&&isOut){pts-=2;log.push({l:"Duck",p:-2});}
-    if(balls>=10){const sr=runs/balls*100;const sp=sr>170?6:sr>150?4:sr>130?2:sr<50?-6:sr<60?-4:sr<=70?-2:0;if(sp){pts+=sp;log.push({l:"SR "+sr.toFixed(0),p:sp});}}
-  }
-  if(didBowl||overs>0||wickets>0){
-    if(wickets){pts+=wickets*25;log.push({l:wickets+"w",p:wickets*25});}
-    if(lbwBowled){pts+=lbwBowled*8;log.push({l:"LBW/Bowled",p:lbwBowled*8});}
-    const h=wickets>=5?[16,"5w haul"]:wickets>=4?[8,"4w haul"]:wickets>=3?[4,"3w haul"]:null;
-    if(h){pts+=h[0];log.push({l:h[1],p:h[0]});}
-    if(maidens){pts+=maidens*4;log.push({l:maidens+" maiden",p:maidens*4});}
-    if(overs>=2){const eco=runsConceded/overs;const ep=eco<5?6:eco<6?4:eco<=7?2:eco>=12?-6:eco>=11?-4:eco>=10?-2:0;if(ep){pts+=ep;log.push({l:"Eco "+eco.toFixed(1),p:ep});}}
-  }
-  if(catches){pts+=catches*8;log.push({l:catches+"c",p:catches*8});if(catches>=3){pts+=4;log.push({l:"3+c bonus",p:4});}}
-  if(stumpings){pts+=stumpings*12;log.push({l:stumpings+"st",p:stumpings*12});}
-  if(roDirect){pts+=roDirect*12;log.push({l:"Direct RO",p:roDirect*12});}
-  if(roIndirect){pts+=roIndirect*6;log.push({l:"Indirect RO",p:roIndirect*6});}
+  if(didBat||balls>0){if(runs){pts+=runs;log.push({l:runs+"r",p:runs});}if(fours){pts+=fours;log.push({l:fours+"x4",p:fours});}if(sixes){pts+=sixes*2;log.push({l:sixes+"x6",p:sixes*2});}const ms=runs>=100?[16,"100"]:runs>=75?[12,"75+"]:runs>=50?[8,"50"]:runs>=25?[4,"25"]:null;if(ms){pts+=ms[0];log.push({l:ms[1],p:ms[0]});}if(runs===0&&isOut){pts-=2;log.push({l:"Duck",p:-2});}if(balls>=10){const sr=runs/balls*100;const sp=sr>170?6:sr>150?4:sr>130?2:sr<50?-6:sr<60?-4:sr<=70?-2:0;if(sp){pts+=sp;log.push({l:"SR",p:sp});}}}
+  if(didBowl||overs>0||wickets>0){if(wickets){pts+=wickets*25;log.push({l:wickets+"w",p:wickets*25});}if(lbwBowled){pts+=lbwBowled*8;log.push({l:"LBW",p:lbwBowled*8});}const h=wickets>=5?[16,"5w"]:wickets>=4?[8,"4w"]:wickets>=3?[4,"3w"]:null;if(h){pts+=h[0];log.push({l:h[1],p:h[0]});}if(maidens){pts+=maidens*4;log.push({l:"maiden",p:maidens*4});}if(overs>=2){const eco=runsConceded/overs;const ep=eco<5?6:eco<6?4:eco<=7?2:eco>=12?-6:eco>=11?-4:eco>=10?-2:0;if(ep){pts+=ep;log.push({l:"Eco",p:ep});}}}
+  if(catches){pts+=catches*8;log.push({l:catches+"c",p:catches*8});if(catches>=3){pts+=4;log.push({l:"3+c",p:4});}}
+  if(stumpings){pts+=stumpings*12;log.push({l:"st",p:stumpings*12});}
+  if(roDirect){pts+=roDirect*12;log.push({l:"RO",p:roDirect*12});}
+  if(roIndirect){pts+=roIndirect*6;log.push({l:"assist",p:roIndirect*6});}
   return{base:pts,log};
 }
 function applyMul(base,isCap,isVC){return isCap?Math.round(base*2):isVC?Math.round(base*1.5):base;}
 
-/* ── LIVE SCORE API ───────────────────────────────────────────────────── */
+/* ── API ── */
 async function fetchLive(match,names){
   const msgs=[{role:"user",content:"IPL 2026 Match "+match.m+": "+match.t1+" vs "+match.t2+", "+match.d+". Get live scorecard. My players: "+names.join(", ")}];
   let ti=0,to=0;
-  const SYS='Search Cricbuzz/ESPNcricinfo for the LIVE scorecard. Extract stats for each listed player. Return ONLY raw JSON (no markdown):\n{"matchStatus":"Live|Innings Break|Complete|Not Started","score":"e.g. MI: 156/6 (19.2) | KKR: 134/8 (20)","players":{"PlayerName":{"didBat":false,"runs":0,"balls":0,"fours":0,"sixes":0,"isOut":false,"didBowl":false,"wickets":0,"overs":0,"runsConceded":0,"maidens":0,"lbwBowled":0,"catches":0,"stumpings":0,"roDirect":0,"roIndirect":0}}}';
+  const SYS='Search Cricbuzz/ESPNcricinfo for the LIVE scorecard. Return ONLY raw JSON:\n{"matchStatus":"Live|Innings Break|Complete|Not Started","score":"MI: 156/6 (19.2) | KKR: 134/8 (20)","players":{"Name":{"didBat":false,"runs":0,"balls":0,"fours":0,"sixes":0,"isOut":false,"didBowl":false,"wickets":0,"overs":0,"runsConceded":0,"maidens":0,"lbwBowled":0,"catches":0,"stumpings":0,"roDirect":0,"roIndirect":0}}}';
   for(let t=0;t<6;t++){
     const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1024,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
     if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error?.message||"API "+res.status);}
@@ -122,132 +85,57 @@ async function fetchLive(match,names){
   }
   throw new Error("Search timed out.");
 }
-function parseJSON(raw){
-  if(!raw)return null;
-  const c=raw.replace(/```json\s*/g,"").replace(/```\s*/g,"").trim();
-  try{return JSON.parse(c);}catch{}
-  const m=c.match(/\{[\s\S]*\}/);if(m)try{return JSON.parse(m[0]);}catch{}
-  return null;
-}
+function parseJSON(raw){if(!raw)return null;const c=raw.replace(/```json\s*/g,"").replace(/```\s*/g,"").trim();try{return JSON.parse(c);}catch{}const m=c.match(/\{[\s\S]*\}/);if(m)try{return JSON.parse(m[0]);}catch{}return null;}
 
-/* ── STORAGE ──────────────────────────────────────────────────────────── */
+/* ── STORAGE ── */
 const ST={
-  async save(id,data){try{const r=localStorage.setItem("fc_"+id,JSON.stringify(data));return r!=null;}catch{return false;}},
+  async save(id,data){try{localStorage.setItem("fc_"+id,JSON.stringify(data));}catch{}},
   async load(id){try{const r={value:localStorage.getItem("fc_"+id)};return r?.value?JSON.parse(r.value):null;}catch{return null;}},
   async del(id){try{localStorage.removeItem("fc_"+id);}catch{}},
 };
 
-const LEAGUE_REGISTRY={};
+const LR={};
 function genCode(){const c="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";return Array.from({length:6},()=>c[Math.floor(Math.random()*c.length)]).join("");}
-
-/* Encode/decode league for URL - the link IS the storage for cross-session sharing */
-function lgEncode(lg){
-  try{
-    // Strip large selected arrays to keep URL compact; keep metadata + team basics
-    const slim={...lg,teams:lg.teams.map(t=>({...t,selected:undefined}))};
-    return btoa(unescape(encodeURIComponent(JSON.stringify(slim))));
-  }catch{return "";}
-}
+function lgEncode(lg){try{const s={...lg,teams:lg.teams.map(t=>({...t,selected:undefined}))};return btoa(unescape(encodeURIComponent(JSON.stringify(s))));}catch{return "";}}
 function lgDecode(s){try{return JSON.parse(decodeURIComponent(escape(atob(s))));}catch{return null;}}
-
+function getShareLink(lg){try{const base=window.location.href.split("?")[0];const enc=lgEncode(lg);return base+"?join="+lg.code+(enc?"&lg="+enc:"");}catch{return "?join="+(lg.code||lg);}}
 const LG={
-  async save(lg){
-    LEAGUE_REGISTRY[lg.code]=JSON.parse(JSON.stringify(lg));
-    // Best-effort storage — cross-session sharing relies on the URL link
-    try{}catch{}
-    try{localStorage.setItem("lg_"+lg.code,JSON.stringify(lg));}catch{}
-    return true;
-  },
-  async load(code){
-    const k=code.toUpperCase().trim();
-    // 1. In-memory (same session)
-    if(LEAGUE_REGISTRY[k])return JSON.parse(JSON.stringify(LEAGUE_REGISTRY[k]));
-    // 2. Shared storage (works if on same Claude.ai instance)
-    try{const r={value:localStorage.getItem("lg_"+k)};if(r?.value){const d=JSON.parse(r.value);LEAGUE_REGISTRY[k]=d;return d;}}catch{}
-    // 3. Personal storage backup
-    try{const r={value:localStorage.getItem("lg_"+k)};if(r?.value){const d=JSON.parse(r.value);LEAGUE_REGISTRY[k]=d;return d;}}catch{}
-    return null;
-  },
+  async save(lg){LR[lg.code]=JSON.parse(JSON.stringify(lg));try{}catch{}try{localStorage.setItem("lg_"+lg.code,JSON.stringify(lg));}catch{}return true;},
+  async load(code){const k=code.toUpperCase().trim();if(LR[k])return JSON.parse(JSON.stringify(LR[k]));try{const r={value:localStorage.getItem("lg_"+k)};if(r?.value){const d=JSON.parse(r.value);LR[k]=d;return d;}}catch{}try{const r={value:localStorage.getItem("lg_"+k)};if(r?.value){const d=JSON.parse(r.value);LR[k]=d;return d;}}catch{}return null;},
 };
 
-/* Share link embeds compact league data so recipients can join cross-session */
-function getShareLink(lg){
-  try{
-    const base=window.location.href.split("?")[0];
-    const enc=typeof lg==="object"?lgEncode(lg):"";
-    const code=typeof lg==="object"?lg.code:lg;
-    return base+"?join="+code+(enc?"&lg="+enc:"");
-  }catch{return "?join="+(typeof lg==="object"?lg.code:lg);}
-}
-
-/* ── DEMO TEAMS ───────────────────────────────────────────────────────── */
+/* ── DEMO BUILDER ── */
 function buildDemoTeams(match){
-  const t1p=(SQUADS[match.t1]||[]).map(p=>({...p,team:match.t1}));
-  const t2p=(SQUADS[match.t2]||[]).map(p=>({...p,team:match.t2}));
-  const all=[...t1p,...t2p];
+  const all=[...(SQUADS[match.t1]||[]).map(p=>({...p,team:match.t1})),...(SQUADS[match.t2]||[]).map(p=>({...p,team:match.t2}))];
   function pick(sortFn,capRole,vcRole){
-    const pool=[...all].sort(sortFn);
-    const sel=[],rc={WK:0,BAT:0,AR:0,BWL:0},tc={};
-    let bud=100;
-    const ok=(p)=>{
-      if(sel.find(s=>s.n===p.n))return false;
-      if((rc[p.r]||0)>=ROLE_LIM[p.r][1])return false;
-      if((tc[p.team]||0)>=7)return false;
-      const left=11-sel.length-1;
-      if(p.c>bud-left*6.0)return false;
-      return true;
-    };
+    const pool=[...all].sort(sortFn);const sel=[],rc={WK:0,BAT:0,AR:0,BWL:0},tc={};let bud=100;
+    const ok=(p)=>{if(sel.find(s=>s.n===p.n))return false;if((rc[p.r]||0)>=ROLE_LIM[p.r][1])return false;if((tc[p.team]||0)>=7)return false;if(p.c>bud-(11-sel.length-1)*6.0)return false;return true;};
     for(const p of pool){if(sel.length>=11)break;if(ok(p)){sel.push(p);bud-=p.c;rc[p.r]=(rc[p.r]||0)+1;tc[p.team]=(tc[p.team]||0)+1;}}
-    for(const[r,[mn]]of Object.entries(ROLE_LIM)){
-      while((rc[r]||0)<mn&&sel.length<11){
-        const cands=all.filter(p=>p.r===r&&!sel.find(s=>s.n===p.n)&&ok(p)).sort((a,b)=>a.c-b.c);
-        if(!cands.length)break;
-        const p=cands[0];sel.push(p);bud-=p.c;rc[p.r]=(rc[p.r]||0)+1;tc[p.team]=(tc[p.team]||0)+1;
-      }
-    }
+    for(const[r,[mn]]of Object.entries(ROLE_LIM)){while((rc[r]||0)<mn&&sel.length<11){const c=[...all].filter(p=>p.r===r&&!sel.find(s=>s.n===p.n)&&ok(p)).sort((a,b)=>a.c-b.c);if(!c.length)break;const p=c[0];sel.push(p);bud-=p.c;rc[p.r]=(rc[p.r]||0)+1;tc[p.team]=(tc[p.team]||0)+1;}}
     if(sel.length!==11)return null;
     const cap=sel.find(p=>p.r===capRole)||sel.sort((a,b)=>b.c-a.c)[0];
     const vc=sel.filter(p=>p.n!==cap.n).find(p=>p.r===vcRole)||sel.filter(p=>p.n!==cap.n).sort((a,b)=>b.c-a.c)[0];
     return{sel,cap:cap.n,vc:vc.n};
   }
-  const prime=pick((a,b)=>b.c-a.c,"AR","BWL");
-  const swim=pick((a,b)=>(b.team===match.t2?b.c+0.1:b.c)-(a.team===match.t2?a.c+0.1:a.c),"BAT","AR");
-  const dream=pick((a,b)=>b.c!==a.c?b.c-a.c:a.team===match.t1?-1:1,"WK","BWL");
-  return{prime,swim,dream};
+  return{prime:pick((a,b)=>b.c-a.c,"AR","BWL"),swim:pick((a,b)=>(b.team===match.t2?b.c+0.1:b.c)-(a.team===match.t2?a.c+0.1:a.c),"BAT","AR"),dream:pick((a,b)=>b.c!==a.c?b.c-a.c:a.team===match.t1?-1:1,"WK","BWL")};
 }
 
-/* ── MINI COMPONENTS ──────────────────────────────────────────────────── */
-function Overlay({msg}){
-  return (
-    <div style={{position:"fixed",inset:0,background:"rgba(13,17,23,0.85)",zIndex:9999,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:16,backdropFilter:"blur(4px)"}}>
-      <div style={{width:36,height:36,border:"2px solid rgba(129,140,248,0.2)",borderTopColor:"#818CF8",borderRadius:"50%",animation:"_sp 0.8s linear infinite"}}/>
-      <div style={{color:"#818CF8",fontSize:13,fontWeight:600,textAlign:"center",maxWidth:220,lineHeight:1.5}}>{msg}</div>
-      <style>{"@keyframes _sp{to{transform:rotate(360deg)}}"}</style>
-    </div>
-  );
-}
+/* ── SHARED COMPONENTS ── */
+function Spinner(){return <div style={{width:32,height:32,border:"2px solid rgba(129,140,248,0.15)",borderTopColor:"#818CF8",borderRadius:"50%",animation:"_sp 0.8s linear infinite"}}/>;}
+function Overlay({msg}){return <div style={{position:"fixed",inset:0,background:"rgba(13,17,23,0.85)",zIndex:9999,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:14,backdropFilter:"blur(4px)"}}><Spinner/><div style={{color:"#818CF8",fontSize:13,fontWeight:600,textAlign:"center",maxWidth:220,lineHeight:1.5}}>{msg}</div><style>{"@keyframes _sp{to{transform:rotate(360deg)}}"}</style></div>;}
+function Toast({msg,onClose}){if(!msg)return null;return <div style={{position:"fixed",bottom:72,left:14,right:14,zIndex:9998,background:"#1e293b",borderRadius:12,padding:"11px 14px",display:"flex",alignItems:"center",gap:10,boxShadow:"0 8px 32px rgba(0,0,0,0.4)",border:"1px solid rgba(148,163,184,0.15)"}}><span style={{flex:1,color:"#e2e8f0",fontSize:12,fontWeight:500,lineHeight:1.4}}>{msg}</span><button onClick={onClose} style={{background:"none",border:"none",color:"#64748b",fontSize:20,cursor:"pointer",lineHeight:1}}>x</button></div>;}
 
-function Toast({msg,onClose}){
-  if(!msg)return null;
-  return (
-    <div style={{position:"fixed",bottom:20,left:14,right:14,zIndex:9998,background:"#1e293b",borderRadius:12,padding:"11px 14px",display:"flex",alignItems:"center",gap:10,boxShadow:"0 8px 32px rgba(0,0,0,0.4)",border:"1px solid rgba(148,163,184,0.15)",animation:"_slideup 0.25s ease"}}>
-      <span style={{flex:1,color:"#e2e8f0",fontSize:12,fontWeight:500,lineHeight:1.4}}>{msg}</span>
-      <button onClick={onClose} style={{background:"none",border:"none",color:"#64748b",fontSize:20,cursor:"pointer",lineHeight:1,padding:"0 2px"}}>x</button>
-      <style>{"@keyframes _slideup{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}"}</style>
-    </div>
-  );
-}
-
-/* ── MAIN APP ─────────────────────────────────────────────────────────── */
+/* ── MAIN APP ── */
 export default function App(){
   const[dark,setDark]=useState(false);
   const th=dark?TH.dark:TH.light;
 
-  /* Navigation */
-  const[phase,setPhase]=useState("home");
-  const[match,setMatch]=useState(null);
+  /* Tabs: 0=Team, 1=League, 2=Standings */
+  const[tab,setTab]=useState(0);
 
-  /* Team builder */
+  /* Tab 1 - Team flow */
+  const[phase,setPhase]=useState("home"); // home | pick | cvc | live
+  const[match,setMatch]=useState(null);
   const[teamName,setTeamName]=useState("My XI");
   const[sel,setSel]=useState([]);
   const[cap,setCap]=useState(null);
@@ -259,13 +147,11 @@ export default function App(){
   const[saveMsg,setSaveMsg]=useState("");
   const[savedTeams,setSavedTeams]=useState({});
   const[savedIds,setSavedIds]=useState([]);
-
-  /* Lock timers */
   const[lockSecs,setLockSecs]=useState(null);
   const[locked,setLocked]=useState(false);
   const[startSecs,setStartSecs]=useState(null);
-
-  /* Live tracking */
+  const[expanded,setExpanded]=useState(null);
+  /* Live */
   const[pStats,setPStats]=useState({});
   const[scoreStr,setScoreStr]=useState("");
   const[matchStatus,setMatchStatus]=useState("");
@@ -275,137 +161,99 @@ export default function App(){
   const[rCD,setRCD]=useState(600);
   const[loading,setLoading]=useState(false);
   const[loadMsg,setLoadMsg]=useState("");
-  const[err,setErr]=useState("");
-  const[expanded,setExpanded]=useState(null);
 
-  /* League */
-  const[lgView,setLgView]=useState("home");
+  /* League state (shared across tabs 1+2+3) */
   const[league,setLeague]=useState(null);
   const[myOwnerName,setMyOwnerName]=useState("");
   const[lgForm,setLgForm]=useState({name:"",owner:"",maxTeams:6,code:""});
   const[lgLoading,setLgLoading]=useState(false);
   const[lgErr,setLgErr]=useState("");
+  const[lgView,setLgView]=useState("home"); // home|create|join (Tab 2 sub-views)
   const[copied,setCopied]=useState("");
-  const[previewTeam,setPreviewTeam]=useState(null);
-
-  /* URL-based auto-join (works in Replit deployment) */
+  const[previewTeam,setPreviewTeam]=useState(null); // Tab 3 preview modal
   const[autoJoinCode,setAutoJoinCode]=useState("");
+
+  /* Toast */
+  const[err,setErr]=useState("");
+
+  const refreshRef=useRef(null),liveRef=useRef(null),cdRef=useRef(null),lockRef=useRef(null);
+
+  /* URL join detection */
   useEffect(()=>{
     try{
       const p=new URLSearchParams(window.location.search);
-      const jc=p.get("join");
-      const lgParam=p.get("lg");
+      const jc=p.get("join"),lgParam=p.get("lg");
       if(jc&&/^[A-Z0-9]{6}$/i.test(jc)){
-        const code=jc.toUpperCase();
-        setAutoJoinCode(code);
-        // Decode league from URL — this is the primary cross-session mechanism
-        if(lgParam){
-          const decoded=lgDecode(lgParam);
-          if(decoded&&decoded.code){
-            LEAGUE_REGISTRY[decoded.code]=decoded;
-            LG.save(decoded); // best-effort persist
-          }
-        }
+        const code=jc.toUpperCase();setAutoJoinCode(code);
+        if(lgParam){const d=lgDecode(lgParam);if(d&&d.code){LR[d.code]=d;LG.save(d);}}
       }
     }catch{}
   },[]);
-
-  const refreshRef=useRef(null);
-  const liveRef=useRef(null);
-  const cdRef=useRef(null);
-  const lockRef=useRef(null);
 
   /* Credits */
   const credUsed=useMemo(()=>sel.reduce((s,p)=>s+p.c,0),[sel]);
   const credLeft=useMemo(()=>+(BUDGET-credUsed).toFixed(1),[credUsed]);
   const crPct=credUsed/BUDGET*100;
-
-  /* Role counts */
   const rc=useMemo(()=>{const c={WK:0,BAT:0,AR:0,BWL:0};sel.forEach(p=>{if(c[p.r]!==undefined)c[p.r]++;});return c;},[sel]);
+  const valErrs=useMemo(()=>{const e=[];if(sel.length!==11)e.push("Select "+(11-sel.length)+" more");if(!cap)e.push("Pick Captain");if(!vc)e.push("Pick VC");Object.entries(ROLE_LIM).forEach(([r,[mn,mx]])=>{const cnt=rc[r]||0;if(cnt<mn||cnt>mx)e.push(r+": "+cnt+" ("+mn+"-"+mx+")");});return e;},[sel,cap,vc,rc]);
+  function getPts(n){const{base,log}=calcPts(pStats[n]);const isCap=n===cap,isVC=n===vc;return{total:applyMul(base,isCap,isVC),base,log,isCap,isVC};}
+  const teamTotal=useMemo(()=>sel.reduce((s,p)=>s+getPts(p.n).total,0),[sel,pStats,cap,vc]);
+  const costUSD=useMemo(()=>((tokens.in*3+tokens.out*15)/1e6).toFixed(4),[tokens]);
 
-  /* Validation */
-  const valErrs=useMemo(()=>{
-    const e=[];
-    if(sel.length!==11)e.push("Select "+(11-sel.length)+" more player"+(11-sel.length!==1?"s":""));
-    if(!cap)e.push("Pick a Captain");if(!vc)e.push("Pick a Vice Captain");
-    Object.entries(ROLE_LIM).forEach(([r,[mn,mx]])=>{const cnt=rc[r]||0;if(cnt<mn||cnt>mx)e.push(r+": "+cnt+" (need "+mn+"-"+mx+")");});
-    return e;
-  },[sel,cap,vc,rc]);
+  /* League computed */
+  const leagueRanked=useMemo(()=>league?[...league.teams].sort((a,b)=>b.points-a.points):[],[league]);
+  const myRank=useMemo(()=>leagueRanked.findIndex(t=>t.ownerName===myOwnerName)+1,[leagueRanked,myOwnerName]);
 
   /* Lock timer */
   useEffect(()=>{
     if(!match||phase==="live"){setLockSecs(null);return;}
     const tick=()=>{setLockSecs(secsLeft(match));setLocked(isLocked(match));};
-    tick();lockRef.current=setInterval(tick,1000);
-    return()=>clearInterval(lockRef.current);
+    tick();lockRef.current=setInterval(tick,1000);return()=>clearInterval(lockRef.current);
   },[match,phase]);
 
-  /* Toggle player */
+  /* Team actions */
   function toggle(player){
     if(locked)return;
     const inTeam=sel.find(p=>p.n===player.n);
     if(inTeam){setSel(s=>s.filter(p=>p.n!==player.n));if(cap===player.n)setCap(null);if(vc===player.n)setVC(null);setErr("");return;}
-    if(sel.length>=11){setErr("Already 11 players selected.");return;}
-    const picksLeft=11-sel.length-1;
-    const minForRest=picksLeft*6.0;
-    if(player.c>(credLeft-minForRest)){setErr("Not enough credits (need "+player.c+", spare: "+(credLeft-minForRest).toFixed(1)+")");return;}
-    const roleCnt=(rc[player.r]||0)+1;
-    const[,mx]=ROLE_LIM[player.r]||[0,11];
-    if(roleCnt>mx){setErr("Max "+mx+" "+player.r+" players.");return;}
-    const tCnt=sel.filter(p=>p.team===player.team).length+1;
-    if(tCnt>7){setErr("Max 7 from "+player.team+".");return;}
+    if(sel.length>=11){setErr("Already 11 players.");return;}
+    const left=11-sel.length-1;if(player.c>(credLeft-left*6.0)){setErr("Not enough credits.");return;}
+    if((rc[player.r]||0)+1>ROLE_LIM[player.r][1]){setErr("Max "+ROLE_LIM[player.r][1]+" "+player.r+".");return;}
+    if(sel.filter(p=>p.team===player.team).length+1>7){setErr("Max 7 from "+player.team+".");return;}
     setSel(s=>[...s,player]);setErr("");
   }
   function toggleCap(n){if(locked)return;if(vc===n)setVC(null);setCap(c=>c===n?null:n);}
   function toggleVC(n){if(locked)return;if(cap===n)setCap(null);setVC(v=>v===n?null:n);}
-
-  /* Open match */
   async function openMatch(s){
     setMatch(s);setPhase("pick");setRoleTab("ALL");setTeamTab("ALL");setSortBy("cr");setConfirmClear(false);setErr("");setExpanded(null);
-    const inMem=savedTeams[s.m];
-    const saved=inMem||(await ST.load(s.m));
+    const saved=savedTeams[s.m]||(await ST.load(s.m));
     if(saved?.selected?.length){setTeamName(saved.teamName||"My XI");setSel(saved.selected);setCap(saved.captain||null);setVC(saved.vc||null);}
     else{setTeamName("My XI");setSel([]);setCap(null);setVC(null);}
   }
-
-  /* Save / clear */
-  function saveTeam(){
-    if(!match)return;
-    const data={teamName,selected:sel,captain:cap,vc,savedAt:Date.now()};
-    setSavedTeams(prev=>({...prev,[match.m]:data}));
-    setSavedIds(ids=>ids.includes(match.m)?ids:[...ids,match.m]);
-    setSaveMsg("Saved");setTimeout(()=>setSaveMsg(""),2000);
-    ST.save(match.m,data);
-  }
-  function clearTeam(){
-    setSel([]);setCap(null);setVC(null);setConfirmClear(false);
-    if(match){setSavedTeams(prev=>{const n={...prev};delete n[match.m];return n;});setSavedIds(ids=>ids.filter(id=>id!==match.m));ST.del(match.m);}
-  }
-
-  /* Live */
-  async function startLive(){
+  function saveTeam(){if(!match)return;const data={teamName,selected:sel,captain:cap,vc,savedAt:Date.now()};setSavedTeams(p=>({...p,[match.m]:data}));setSavedIds(ids=>ids.includes(match.m)?ids:[...ids,match.m]);setSaveMsg("Saved");setTimeout(()=>setSaveMsg(""),2000);ST.save(match.m,data);}
+  function clearTeam(){setSel([]);setCap(null);setVC(null);setConfirmClear(false);if(match){setSavedTeams(p=>{const n={...p};delete n[match.m];return n;});setSavedIds(ids=>ids.filter(id=>id!==match.m));ST.del(match.m);}}
+  function startLive(){
     if(valErrs.length){setErr(valErrs[0]);return;}
     setErr("");saveTeam();
-    const alreadyStarted=isMatchStarted(match);
+    const alreadyStarted=isStarted(match);
     const init={};sel.forEach(p=>{init[p.n]={didBat:false,runs:0,balls:0,fours:0,sixes:0,isOut:false,didBowl:false,wickets:0,overs:0,runsConceded:0,maidens:0,lbwBowled:0,catches:0,stumpings:0,roDirect:0,roIndirect:0};});
     setPStats(init);setScoreStr("");setMatchStatus(alreadyStarted?"":"Not Started");setRCD(600);setRefreshCt(0);setPhase("live");
     if(alreadyStarted)setTimeout(()=>refreshRef.current&&refreshRef.current(),300);
-    // If there's an auto-join code, open the join screen after a moment
-    if(autoJoinCode){setTimeout(()=>{setLgForm(f=>({...f,code:autoJoinCode}));setLgView("join");setPhase("league");},600);}
   }
 
-  /* Refresh */
+  /* Live refresh */
   const doRefresh=async()=>{
     if(!match||!sel.length)return;
-    if(!isMatchStarted(match)){setMatchStatus("Not Started");setLoading(false);setLoadMsg("");return;}
-    setLoading(true);setLoadMsg("Fetching live scorecard...");
+    if(!isStarted(match)){setMatchStatus("Not Started");setLoading(false);setLoadMsg("");return;}
+    setLoading(true);setLoadMsg("Fetching live scores...");
     try{
       const{text,ti,to}=await fetchLive(match,sel.map(p=>p.n));
       setTokens(t=>({in:t.in+ti,out:t.out+to}));setRefreshCt(c=>c+1);
       const data=parseJSON(text);
       if(data){if(data.matchStatus)setMatchStatus(data.matchStatus);if(data.score)setScoreStr(data.score);if(data.players)setPStats(data.players);}
       setLastUpd(new Date());
-      pushLeaguePoints();
+      // Push points to league
+      if(league&&myOwnerName){const upd={...league,teams:league.teams.map(t=>t.ownerName===myOwnerName?{...t,points:teamTotal,lastUpdated:Date.now()}:t)};await LG.save(upd);setLeague(upd);}
     }catch(e){setErr("Refresh failed: "+e.message);}
     setLoading(false);setLoadMsg("");setRCD(600);
   };
@@ -413,555 +261,513 @@ export default function App(){
   useEffect(()=>{
     if(phase!=="live"){clearInterval(liveRef.current);clearInterval(cdRef.current);return;}
     liveRef.current=setInterval(()=>refreshRef.current&&refreshRef.current(),600000);
-    cdRef.current=setInterval(()=>{
-      setRCD(c=>c<=1?600:c-1);
-      if(match&&!isMatchStarted(match)){setStartSecs(secsToStart(match));}
-      else if(match&&isMatchStarted(match)&&matchStatus==="Not Started"){setMatchStatus("");refreshRef.current&&refreshRef.current();}
-    },1000);
+    cdRef.current=setInterval(()=>{setRCD(c=>c<=1?600:c-1);if(match&&!isStarted(match)){setStartSecs(secsToStart(match));}else if(match&&isStarted(match)&&matchStatus==="Not Started"){setMatchStatus("");refreshRef.current&&refreshRef.current();}},1000);
     return()=>{clearInterval(liveRef.current);clearInterval(cdRef.current);};
   },[phase,match,matchStatus]);
 
-  /* Points */
-  function getPts(n){const{base,log}=calcPts(pStats[n]);const isCap=n===cap,isVC=n===vc;return{total:applyMul(base,isCap,isVC),base,log,isCap,isVC};}
-  const teamTotal=useMemo(()=>sel.reduce((s,p)=>s+getPts(p.n).total,0),[sel,pStats,cap,vc]);
-  const costUSD=useMemo(()=>((tokens.in*3+tokens.out*15)/1e6).toFixed(4),[tokens]);
-
-  /* League handlers */
-  async function openLeague(){
-    setLgErr("");setCopied("");setPreviewTeam(null);
-    if(league&&league.matchId===match?.m){setLgView("board");}
-    else{setLgView("home");}
-    setPhase("league");
-  }
+  /* League actions */
   async function createLeague(){
     if(!lgForm.name.trim()){setLgErr("Enter a league name.");return;}
     if(!lgForm.owner.trim()){setLgErr("Enter your name.");return;}
+    if(!match){setLgErr("Select a match first (Tab 1).");return;}
     setLgLoading(true);setLgErr("");
     const code=genCode();
     const entry={ownerName:lgForm.owner.trim(),teamName,captain:cap,vc,selected:sel,points:teamTotal,lastUpdated:Date.now()};
     const lg={code,name:lgForm.name.trim(),matchId:match.m,matchTitle:match.t1+" vs "+match.t2+" - "+match.d,venue:match.v,createdBy:lgForm.owner.trim(),maxTeams:lgForm.maxTeams,createdAt:Date.now(),teams:[entry]};
-    await LG.save(lg);
-    setLeague(lg);setMyOwnerName(lgForm.owner.trim());setLgView("board");
+    await LG.save(lg);setLeague(lg);setMyOwnerName(lgForm.owner.trim());setLgView("home");setTab(2);
     setLgLoading(false);
   }
   async function joinLeague(){
     if(!lgForm.code.trim()){setLgErr("Enter the invite code.");return;}
     if(!lgForm.owner.trim()){setLgErr("Enter your name.");return;}
+    if(!match){setLgErr("Select a match first (Tab 1).");return;}
     setLgLoading(true);setLgErr("");
     const existing=await LG.load(lgForm.code);
-    if(!existing){setLgErr("League not found. Ask the creator to share the invite link (not just the code) - the link carries the league data.");setLgLoading(false);return;}
-    if(existing.matchId!==match?.m){setLgErr("This code is for a different match: "+existing.matchTitle);setLgLoading(false);return;}
-    if(isMatchStarted(match)){setLgErr("Match started - league closed to new members.");setLgLoading(false);return;}
-    if(existing.teams.length>=existing.maxTeams){setLgErr("League is full ("+existing.maxTeams+"/"+existing.maxTeams+").");setLgLoading(false);return;}
+    if(!existing){setLgErr("League not found. Use the share link (not just the code) for cross-device joining.");setLgLoading(false);return;}
+    if(existing.matchId!==match.m){setLgErr("Code is for a different match: "+existing.matchTitle);setLgLoading(false);return;}
+    if(isStarted(match)){setLgErr("Match started - league closed.");setLgLoading(false);return;}
+    if(existing.teams.length>=existing.maxTeams){setLgErr("League full ("+existing.maxTeams+"/"+existing.maxTeams+").");setLgLoading(false);return;}
     if(existing.teams.find(t=>t.ownerName.toLowerCase()===lgForm.owner.trim().toLowerCase())){setLgErr(lgForm.owner.trim()+" is already in this league.");setLgLoading(false);return;}
     const entry={ownerName:lgForm.owner.trim(),teamName,captain:cap,vc,selected:sel,points:teamTotal,lastUpdated:Date.now()};
     const updated={...existing,teams:[...existing.teams,entry]};
-    await LG.save(updated);
-    setLeague(updated);setMyOwnerName(lgForm.owner.trim());setLgView("board");setAutoJoinCode("");
+    await LG.save(updated);setLeague(updated);setMyOwnerName(lgForm.owner.trim());setAutoJoinCode("");setLgView("home");setTab(2);
     setLgLoading(false);
   }
-  async function refreshLeagueBoard(){
-    if(!league)return;setLgLoading(true);
-    const fresh=await LG.load(league.code);
-    if(fresh)setLeague(fresh);
-    setLgLoading(false);
-  }
-  async function pushLeaguePoints(){
-    if(!league||!myOwnerName)return;
-    const updated={...league,teams:league.teams.map(t=>t.ownerName===myOwnerName?{...t,points:teamTotal,lastUpdated:Date.now()}:t)};
-    await LG.save(updated);setLeague(updated);
-  }
-  function copyText(text,id){
-    try{navigator.clipboard.writeText(text).then(()=>{setCopied(id);setTimeout(()=>setCopied(""),2500);});}
-    catch{setCopied("");}
-  }
-  async function loadDemoLeague(){
-    if(!match){setLgErr("Open a match first.");return;}
+  async function refreshLeague(){if(!league)return;setLgLoading(true);const f=await LG.load(league.code);if(f)setLeague(f);setLgLoading(false);}
+  function copyText(text,id){try{navigator.clipboard.writeText(text).then(()=>{setCopied(id);setTimeout(()=>setCopied(""),2500);});}catch{}}
+  async function loadDemo(){
+    if(!match){setLgErr("Select a match first (Tab 1).");return;}
     setLgLoading(true);setLgErr("");
     const demos=buildDemoTeams(match);
     if(!demos.prime||!demos.swim||!demos.dream){setLgErr("Could not build demo teams.");setLgLoading(false);return;}
     const mkE=(nm,tn,d)=>({ownerName:nm,teamName:tn,captain:d.cap,vc:d.vc,selected:d.sel,points:0,lastUpdated:Date.now()});
     const code=genCode();
     const lg={code,name:"PRIME vs SWIM vs DREAM",matchId:match.m,matchTitle:match.t1+" vs "+match.t2+" - "+match.d,venue:match.v,createdBy:"PRIME",maxTeams:6,createdAt:Date.now(),teams:[mkE("PRIME","PRIME XI",demos.prime),mkE("SWIM","SWIM XI",demos.swim),mkE("DREAM","DREAM XI",demos.dream)]};
-    await LG.save(lg);
-    setLeague(lg);setMyOwnerName("PRIME");setLgView("board");setLgLoading(false);
+    await LG.save(lg);setLeague(lg);setMyOwnerName("PRIME");setLgView("home");setTab(2);setLgLoading(false);
   }
 
-  /* ── Shared style helpers ── */
-  const card=(extra={})=>({background:th.card,borderRadius:12,border:"1px solid "+th.brd,...extra});
-  const btn=(color,extra={})=>({background:color,border:"none",borderRadius:9,padding:"11px 16px",fontWeight:700,fontSize:13,cursor:"pointer",color:"#fff",fontFamily:"'DM Sans',sans-serif",...extra});
-  const btnOutline=(color,extra={})=>({background:"transparent",border:"1px solid "+color+"40",borderRadius:9,padding:"9px 14px",fontWeight:600,fontSize:12,cursor:"pointer",color:color,fontFamily:"'DM Sans',sans-serif",...extra});
-  const input=(extra={})=>({background:th.inp,border:"1px solid "+th.inpBrd,borderRadius:9,color:th.t1,padding:"10px 13px",width:"100%",fontSize:13,outline:"none",boxSizing:"border-box",fontFamily:"'DM Sans',sans-serif",...extra});
-  const navHdr=(title,sub,onBack,right)=>(
-    <div style={{background:th.hdr,padding:"12px 16px",display:"flex",alignItems:"center",gap:10}}>
-      {onBack&&<button onClick={onBack} style={{background:"rgba(255,255,255,0.08)",border:"none",borderRadius:8,width:32,height:32,color:"#e2e8f0",fontSize:20,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>&#8249;</button>}
-      <div style={{flex:1,minWidth:0}}>
-        <div style={{fontSize:14,fontWeight:700,color:"#E6EDF3",letterSpacing:"-0.2px",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{title}</div>
-        {sub&&<div style={{fontSize:10,color:"#8B949E",marginTop:1}}>{sub}</div>}
+  /* ── STYLE HELPERS ── */
+  const s={
+    card:(ex={})=>({background:th.card,borderRadius:12,border:"1px solid "+th.brd,...ex}),
+    btn:(bg,ex={})=>({background:bg,border:"none",borderRadius:9,padding:"11px 16px",fontWeight:700,fontSize:13,cursor:"pointer",color:"#fff",fontFamily:"'DM Sans',sans-serif",...ex}),
+    btnOut:(cl,ex={})=>({background:"transparent",border:"1px solid "+cl+"40",borderRadius:9,padding:"9px 14px",fontWeight:600,fontSize:12,cursor:"pointer",color:cl,fontFamily:"'DM Sans',sans-serif",...ex}),
+    inp:(ex={})=>({background:th.inp,border:"1px solid "+th.inpBrd,borderRadius:9,color:th.t1,padding:"10px 13px",width:"100%",fontSize:13,outline:"none",boxSizing:"border-box",fontFamily:"'DM Sans',sans-serif",...ex}),
+    hdr:(title,sub,back,right)=>(
+      <div style={{background:th.hdr,padding:"11px 14px",display:"flex",alignItems:"center",gap:10}}>
+        {back&&<button onClick={back} style={{background:"rgba(255,255,255,0.07)",border:"none",borderRadius:8,width:32,height:32,color:"#E6EDF3",fontSize:18,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>&#8249;</button>}
+        <div style={{flex:1,minWidth:0}}><div style={{fontSize:14,fontWeight:700,color:"#E6EDF3",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{title}</div>{sub&&<div style={{fontSize:10,color:"#8B949E",marginTop:1}}>{sub}</div>}</div>
+        {right}
       </div>
-      {right}
-    </div>
-  );
-  const themeBtn=()=>(
-    <button onClick={()=>setDark(!dark)} style={{background:"rgba(255,255,255,0.08)",border:"none",borderRadius:8,padding:"5px 9px",color:"#e2e8f0",fontSize:12,cursor:"pointer",fontFamily:"'DM Sans',sans-serif",flexShrink:0}}>{dark?"Day":"Night"}</button>
-  );
+    ),
+    nightBtn:()=><button onClick={()=>setDark(!dark)} style={{background:"rgba(255,255,255,0.07)",border:"none",borderRadius:8,padding:"5px 9px",color:"#8B949E",fontSize:12,cursor:"pointer",flexShrink:0}}>{dark?"Day":"Night"}</button>,
+    lbl:(txt)=><label style={{fontSize:11,color:th.t2,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px",display:"block",marginBottom:5}}>{txt}</label>,
+    errBox:(msg)=>msg&&<div style={{background:"rgba(248,113,113,0.06)",border:"1px solid rgba(248,113,113,0.18)",borderRadius:8,padding:"9px 12px",color:"#F87171",fontSize:12,marginBottom:12}}>{msg}</div>,
+  };
 
-  /* ═══════════════════════════════ HOME ═══════════════════════════════ */
-  if(phase==="home")return(
-    <div style={{...FONT,minHeight:"100vh",background:th.bg,color:th.t1}}>
-      <style>{GFONT}</style>
-      {navHdr(
-        "IPL Fantasy 2026",
-        autoJoinCode?"Invite: "+autoJoinCode+" - build a team to join":"74 matches · Dream11 rules",
-        null,
-        themeBtn()
-      )}
-      {autoJoinCode&&(
-        <div style={{margin:"10px 14px 0",background:th.accentBg,border:"1px solid "+th.accent+"30",borderRadius:10,padding:"10px 13px",display:"flex",gap:10,alignItems:"center"}}>
-          <span style={{fontSize:18}}>🎟</span>
-          <div style={{flex:1}}>
-            <div style={{fontSize:12,fontWeight:700,color:th.accent}}>You have been invited to a league!</div>
-            <div style={{fontSize:11,color:th.t2,marginTop:1}}>Pick a match and build your team, then you will join automatically.</div>
-          </div>
-        </div>
-      )}
-      <div style={{padding:"10px 14px 4px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-        <input value={teamName} onChange={e=>setTeamName(e.target.value)} placeholder="Team name..." style={{...input(),flex:1,marginRight:8}}/>
-      </div>
-      <div style={{padding:"4px 14px 6px"}}>
-        <span style={{fontSize:11,color:th.t3,fontWeight:500}}>Select a match to build your team</span>
-      </div>
-      {SC.map(s=>{
-        const today=s.d==="Mar 29",live=isLocked(s),saved=savedIds.includes(s.m);
-        const c1=TC[s.t1]||"#64748b",c2=TC[s.t2]||"#64748b";
+  /* ── TAB BAR ── */
+  const TAB_BAR=(
+    <div style={{position:"fixed",bottom:0,left:0,right:0,background:th.card,borderTop:"1px solid "+th.sep,display:"flex",zIndex:100,paddingBottom:"env(safe-area-inset-bottom)"}}>
+      {[
+        {icon:"🏏",label:"My Team",badge:phase!=="home"&&sel.length>0?sel.length+"/11":null},
+        {icon:"🏆",label:"League",badge:!league?"new":null},
+        {icon:"📊",label:"Standings",badge:myRank>0?"#"+myRank:null},
+      ].map(({icon,label,badge},i)=>{
+        const on=tab===i;
         return(
-          <div key={s.m} onClick={()=>openMatch(s)} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",cursor:"pointer",borderBottom:"1px solid "+th.sep,background:today?th.accentBg:"transparent"}}>
-            <div style={{width:28,height:28,borderRadius:8,background:th.card,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:700,color:th.t3,flexShrink:0}}>{s.m}</div>
-            <div style={{flex:1,minWidth:0}}>
-              <div style={{display:"flex",alignItems:"center",gap:5,flexWrap:"wrap"}}>
-                <span style={{fontWeight:700,fontSize:13,color:c1}}>{s.t1}</span>
-                <span style={{color:th.t3,fontSize:11}}>vs</span>
-                <span style={{fontWeight:700,fontSize:13,color:c2}}>{s.t2}</span>
-                {today&&<span style={{background:th.accent,color:"#fff",borderRadius:4,padding:"1px 6px",fontSize:9,fontWeight:700}}>TODAY</span>}
-                {live&&<span style={{background:th.successBg,color:th.success,borderRadius:4,padding:"1px 6px",fontSize:9,fontWeight:700}}>LIVE</span>}
-                {saved&&<span style={{background:th.accentBg,color:th.accent,borderRadius:4,padding:"1px 6px",fontSize:9,fontWeight:600}}>Saved</span>}
-              </div>
-              <div style={{fontSize:10,color:th.t3,marginTop:2}}>{s.d} · {dispT(s)} IST · {s.v}</div>
-            </div>
-            <span style={{color:th.t3,fontSize:18}}>›</span>
-          </div>
+          <button key={i} onClick={()=>setTab(i)} style={{flex:1,background:"none",border:"none",padding:"8px 4px 6px",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:2,position:"relative"}}>
+            <div style={{fontSize:20,lineHeight:1,opacity:on?1:0.45}}>{icon}</div>
+            <div style={{fontSize:10,fontWeight:on?700:500,color:on?th.accent:th.t3,letterSpacing:"0.2px"}}>{label}</div>
+            {badge&&<div style={{position:"absolute",top:6,right:"50%",transform:"translateX(12px)",background:i===2?th.accent:"#F87171",color:"#fff",borderRadius:8,padding:"1px 5px",fontSize:8,fontWeight:800,lineHeight:1.4}}>{badge}</div>}
+            {on&&<div style={{position:"absolute",bottom:0,left:"50%",transform:"translateX(-50%)",width:20,height:2,background:th.accent,borderRadius:1}}/>}
+          </button>
         );
       })}
-      <div style={{height:40}}/>
     </div>
   );
 
-  /* ═══════════════════════════════ PICKER ════════════════════════════ */
-  if(phase==="pick"&&match){
-    const t1p=(SQUADS[match.t1]||[]).map(p=>({...p,team:match.t1}));
-    const t2p=(SQUADS[match.t2]||[]).map(p=>({...p,team:match.t2}));
-    let pool=[...t1p,...t2p];
-    if(roleTab!=="ALL")pool=pool.filter(p=>p.r===roleTab);
-    if(teamTab!=="ALL")pool=pool.filter(p=>p.team===teamTab);
-    pool=pool.sort((a,b)=>sortBy==="cr"?b.c-a.c:sortBy==="cr_asc"?a.c-b.c:a.n.localeCompare(b.n));
-    return(
-      <div style={{...FONT,height:"100vh",background:th.bg,color:th.t1,display:"flex",flexDirection:"column"}}>
-        <style>{GFONT}</style>
-        {loading&&<Overlay msg={loadMsg}/>}
-        <Toast msg={err} onClose={()=>setErr("")}/>
-        {/* Lock warnings */}
-        {locked&&<div style={{background:"rgba(248,113,113,0.1)",borderBottom:"1px solid rgba(248,113,113,0.15)",padding:"7px 14px",textAlign:"center",fontSize:11,color:"#F87171",fontWeight:600}}>Team locked - match in progress</div>}
-        {!locked&&lockSecs!==null&&lockSecs<3600&&<div style={{background:th.warnBg,borderBottom:"1px solid "+th.warn+"30",padding:"7px 14px",textAlign:"center",fontSize:11,color:th.warn,fontWeight:600}}>Locks in {fmtCD(lockSecs)}</div>}
-        {/* Header */}
-        {navHdr(
-          match.t1+" vs "+match.t2,
-          match.d+" · "+match.v,
-          ()=>{setPhase("home");setMatch(null);},
-          <div style={{display:"flex",gap:8,alignItems:"center",flexShrink:0}}>
-            {themeBtn()}
-            <div style={{textAlign:"right"}}>
-              <div style={{fontSize:14,fontWeight:800,color:credLeft<10?"#F87171":"#FCD34D",lineHeight:1}}>{credLeft.toFixed(1)}</div>
-              <div style={{fontSize:9,color:"#8B949E"}}>cr left</div>
-            </div>
-            <div style={{textAlign:"right"}}>
-              <div style={{fontSize:14,fontWeight:800,color:sel.length===11?th.success:"#FCD34D",lineHeight:1}}>{sel.length}/11</div>
-              <div style={{fontSize:9,color:"#8B949E"}}>picked</div>
-            </div>
-          </div>
-        )}
-        {/* Credit bar */}
-        <div style={{background:th.card,padding:"7px 14px",borderBottom:"1px solid "+th.sep,flexShrink:0}}>
-          <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
-            <span style={{fontSize:10,color:th.t2}}>Budget used: {credUsed.toFixed(1)} / {BUDGET}</span>
-            <span style={{fontSize:10,color:credLeft<10?"#F87171":th.t2}}>Remaining: {credLeft.toFixed(1)}</span>
-          </div>
-          <div style={{background:th.brd,borderRadius:4,height:3,overflow:"hidden"}}>
-            <div style={{background:crPct>85?"#F87171":crPct>70?th.warn:th.success,height:3,width:crPct+"%",borderRadius:4,transition:"width 0.3s"}}/>
-          </div>
-        </div>
-        {/* Role tabs */}
-        <div style={{background:th.card,borderBottom:"1px solid "+th.sep,display:"flex",flexShrink:0,padding:"6px 12px",gap:6}}>
-          {["ALL","WK","BAT","AR","BWL"].map(r=>{
-            const on=roleTab===r;
-            const cnt=r==="ALL"?sel.length:(rc[r]||0);
-            const ac=r==="ALL"?th.accent:RC[r];
-            const[mn,mx]=ROLE_LIM[r]||[0,11];
-            const warn=r!=="ALL"&&cnt>0&&(cnt<mn||cnt>mx);
-            return(
-              <button key={r} onClick={()=>setRoleTab(r)} style={{background:on?ac+"18":"transparent",border:"1px solid "+(on?ac+"50":th.brd),borderRadius:20,padding:"4px 10px",fontSize:11,fontWeight:on?700:500,color:on?ac:warn?"#F87171":th.t2,cursor:"pointer"}}>
-                {r}{r!=="ALL"?" ("+cnt+")":""}
-              </button>
-            );
-          })}
-        </div>
-        {/* Sort + team filter */}
-        <div style={{background:th.card,borderBottom:"1px solid "+th.sep,padding:"6px 12px",display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
-          <div style={{display:"flex",gap:5}}>
-            {[["cr","Top"],["cr_asc","Budget"],["name","A-Z"]].map(([v,label])=>(
-              <button key={v} onClick={()=>setSortBy(v)} style={{background:sortBy===v?th.accentBg:"transparent",color:sortBy===v?th.accent:th.t2,border:"1px solid "+(sortBy===v?th.accent+"40":th.brd),borderRadius:16,padding:"3px 9px",fontSize:10,fontWeight:600,cursor:"pointer"}}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <div style={{display:"flex",gap:4}}>
-            {["ALL",match.t1,match.t2].map(t=>{
-              const on=teamTab===t;const ac=TC[t]||th.accent;
-              return <button key={t} onClick={()=>setTeamTab(t)} style={{background:on?ac+"18":"transparent",color:on?ac:th.t2,border:"1px solid "+(on?ac+"40":th.brd),borderRadius:16,padding:"3px 9px",fontSize:10,fontWeight:600,cursor:"pointer"}}>{t==="ALL"?"Both":t}</button>;
-            })}
-          </div>
-        </div>
-        {/* Player list */}
-        <div style={{flex:1,overflowY:"auto"}}>
-          {pool.map(player=>{
-            const inTeam=!!sel.find(p=>p.n===player.n);
-            const tC=TC[player.team]||"#64748b";
-            const rC=RC[player.r];
-            return(
-              <div key={player.n} onClick={()=>toggle(player)} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",borderBottom:"1px solid "+th.sep,cursor:locked?"default":"pointer",background:inTeam?th.selBg:th.card,position:"relative",opacity:locked&&!inTeam?0.45:1}}>
-                <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:tC,borderRadius:"3px 0 0 3px"}}/>
-                <div style={{width:22,height:22,borderRadius:"50%",border:"2px solid "+(inTeam?th.selBrd:th.t3),background:inTeam?th.selBrd:"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginLeft:6}}>
-                  {inTeam&&<span style={{color:"#fff",fontSize:11,fontWeight:900,lineHeight:1}}>&#10003;</span>}
-                </div>
-                <div style={{width:34,height:34,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"40",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,flexShrink:0}}>{ROLE_ICO[player.r]}</div>
-                <div style={{flex:1,minWidth:0}}>
-                  <div style={{fontSize:13,fontWeight:600,color:th.t1,lineHeight:1.2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{player.n}{player.os?" 🌍":""}</div>
-                  <div style={{fontSize:10,color:th.t2,marginTop:2,display:"flex",gap:5}}>
-                    <span style={{color:tC,fontWeight:700}}>{player.team}</span>
-                    <span>·</span>
-                    <span style={{color:rC,fontWeight:600}}>{player.r}</span>
-                  </div>
-                </div>
-                <div style={{textAlign:"right",flexShrink:0}}>
-                  <div style={{fontSize:13,fontWeight:700,color:inTeam?th.selBrd:th.t1}}>{player.c}</div>
-                  <div style={{fontSize:9,color:th.t3,textTransform:"uppercase",fontWeight:500}}>cr</div>
-                </div>
-              </div>
-            );
-          })}
-          <div style={{height:120}}/>
-        </div>
-        {/* Bottom bar */}
-        <div style={{flexShrink:0,padding:"10px 14px 12px",background:th.card,borderTop:"1px solid "+th.sep}}>
-          {confirmClear?(
-            <div style={{marginBottom:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",borderRadius:9,padding:"9px 12px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-              <span style={{fontSize:12,color:"#fca5a5",fontWeight:600}}>Clear team?</span>
-              <div style={{display:"flex",gap:8}}>
-                <button onClick={()=>setConfirmClear(false)} style={{...btnOutline(th.t2),padding:"4px 10px",fontSize:11}}>No</button>
-                <button onClick={clearTeam} style={{...btn("#DC2626",{padding:"4px 10px",fontSize:11})}}>Clear</button>
-              </div>
-            </div>
-          ):(sel.length>0&&!locked&&(
-            <div style={{display:"flex",gap:8,marginBottom:8}}>
-              <button onClick={()=>setConfirmClear(true)} style={{...btnOutline("#F87171",{flex:1,padding:"7px"})}}>Clear</button>
-              <button onClick={saveTeam} style={{...btnOutline(th.accent,{flex:2,padding:"7px"}),color:saveMsg?th.success:th.accent,borderColor:saveMsg?th.success+"40":th.accent+"40"}}>{saveMsg||"Save"}</button>
-            </div>
-          ))}
-          {/* Mini selected strip */}
-          {sel.length>0&&(
-            <div style={{display:"flex",gap:4,overflowX:"auto",marginBottom:8,paddingBottom:2}}>
-              {sel.map(p=>{
-                const tC=TC[p.team]||"#64748b";
-                return <div key={p.n} onClick={e=>{e.stopPropagation();toggle(p);}} style={{flexShrink:0,width:30,height:30,borderRadius:"50%",background:tC+"25",border:"2px solid "+tC+"60",display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,cursor:"pointer"}}>{ROLE_ICO[p.r]}</div>;
-              })}
-              {Array.from({length:11-sel.length}).map((_,i)=>(
-                <div key={"e"+i} style={{flexShrink:0,width:30,height:30,borderRadius:"50%",border:"1.5px dashed "+th.brd,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,color:th.t3}}>+</div>
-              ))}
+  /* ─────────────── TAB 1: My Team ─────────────── */
+  function renderTeamTab(){
+    /* PICK screen */
+    if(phase==="pick"&&match){
+      const t1p=(SQUADS[match.t1]||[]).map(p=>({...p,team:match.t1}));
+      const t2p=(SQUADS[match.t2]||[]).map(p=>({...p,team:match.t2}));
+      let pool=[...t1p,...t2p];
+      if(roleTab!=="ALL")pool=pool.filter(p=>p.r===roleTab);
+      if(teamTab!=="ALL")pool=pool.filter(p=>p.team===teamTab);
+      pool=pool.sort((a,b)=>sortBy==="cr"?b.c-a.c:sortBy==="cr_asc"?a.c-b.c:a.n.localeCompare(b.n));
+      return(
+        <div style={{height:"100vh",display:"flex",flexDirection:"column",background:th.bg}}>
+          {loading&&<Overlay msg={loadMsg}/>}
+          {locked&&<div style={{background:"rgba(248,113,113,0.08)",borderBottom:"1px solid rgba(248,113,113,0.1)",padding:"6px 14px",textAlign:"center",fontSize:11,color:"#F87171",fontWeight:600,flexShrink:0}}>Team locked - match started</div>}
+          {!locked&&lockSecs!==null&&lockSecs<3600&&<div style={{background:th.warnBg,borderBottom:"1px solid "+th.warn+"25",padding:"6px 14px",textAlign:"center",fontSize:11,color:th.warn,fontWeight:600,flexShrink:0}}>Locks in {fmtCD(lockSecs)}</div>}
+          {s.hdr(match.t1+" vs "+match.t2,match.d+" - "+match.v,()=>setPhase("home"),
+            <div style={{display:"flex",gap:8,alignItems:"center",flexShrink:0}}>
+              {s.nightBtn()}
+              <div style={{textAlign:"right"}}><div style={{fontSize:13,fontWeight:800,color:credLeft<10?"#F87171":"#FCD34D",lineHeight:1}}>{credLeft.toFixed(1)}</div><div style={{fontSize:9,color:"#8B949E"}}>cr</div></div>
+              <div style={{textAlign:"right"}}><div style={{fontSize:13,fontWeight:800,color:sel.length===11?th.success:"#FCD34D",lineHeight:1}}>{sel.length}/11</div><div style={{fontSize:9,color:"#8B949E"}}>picks</div></div>
             </div>
           )}
-          <button onClick={()=>{if(sel.length===11){setErr("");setPhase("cvc");}else setErr("Select "+(11-sel.length)+" more player"+(11-sel.length!==1?"s":""));}}
-            style={{...btn(sel.length===11?th.accent:th.accent+"50",{width:"100%",padding:"12px",opacity:sel.length===11?1:0.6})}}>
-            {sel.length===11?"Pick Captain & Vice Captain  ->":(11-sel.length)+" more player"+(11-sel.length!==1?"s":"")+" needed"}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  /* ═══════════════════════════════ C/VC ══════════════════════════════ */
-  if(phase==="cvc"&&match)return(
-    <div style={{...FONT,height:"100vh",background:th.bg,color:th.t1,display:"flex",flexDirection:"column"}}>
-      <style>{GFONT}</style>
-      {loading&&<Overlay msg={loadMsg}/>}
-      <Toast msg={err} onClose={()=>setErr("")}/>
-      {locked&&<div style={{background:"rgba(248,113,113,0.08)",borderBottom:"1px solid rgba(248,113,113,0.15)",padding:"7px 14px",textAlign:"center",fontSize:11,color:"#F87171",fontWeight:600}}>Match started - team locked</div>}
-      {navHdr("Captain & Vice Captain","C = 2x   VC = 1.5x points",()=>setPhase("pick"),themeBtn())}
-      <div style={{flex:1,overflowY:"auto"}}>
-        {sel.map(player=>{
-          const isCap=cap===player.n,isVC=vc===player.n;
-          const tC=TC[player.team]||"#64748b";
-          return(
-            <div key={player.n} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",borderBottom:"1px solid "+th.sep,background:isCap?th.warnBg:isVC?"rgba(252,211,77,0.04)":th.card,position:"relative"}}>
-              <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:tC,borderRadius:"3px 0 0 3px"}}/>
-              <div style={{width:34,height:34,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"40",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,flexShrink:0,marginLeft:4}}>{ROLE_ICO[player.r]}</div>
-              <div style={{flex:1,minWidth:0}}>
-                <div style={{fontSize:13,fontWeight:600,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{player.n}</div>
-                <div style={{fontSize:10,color:th.t2,marginTop:2}}><span style={{color:tC,fontWeight:700}}>{player.team}</span> · {player.r} · <span style={{color:th.warn,fontWeight:600}}>{player.c} cr</span></div>
-              </div>
-              <div style={{display:"flex",gap:6}}>
-                <button onClick={()=>toggleCap(player.n)} disabled={locked} style={{width:36,height:36,borderRadius:"50%",border:"2px solid "+(isCap?th.warn:th.warn+"30"),background:isCap?th.warn:"transparent",color:isCap?th.hdr:th.warn,fontSize:12,fontWeight:800,cursor:locked?"default":"pointer"}}>C</button>
-                <button onClick={()=>toggleVC(player.n)} disabled={locked} style={{width:36,height:36,borderRadius:"50%",border:"2px solid "+(isVC?th.warn:th.warn+"18"),background:isVC?th.warn+"20":"transparent",color:isVC?th.warn:th.t3,fontSize:10,fontWeight:800,cursor:locked?"default":"pointer"}}>VC</button>
-              </div>
+          {/* Credits bar */}
+          <div style={{background:th.card,padding:"6px 14px",borderBottom:"1px solid "+th.sep,flexShrink:0}}>
+            <div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}><span style={{fontSize:10,color:th.t2}}>Budget: {credUsed.toFixed(1)} / {BUDGET}</span><span style={{fontSize:10,color:credLeft<10?"#F87171":th.t2}}>Left: {credLeft.toFixed(1)}</span></div>
+            <div style={{background:th.brd,borderRadius:4,height:3,overflow:"hidden"}}><div style={{background:crPct>85?"#F87171":crPct>70?th.warn:th.success,height:3,width:crPct+"%",borderRadius:4,transition:"width 0.3s"}}/></div>
+          </div>
+          {/* Role tabs */}
+          <div style={{background:th.card,borderBottom:"1px solid "+th.sep,display:"flex",flexShrink:0,padding:"6px 12px",gap:5,overflowX:"auto"}}>
+            {["ALL","WK","BAT","AR","BWL"].map(r=>{const on=roleTab===r;const cnt=r==="ALL"?sel.length:(rc[r]||0);const ac=r==="ALL"?th.accent:RC[r];const[mn,mx]=ROLE_LIM[r]||[0,11];const warn=r!=="ALL"&&cnt>0&&(cnt<mn||cnt>mx);return <button key={r} onClick={()=>setRoleTab(r)} style={{background:on?ac+"18":"transparent",border:"1px solid "+(on?ac+"50":th.brd),borderRadius:20,padding:"4px 10px",fontSize:11,fontWeight:on?700:500,color:on?ac:warn?"#F87171":th.t2,cursor:"pointer",flexShrink:0}}>{r+(r!=="ALL"?" ("+cnt+")":"")}</button>;})}
+          </div>
+          {/* Sort + team filter */}
+          <div style={{background:th.card,borderBottom:"1px solid "+th.sep,padding:"5px 12px",display:"flex",justifyContent:"space-between",flexShrink:0}}>
+            <div style={{display:"flex",gap:4}}>
+              {[["cr","Top"],["cr_asc","Budget"],["name","A-Z"]].map(([v,l])=><button key={v} onClick={()=>setSortBy(v)} style={{background:sortBy===v?th.accentBg:"transparent",color:sortBy===v?th.accent:th.t2,border:"1px solid "+(sortBy===v?th.accent+"40":th.brd),borderRadius:16,padding:"3px 8px",fontSize:10,fontWeight:600,cursor:"pointer"}}>{l}</button>)}
             </div>
-          );
-        })}
-        <div style={{height:80}}/>
-      </div>
-      <div style={{flexShrink:0,padding:"10px 14px 14px",background:th.card,borderTop:"1px solid "+th.sep}}>
-        <button onClick={startLive} style={{...btn(valErrs.length?th.accent+"50":th.accent,{width:"100%",padding:"13px",opacity:valErrs.length?0.6:1})}}>
-          {valErrs.length?valErrs[0]:"Save & Track Live ->"}
-        </button>
-      </div>
-    </div>
-  );
-
-  /* ═══════════════════════════════ LIVE ══════════════════════════════ */
-  if(phase==="live"&&match){
-    const sorted=[...sel].sort((a,b)=>getPts(b.n).total-getPts(a.n).total);
-    const stC=matchStatus==="Live"?th.success:matchStatus==="Complete"?"#818CF8":th.warn;
-    const teamLocked=isMatchStarted(match);
-    return(
-      <div style={{...FONT,minHeight:"100vh",background:th.bg,color:th.t1}}>
-        <style>{GFONT}</style>
-        {loading&&isMatchStarted(match)&&<Overlay msg={loadMsg}/>}
-        <Toast msg={err} onClose={()=>setErr("")}/>
-        {/* Score header - dark navy always */}
-        <div style={{background:"#0D1117",padding:"12px 16px"}}>
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:12}}>
-            <div style={{flex:1}}>
-              <div style={{display:"flex",alignItems:"center",gap:7,marginBottom:4}}>
-                <div style={{width:7,height:7,borderRadius:"50%",background:stC,boxShadow:matchStatus==="Live"?"0 0 10px "+stC:"none"}}/>
-                <span style={{fontSize:10,color:stC,fontWeight:700,textTransform:"uppercase",letterSpacing:"1.5px"}}>{matchStatus||"Loading..."}</span>
-                <button onClick={()=>setDark(!dark)} style={{marginLeft:"auto",background:"rgba(255,255,255,0.07)",border:"none",borderRadius:6,padding:"3px 9px",color:"#8B949E",fontSize:10,cursor:"pointer"}}>
-                  {dark?"Day":"Night"}
-                </button>
-              </div>
-              {matchStatus==="Not Started"?(
-                <div>
-                  <div style={{fontSize:22,fontWeight:800,color:"#FCD34D",letterSpacing:"-0.5px",lineHeight:1}}>{fmtStart(match)}</div>
-                  <div style={{fontSize:11,color:"#8B949E",marginTop:3}}>until {dispT(match)} IST · {match.d}</div>
-                  <div style={{fontSize:10,color:"#484F58",marginTop:1}}>Auto-tracking starts at match time</div>
+            <div style={{display:"flex",gap:4}}>
+              {["ALL",match.t1,match.t2].map(t=>{const on=teamTab===t;const ac=TC[t]||th.accent;return <button key={t} onClick={()=>setTeamTab(t)} style={{background:on?ac+"18":"transparent",color:on?ac:th.t2,border:"1px solid "+(on?ac+"40":th.brd),borderRadius:16,padding:"3px 8px",fontSize:10,fontWeight:600,cursor:"pointer"}}>{t==="ALL"?"Both":t}</button>;})}
+            </div>
+          </div>
+          {/* Player list */}
+          <div style={{flex:1,overflowY:"auto"}}>
+            {pool.map(player=>{
+              const inTeam=!!sel.find(p=>p.n===player.n);const tC=TC[player.team]||"#64748b";const rC=RC[player.r];
+              return <div key={player.n} onClick={()=>toggle(player)} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 14px",borderBottom:"1px solid "+th.sep,cursor:locked?"default":"pointer",background:inTeam?th.selBg:th.card,position:"relative",opacity:locked&&!inTeam?0.4:1}}>
+                <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:tC,borderRadius:"2px 0 0 2px"}}/>
+                <div style={{width:20,height:20,borderRadius:"50%",border:"2px solid "+(inTeam?th.selBrd:th.t3),background:inTeam?th.selBrd:"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginLeft:5}}>
+                  {inTeam&&<span style={{color:"#fff",fontSize:10,fontWeight:900}}>&#10003;</span>}
                 </div>
-              ):(
-                <div style={{fontSize:12,color:"#C9D1D9",fontWeight:600,lineHeight:1.5}}>{scoreStr||match.t1+" vs "+match.t2+" - "+match.d}</div>
-              )}
-            </div>
-            <div style={{textAlign:"right",flexShrink:0}}>
-              <div style={{fontSize:30,fontWeight:900,color:th.success,lineHeight:1,letterSpacing:"-1px"}}>{teamTotal}</div>
-              <div style={{fontSize:9,color:"#4ade80",fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px"}}>Total pts</div>
-              <div style={{fontSize:10,color:"#484F58",marginTop:2}}>{teamName}</div>
-            </div>
-          </div>
-          {!teamLocked&&<button onClick={()=>setPhase("pick")} style={{marginTop:8,width:"100%",background:"rgba(255,255,255,0.06)",color:"#8B949E",border:"1px solid rgba(255,255,255,0.06)",borderRadius:7,padding:"7px",fontSize:11,fontWeight:500,cursor:"pointer"}}>Edit Team - locks at {dispT(match)} IST</button>}
-        </div>
-        {/* Refresh bar */}
-        <div style={{background:th.card,padding:"7px 14px",display:"flex",alignItems:"center",gap:10,borderBottom:"1px solid "+th.sep}}>
-          <div style={{flex:1}}>
-            <div style={{background:th.brd,borderRadius:3,height:2,overflow:"hidden",marginBottom:3}}>
-              <div style={{background:th.accent,height:2,width:(rCD/600*100)+"%",transition:"width 1s linear"}}/>
-            </div>
-            <div style={{fontSize:10,color:th.t3}}>
-              {matchStatus==="Not Started"?"Waiting for match to start":lastUpd?"Updated "+lastUpd.toLocaleTimeString()+" · next "+Math.floor(rCD/60)+":"+String(rCD%60).padStart(2,"0")+" · #"+refreshCt:"Refreshing..."}
-            </div>
-          </div>
-          <button onClick={()=>refreshRef.current&&refreshRef.current()} disabled={loading||matchStatus==="Not Started"}
-            style={{...btnOutline(matchStatus==="Not Started"?th.t3:th.accent,{padding:"4px 10px",fontSize:10,opacity:matchStatus==="Not Started"?0.4:1})}}>
-            {matchStatus==="Not Started"?"Not live":"Refresh"}
-          </button>
-        </div>
-        {/* Player leaderboard */}
-        <div style={{padding:"8px 0"}}>
-          {sorted.map((player,i)=>{
-            const{total,base,log,isCap,isVC}=getPts(player.n);
-            const isExp=expanded===player.n;
-            const tC=TC[player.team]||"#64748b";
-            const rankC=i===0?"#FCD34D":i===1?"#9CA3AF":i===2?"#CD7F32":th.t3;
-            return(
-              <div key={player.n} style={{borderBottom:"1px solid "+th.sep}}>
-                <div style={{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",cursor:"pointer",background:i===0?th.warnBg:th.card,position:"relative"}} onClick={()=>setExpanded(isExp?null:player.n)}>
-                  <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:tC,borderRadius:"3px 0 0 3px"}}/>
-                  <div style={{width:22,height:22,borderRadius:"50%",border:"2px solid "+rankC,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:rankC,flexShrink:0,marginLeft:4}}>{i+1}</div>
-                  <div style={{width:32,height:32,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"40",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,flexShrink:0}}>{ROLE_ICO[player.r]}</div>
-                  <div style={{flex:1,minWidth:0}}>
-                    <div style={{display:"flex",alignItems:"center",gap:5}}>
-                      <span style={{fontSize:13,fontWeight:600,color:th.t1}}>{player.n}</span>
-                      {isCap&&<span style={{background:th.warn,color:th.hdr,borderRadius:4,padding:"1px 6px",fontSize:9,fontWeight:800}}>C</span>}
-                      {isVC&&<span style={{background:th.warnBg,color:th.warn,border:"1px solid "+th.warn+"40",borderRadius:4,padding:"1px 6px",fontSize:9,fontWeight:700}}>VC</span>}
-                    </div>
-                    <div style={{fontSize:10,color:th.t2,marginTop:2}}><span style={{color:tC,fontWeight:600}}>{player.team}</span> · {player.r}</div>
-                  </div>
-                  <div style={{textAlign:"right",flexShrink:0}}>
-                    <div style={{fontSize:22,fontWeight:800,color:isCap?th.warn:isVC?"#FCD34D":th.success,lineHeight:1}}>{total}</div>
-                    {(isCap||isVC)&&<div style={{fontSize:9,color:th.t3}}>{isCap?"2x":"1.5x"}{base}</div>}
-                  </div>
+                <div style={{width:32,height:32,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"35",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,flexShrink:0}}>{ROLE_ICO[player.r]}</div>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:12,fontWeight:600,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{player.n}{player.os?" 🌍":""}</div>
+                  <div style={{fontSize:10,color:th.t2,marginTop:1,display:"flex",gap:4}}><span style={{color:tC,fontWeight:600}}>{player.team}</span><span>·</span><span style={{color:rC,fontWeight:500}}>{player.r}</span></div>
                 </div>
-                {isExp&&(
-                  <div style={{padding:"6px 14px 10px",background:th.card,display:"flex",flexWrap:"wrap",gap:5}}>
-                    {log.map((entry,j)=>{const pc=entry.p>0?th.success:entry.p<0?"#F87171":th.t3;return(
-                      <div key={j} style={{background:pc+"12",border:"1px solid "+pc+"25",borderRadius:6,padding:"3px 8px",display:"flex",gap:5,alignItems:"center"}}>
-                        <span style={{color:th.t2,fontSize:10}}>{entry.l}</span>
-                        <span style={{color:pc,fontWeight:700,fontSize:11}}>{entry.p>0?"+":""}{entry.p}</span>
-                      </div>
-                    );})}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        {/* Footer */}
-        <div style={{padding:"12px 14px 28px",background:th.card,borderTop:"1px solid "+th.sep,marginTop:4}}>
-          <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:4,textAlign:"center",marginBottom:12}}>
-            {[["Refreshes",refreshCt],["Next",Math.floor(rCD/60)+":"+String(rCD%60).padStart(2,"0")],["Tokens",(tokens.in+tokens.out).toLocaleString()],["Cost","$"+costUSD]].map(([lbl,val])=>(
-              <div key={lbl} style={{background:th.card2,borderRadius:8,padding:"7px 4px"}}>
-                <div style={{fontSize:12,fontWeight:700,color:th.t1}}>{val}</div>
-                <div style={{fontSize:9,color:th.t3,marginTop:1}}>{lbl}</div>
-              </div>
-            ))}
+                <div style={{textAlign:"right",flexShrink:0}}><div style={{fontSize:13,fontWeight:700,color:inTeam?th.selBrd:th.t1}}>{player.c}</div><div style={{fontSize:9,color:th.t3}}>cr</div></div>
+              </div>;
+            })}
+            <div style={{height:130}}/>
           </div>
-          <div style={{display:"flex",gap:8}}>
-            <button onClick={saveTeam} style={{...btnOutline(th.accent,{flex:1}),color:saveMsg?th.success:th.accent,borderColor:saveMsg?th.success+"40":th.accent+"40"}}>{saveMsg||"Save Team"}</button>
-            <button onClick={openLeague} style={{...btn(league&&league.matchId===match?.m?th.warn:th.accent,{flex:1})}}>
-              {league&&league.matchId===match?.m?"My League":"League"}
+          {/* Bottom */}
+          <div style={{flexShrink:0,padding:"8px 14px",background:th.card,borderTop:"1px solid "+th.sep,paddingBottom:"calc(60px + env(safe-area-inset-bottom))"}}>
+            {confirmClear?(<div style={{marginBottom:8,background:"rgba(248,113,113,0.06)",border:"1px solid rgba(248,113,113,0.15)",borderRadius:8,padding:"8px 12px",display:"flex",alignItems:"center",justifyContent:"space-between"}}><span style={{fontSize:12,color:"#fca5a5",fontWeight:600}}>Clear team?</span><div style={{display:"flex",gap:8}}><button onClick={()=>setConfirmClear(false)} style={s.btnOut(th.t2,{padding:"4px 10px",fontSize:11})}>No</button><button onClick={clearTeam} style={s.btn("#DC2626",{padding:"4px 10px",fontSize:11})}>Clear</button></div></div>)
+            :(sel.length>0&&!locked&&<div style={{display:"flex",gap:8,marginBottom:8}}><button onClick={()=>setConfirmClear(true)} style={s.btnOut("#F87171",{flex:1,padding:"7px"})}>Clear</button><button onClick={saveTeam} style={{...s.btnOut(saveMsg?th.success:th.accent,{flex:2,padding:"7px"}),borderColor:saveMsg?th.success+"40":th.accent+"40",color:saveMsg?th.success:th.accent}}>{saveMsg||"Save"}</button></div>)}
+            <div style={{display:"flex",gap:4,overflowX:"auto",marginBottom:8}}>
+              {sel.map(p=>{const tC=TC[p.team]||"#64748b";return <div key={p.n} onClick={e=>{e.stopPropagation();toggle(p);}} style={{flexShrink:0,width:28,height:28,borderRadius:"50%",background:tC+"25",border:"1.5px solid "+tC+"60",display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,cursor:"pointer"}}>{ROLE_ICO[p.r]}</div>;})}
+              {Array.from({length:11-sel.length}).map((_,i)=><div key={"e"+i} style={{flexShrink:0,width:28,height:28,borderRadius:"50%",border:"1.5px dashed "+th.brd,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,color:th.t3}}>+</div>)}
+            </div>
+            <button onClick={()=>{if(sel.length===11){setErr("");setPhase("cvc");}else setErr("Select "+(11-sel.length)+" more");}} style={s.btn(sel.length===11?th.accent:th.accent+"50",{width:"100%",padding:"11px",opacity:sel.length===11?1:0.6})}>
+              {sel.length===11?"Pick Captain & Vice Captain ->":"Need "+(11-sel.length)+" more"}
             </button>
           </div>
         </div>
+      );
+    }
+
+    /* CVC screen */
+    if(phase==="cvc"&&match)return(
+      <div style={{height:"100vh",display:"flex",flexDirection:"column",background:th.bg}}>
+        {locked&&<div style={{background:"rgba(248,113,113,0.08)",borderBottom:"1px solid rgba(248,113,113,0.1)",padding:"6px 14px",textAlign:"center",fontSize:11,color:"#F87171",fontWeight:600,flexShrink:0}}>Team locked</div>}
+        {s.hdr("Captain & Vice Captain","C = 2x   VC = 1.5x points",()=>setPhase("pick"),s.nightBtn())}
+        <div style={{flex:1,overflowY:"auto"}}>
+          {sel.map(player=>{
+            const isCap=cap===player.n,isVC=vc===player.n;const tC=TC[player.team]||"#64748b";
+            return <div key={player.n} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",borderBottom:"1px solid "+th.sep,background:isCap?th.warnBg:isVC?"rgba(252,211,77,0.03)":th.card,position:"relative"}}>
+              <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:tC,borderRadius:"2px 0 0 2px"}}/>
+              <div style={{width:32,height:32,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"35",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,flexShrink:0,marginLeft:4}}>{ROLE_ICO[player.r]}</div>
+              <div style={{flex:1,minWidth:0}}><div style={{fontSize:13,fontWeight:600,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{player.n}</div><div style={{fontSize:10,color:th.t2,marginTop:2}}><span style={{color:tC,fontWeight:600}}>{player.team}</span> · {player.r} · <span style={{color:th.warn,fontWeight:600}}>{player.c} cr</span></div></div>
+              <div style={{display:"flex",gap:6}}>
+                <button onClick={()=>toggleCap(player.n)} disabled={locked} style={{width:36,height:36,borderRadius:"50%",border:"2px solid "+(isCap?th.warn:th.warn+"28"),background:isCap?th.warn:"transparent",color:isCap?th.hdr:th.warn,fontSize:12,fontWeight:800,cursor:locked?"default":"pointer"}}>C</button>
+                <button onClick={()=>toggleVC(player.n)} disabled={locked} style={{width:36,height:36,borderRadius:"50%",border:"2px solid "+(isVC?th.warn:th.warn+"14"),background:isVC?th.warn+"20":"transparent",color:isVC?th.warn:th.t3,fontSize:10,fontWeight:800,cursor:locked?"default":"pointer"}}>VC</button>
+              </div>
+            </div>;
+          })}
+          <div style={{height:80}}/>
+        </div>
+        <div style={{flexShrink:0,padding:"10px 14px",background:th.card,borderTop:"1px solid "+th.sep,paddingBottom:"calc(60px + env(safe-area-inset-bottom))"}}>
+          <button onClick={startLive} style={s.btn(valErrs.length?th.accent+"50":th.accent,{width:"100%",padding:"13px",opacity:valErrs.length?0.6:1})}>
+            {valErrs.length?valErrs[0]:"Save & Start Tracking ->"}
+          </button>
+        </div>
+      </div>
+    );
+
+    /* LIVE screen */
+    if(phase==="live"&&match){
+      const sorted=[...sel].sort((a,b)=>getPts(b.n).total-getPts(a.n).total);
+      const stC=matchStatus==="Live"?th.success:matchStatus==="Complete"?"#818CF8":th.warn;
+      return(
+        <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
+          {loading&&isStarted(match)&&<Overlay msg={loadMsg}/>}
+          {/* Score header */}
+          <div style={{background:"#0D1117",padding:"12px 14px"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:12}}>
+              <div style={{flex:1}}>
+                <div style={{display:"flex",alignItems:"center",gap:7,marginBottom:4}}>
+                  <div style={{width:7,height:7,borderRadius:"50%",background:stC,boxShadow:matchStatus==="Live"?"0 0 10px "+stC:"none"}}/>
+                  <span style={{fontSize:10,color:stC,fontWeight:700,textTransform:"uppercase",letterSpacing:"1.5px"}}>{matchStatus||"Loading..."}</span>
+                  {s.nightBtn()}
+                </div>
+                {matchStatus==="Not Started"?(<div><div style={{fontSize:20,fontWeight:800,color:"#FCD34D",lineHeight:1}}>{fmtStart(match)}</div><div style={{fontSize:11,color:"#8B949E",marginTop:2}}>until {dispT(match)} IST · {match.d}</div></div>):(<div style={{fontSize:12,color:"#C9D1D9",fontWeight:600,lineHeight:1.5}}>{scoreStr||match.t1+" vs "+match.t2}</div>)}
+              </div>
+              <div style={{textAlign:"right",flexShrink:0}}>
+                <div style={{fontSize:28,fontWeight:900,color:th.success,lineHeight:1}}>{teamTotal}</div>
+                <div style={{fontSize:9,color:"#4ade80",fontWeight:600,textTransform:"uppercase"}}>Total pts</div>
+                <div style={{fontSize:10,color:"#484F58",marginTop:2}}>{teamName}</div>
+              </div>
+            </div>
+            {!isStarted(match)&&<button onClick={()=>setPhase("pick")} style={{marginTop:8,width:"100%",background:"rgba(255,255,255,0.06)",color:"#8B949E",border:"none",borderRadius:7,padding:"7px",fontSize:11,cursor:"pointer"}}>Edit team - locks at {dispT(match)} IST</button>}
+          </div>
+          {/* Refresh bar */}
+          <div style={{background:th.card,padding:"6px 14px",display:"flex",alignItems:"center",gap:10,borderBottom:"1px solid "+th.sep}}>
+            <div style={{flex:1}}>
+              <div style={{background:th.brd,borderRadius:2,height:2,marginBottom:3,overflow:"hidden"}}><div style={{background:th.accent,height:2,width:(rCD/600*100)+"%",transition:"width 1s linear"}}/></div>
+              <div style={{fontSize:10,color:th.t3}}>{matchStatus==="Not Started"?"Waiting for match to start":lastUpd?"Updated "+lastUpd.toLocaleTimeString()+" · next "+Math.floor(rCD/60)+":"+String(rCD%60).padStart(2,"0")+" · #"+refreshCt:"..."}</div>
+            </div>
+            <button onClick={()=>refreshRef.current&&refreshRef.current()} disabled={loading||matchStatus==="Not Started"} style={s.btnOut(matchStatus==="Not Started"?th.t3:th.accent,{padding:"4px 10px",fontSize:10,opacity:matchStatus==="Not Started"?0.35:1})}>Refresh</button>
+          </div>
+          {/* Player leaderboard */}
+          <div style={{padding:"6px 0"}}>
+            {sorted.map((player,i)=>{
+              const{total,base,log,isCap,isVC}=getPts(player.n);const isExp=expanded===player.n;const tC=TC[player.team]||"#64748b";const rankC=i===0?"#FCD34D":i===1?"#9CA3AF":i===2?"#CD7F32":th.t3;
+              return <div key={player.n} style={{borderBottom:"1px solid "+th.sep}}>
+                <div style={{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",cursor:"pointer",background:i===0?th.warnBg:th.card,position:"relative"}} onClick={()=>setExpanded(isExp?null:player.n)}>
+                  <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:tC,borderRadius:"2px 0 0 2px"}}/>
+                  <div style={{width:20,height:20,borderRadius:"50%",border:"2px solid "+rankC,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:rankC,flexShrink:0,marginLeft:4}}>{i+1}</div>
+                  <div style={{width:30,height:30,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"35",display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,flexShrink:0}}>{ROLE_ICO[player.r]}</div>
+                  <div style={{flex:1,minWidth:0}}>
+                    <div style={{display:"flex",alignItems:"center",gap:4}}>
+                      <span style={{fontSize:12,fontWeight:600,color:th.t1}}>{player.n}</span>
+                      {isCap&&<span style={{background:th.warn,color:th.hdr,borderRadius:3,padding:"1px 5px",fontSize:8,fontWeight:800}}>C</span>}
+                      {isVC&&<span style={{background:th.warnBg,color:th.warn,border:"1px solid "+th.warn+"35",borderRadius:3,padding:"1px 5px",fontSize:8,fontWeight:700}}>VC</span>}
+                    </div>
+                    <div style={{fontSize:10,color:th.t2,marginTop:1}}><span style={{color:tC,fontWeight:600}}>{player.team}</span> · {player.r}</div>
+                  </div>
+                  <div style={{textAlign:"right",flexShrink:0}}><div style={{fontSize:20,fontWeight:800,color:isCap?th.warn:isVC?"#FCD34D":th.success,lineHeight:1}}>{total}</div>{(isCap||isVC)&&<div style={{fontSize:9,color:th.t3}}>{isCap?"2x":"1.5x"}{base}</div>}</div>
+                </div>
+                {isExp&&<div style={{padding:"6px 14px 10px",background:th.card,display:"flex",flexWrap:"wrap",gap:4}}>{log.map((e,j)=>{const pc=e.p>0?th.success:e.p<0?"#F87171":th.t3;return <div key={j} style={{background:pc+"10",border:"1px solid "+pc+"20",borderRadius:5,padding:"2px 7px",display:"flex",gap:4,alignItems:"center"}}><span style={{color:th.t2,fontSize:10}}>{e.l}</span><span style={{color:pc,fontWeight:700,fontSize:10}}>{e.p>0?"+":""}{e.p}</span></div>;})}</div>}
+              </div>;
+            })}
+          </div>
+          {/* Footer stats */}
+          <div style={{padding:"10px 14px 14px",background:th.card,borderTop:"1px solid "+th.sep,marginTop:4}}>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:4,marginBottom:10}}>
+              {[["Refreshes",refreshCt],["Next",Math.floor(rCD/60)+":"+String(rCD%60).padStart(2,"0")],["Tokens",(tokens.in+tokens.out).toLocaleString()],["Cost","$"+costUSD]].map(([l,v])=>(
+                <div key={l} style={{background:th.card2,borderRadius:8,padding:"6px 4px",textAlign:"center"}}><div style={{fontSize:11,fontWeight:700,color:th.t1}}>{v}</div><div style={{fontSize:9,color:th.t3}}>{l}</div></div>
+              ))}
+            </div>
+            <button onClick={saveTeam} style={{...s.btnOut(saveMsg?th.success:th.accent,{width:"100%"}),color:saveMsg?th.success:th.accent,borderColor:saveMsg?th.success+"40":th.accent+"40"}}>{saveMsg||"Save Team"}</button>
+          </div>
+        </div>
+      );
+    }
+
+    /* HOME screen (match list) */
+    return(
+      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
+        {s.hdr("IPL Fantasy 2026",autoJoinCode?"Invited to league - build your team first":"74 matches · Dream11 scoring rules",null,s.nightBtn())}
+        {autoJoinCode&&<div style={{margin:"8px 14px 0",background:th.accentBg,border:"1px solid "+th.accent+"30",borderRadius:10,padding:"9px 12px",display:"flex",gap:10,alignItems:"center"}}><span style={{fontSize:16}}>🎟</span><div style={{flex:1}}><div style={{fontSize:12,fontWeight:700,color:th.accent}}>You are invited to a league!</div><div style={{fontSize:11,color:th.t2,marginTop:1}}>Pick a match, build your team, then go to League tab.</div></div></div>}
+        <div style={{padding:"8px 14px 4px"}}><input value={teamName} onChange={e=>setTeamName(e.target.value)} placeholder="Your team name..." style={s.inp()}/></div>
+        <div style={{padding:"3px 14px 5px"}}><span style={{fontSize:11,color:th.t3}}>Tap a match to build your team</span></div>
+        {SC.map(s2=>{
+          const today=s2.d==="Mar 29",live=isLocked(s2),saved=savedIds.includes(s2.m);
+          const c1=TC[s2.t1]||"#64748b",c2=TC[s2.t2]||"#64748b";
+          return <div key={s2.m} onClick={()=>openMatch(s2)} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",cursor:"pointer",borderBottom:"1px solid "+th.sep,background:today?th.accentBg:"transparent"}}>
+            <div style={{width:26,height:26,borderRadius:7,background:th.card,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:700,color:th.t3,flexShrink:0}}>{s2.m}</div>
+            <div style={{flex:1,minWidth:0}}>
+              <div style={{display:"flex",alignItems:"center",gap:4,flexWrap:"wrap"}}>
+                <span style={{fontWeight:700,fontSize:13,color:c1}}>{s2.t1}</span>
+                <span style={{color:th.t3,fontSize:11}}>vs</span>
+                <span style={{fontWeight:700,fontSize:13,color:c2}}>{s2.t2}</span>
+                {today&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:700}}>TODAY</span>}
+                {live&&<span style={{background:th.successBg,color:th.success,borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:700}}>LIVE</span>}
+                {saved&&<span style={{background:th.accentBg,color:th.accent,borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:600}}>Saved</span>}
+              </div>
+              <div style={{fontSize:10,color:th.t3,marginTop:2}}>{s2.d} · {dispT(s2)} IST · {s2.v}</div>
+            </div>
+            <span style={{color:th.t3,fontSize:17}}>›</span>
+          </div>;
+        })}
       </div>
     );
   }
 
-  /* ═══════════════════════════════ LEAGUE ════════════════════════════ */
-  if(phase==="league"&&match){
-    const matchStarted=isMatchStarted(match);
-    const leagueRanked=league?[...league.teams].sort((a,b)=>b.points-a.points):[];
-    const myRank=leagueRanked.findIndex(t=>t.ownerName===myOwnerName)+1;
-    const spotsLeft=league?Math.max(0,league.maxTeams-league.teams.length):0;
-    const rankC=["#FCD34D","#9CA3AF","#CD7F32"];
+  /* ─────────────── TAB 2: League ─────────────── */
+  function renderLeagueTab(){
+    const teamReady=sel.length===11&&cap&&vc;
+    if(lgView==="create")return(
+      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
+        {lgLoading&&<Overlay msg="Creating league..."/>}
+        {s.hdr("Create League",match?match.t1+" vs "+match.t2:"Select a match first",()=>setLgView("home"))}
+        <div style={{padding:"14px"}}>
+          {s.errBox(lgErr)}
+          {!match&&<div style={{...s.card({padding:"12px 14px",marginBottom:14,background:th.accentBg,border:"1px solid "+th.accent+"30"})}}>
+            <div style={{fontSize:12,color:th.accent,fontWeight:600}}>Go to the Team tab first</div>
+            <div style={{fontSize:11,color:th.t2,marginTop:2}}>Select a match and build your 11-player team before creating a league.</div>
+          </div>}
+          {[["League Name",lgForm.name,v=>setLgForm(f=>({...f,name:v})),"e.g. Vimal's IPL League"],["Your Name",lgForm.owner,v=>setLgForm(f=>({...f,owner:v})),"e.g. Vimal"]].map(([label,val,onChange,ph])=>(
+            <div key={label} style={{marginBottom:12}}>
+              {s.lbl(label)}
+              <input value={val} onChange={e=>onChange(e.target.value)} placeholder={ph} style={s.inp()}/>
+            </div>
+          ))}
+          <div style={{marginBottom:18}}>
+            {s.lbl("Max Teams (2-25)")}
+            <div style={{display:"flex",alignItems:"center",gap:16}}>
+              <button onClick={()=>setLgForm(f=>({...f,maxTeams:Math.max(2,f.maxTeams-1)}))} style={{width:36,height:36,borderRadius:"50%",background:th.accentBg,color:th.accent,border:"1px solid "+th.accent+"30",fontSize:20,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>-</button>
+              <div style={{fontSize:28,fontWeight:800,color:th.t1,minWidth:36,textAlign:"center"}}>{lgForm.maxTeams}</div>
+              <button onClick={()=>setLgForm(f=>({...f,maxTeams:Math.min(25,f.maxTeams+1)}))} style={{width:36,height:36,borderRadius:"50%",background:th.successBg,color:th.success,border:"1px solid "+th.success+"30",fontSize:20,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>+</button>
+            </div>
+          </div>
+          <div style={{...s.card({padding:"11px 14px",marginBottom:16})}}>
+            <div style={{fontSize:10,color:th.t3,marginBottom:4}}>Joining as</div>
+            <div style={{fontSize:13,fontWeight:700,color:th.t1}}>{teamName}</div>
+            <div style={{fontSize:11,color:th.t2,marginTop:2}}>C: {cap||"-"} · VC: {vc||"-"} · {sel.length}/11 players</div>
+          </div>
+          <button onClick={createLeague} style={s.btn(teamReady?th.accent:th.accent+"50",{width:"100%",padding:"13px",fontSize:13,opacity:teamReady?1:0.6})}>
+            {!match?"Select a match first":!teamReady?"Complete your team first":"Create League ->"}
+          </button>
+        </div>
+      </div>
+    );
 
-    /* Preview overlay with team comparison */
+    if(lgView==="join")return(
+      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
+        {lgLoading&&<Overlay msg="Joining league..."/>}
+        {s.hdr("Join a League",match?match.t1+" vs "+match.t2:"Select a match first",()=>setLgView("home"))}
+        <div style={{padding:"14px"}}>
+          {autoJoinCode&&<div style={{...s.card({padding:"10px 13px",marginBottom:12,background:th.accentBg,border:"1px solid "+th.accent+"30"})}}>
+            <div style={{fontSize:11,fontWeight:600,color:th.accent}}>Invite link detected - code pre-filled.</div>
+          </div>}
+          {s.errBox(lgErr)}
+          <div style={{marginBottom:12}}>
+            {s.lbl("Invite Code")}
+            <input value={lgForm.code} onChange={e=>setLgForm(f=>({...f,code:e.target.value.toUpperCase()}))} placeholder="6-letter code" maxLength={6} style={s.inp({fontSize:22,fontWeight:800,letterSpacing:"5px",textAlign:"center",fontFamily:"'DM Mono',monospace"})}/>
+          </div>
+          <div style={{marginBottom:16}}>
+            {s.lbl("Your Name")}
+            <input value={lgForm.owner} onChange={e=>setLgForm(f=>({...f,owner:e.target.value}))} placeholder="e.g. Ram" style={s.inp()}/>
+          </div>
+          <div style={{...s.card({padding:"11px 14px",marginBottom:16})}}>
+            <div style={{fontSize:10,color:th.t3,marginBottom:4}}>Joining as</div>
+            <div style={{fontSize:13,fontWeight:700,color:th.t1}}>{teamName}</div>
+            <div style={{fontSize:11,color:th.t2,marginTop:2}}>C: {cap||"-"} · VC: {vc||"-"} · {sel.length}/11 players</div>
+          </div>
+          <button onClick={joinLeague} style={s.btn(teamReady?th.accent:th.accent+"50",{width:"100%",padding:"13px",fontSize:13,opacity:teamReady?1:0.6})}>
+            {!match?"Select a match first":!teamReady?"Complete your team first":"Join League ->"}
+          </button>
+        </div>
+      </div>
+    );
+
+    /* League home */
+    return(
+      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
+        {lgLoading&&<Overlay msg="Loading..."/>}
+        {s.hdr("League",match?match.t1+" vs "+match.t2+", "+match.d:"IPL Fantasy 2026",null,s.nightBtn())}
+        <div style={{padding:"14px"}}>
+          {/* Current league status */}
+          {league&&(
+            <div style={{...s.card({padding:"14px",marginBottom:14,border:"1px solid "+th.accent+"30"})}}>
+              <div style={{display:"flex",alignItems:"flex-start",justifyContent:"space-between",marginBottom:10}}>
+                <div>
+                  <div style={{fontSize:14,fontWeight:800,color:th.t1}}>{league.name}</div>
+                  <div style={{fontSize:11,color:th.t2,marginTop:2}}>{league.matchTitle}</div>
+                  <div style={{display:"flex",gap:6,marginTop:5}}>
+                    <span style={{background:th.accentBg,color:th.accent,borderRadius:5,padding:"2px 8px",fontSize:10,fontWeight:600}}>{league.teams.length}/{league.maxTeams} teams</span>
+                    {myRank>0&&<span style={{background:th.warnBg,color:th.warn,borderRadius:5,padding:"2px 8px",fontSize:10,fontWeight:700}}>You: #{myRank}</span>}
+                  </div>
+                </div>
+                <div style={{textAlign:"right"}}>
+                  <div style={{fontFamily:"'DM Mono',monospace",fontSize:18,fontWeight:800,color:th.t1,letterSpacing:"3px"}}>{league.code}</div>
+                  <div style={{fontSize:9,color:th.t3,marginTop:1}}>invite code</div>
+                </div>
+              </div>
+              <div style={{display:"flex",gap:6}}>
+                <button onClick={()=>copyText(league.code,"code")} style={{...s.btnOut(copied==="code"?th.success:th.accent,{flex:1,padding:"7px",fontSize:11}),color:copied==="code"?th.success:th.accent}}>{copied==="code"?"Copied!":"Copy Code"}</button>
+                <button onClick={()=>copyText(getShareLink(league),"link")} style={{...s.btn(copied==="link"?th.success:th.accent,{flex:2,padding:"7px",fontSize:11})}}>{copied==="link"?"Link Copied!":"Copy Invite Link"}</button>
+              </div>
+              <div style={{marginTop:8,padding:"8px 10px",background:th.card2,borderRadius:7}}>
+                <div style={{fontSize:10,color:th.t3,lineHeight:1.5}}>Share the <b style={{color:th.t1}}>invite link</b> (not just the code) so friends can join from any device. Link encodes the league data.</div>
+              </div>
+            </div>
+          )}
+          {/* Create */}
+          <div onClick={()=>{setLgErr("");setLgForm(f=>({...f,name:"",owner:"",maxTeams:6}));setLgView("create");}} style={{...s.card({padding:"13px",marginBottom:8,cursor:"pointer",display:"flex",alignItems:"center",gap:12,border:"1px solid "+th.accent+"28"})}}>
+            <div style={{width:40,height:40,borderRadius:10,background:th.accentBg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,flexShrink:0}}>🚀</div>
+            <div style={{flex:1}}><div style={{fontSize:13,fontWeight:700,color:th.t1}}>{league?"Create New League":"Create a League"}</div><div style={{fontSize:11,color:th.t2,marginTop:1}}>Set rules, invite friends, track together</div></div>
+            <span style={{color:th.t3,fontSize:17}}>›</span>
+          </div>
+          {/* Join */}
+          <div onClick={()=>{setLgErr("");setLgForm(f=>({...f,code:autoJoinCode,owner:""}));setLgView("join");}} style={{...s.card({padding:"13px",marginBottom:14,cursor:"pointer",display:"flex",alignItems:"center",gap:12,border:"1px solid "+th.success+"28"})}}>
+            <div style={{width:40,height:40,borderRadius:10,background:th.successBg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,flexShrink:0}}>🎟</div>
+            <div style={{flex:1}}><div style={{fontSize:13,fontWeight:700,color:th.t1}}>Join with Invite Code</div><div style={{fontSize:11,color:th.t2,marginTop:1}}>Enter the 6-letter code{autoJoinCode?" (detected: "+autoJoinCode+")":""}</div></div>
+            <span style={{color:th.t3,fontSize:17}}>›</span>
+          </div>
+          {/* Demo */}
+          <div style={{...s.card({padding:"12px 14px",border:"1px solid rgba(139,92,246,0.18)"})}}>
+            <div style={{fontSize:10,color:"#A78BFA",fontWeight:700,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:4}}>Test Mode</div>
+            <div style={{fontSize:11,color:th.t2,marginBottom:8}}>PRIME, SWIM and DREAM auto-pick teams and create a demo league to verify everything works.</div>
+            {lgErr&&lgView==="home"&&<div style={{fontSize:11,color:"#F87171",marginBottom:8}}>{lgErr}</div>}
+            <button onClick={loadDemo} disabled={lgLoading} style={s.btn("#7C3AED",{width:"100%",padding:"9px",fontSize:12})}>{lgLoading?"Building...":"Run Demo"}</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ─────────────── TAB 3: Standings ─────────────── */
+  function renderStandingsTab(){
+    /* Team preview modal */
     if(previewTeam){
       const mySet=new Set(sel.map(p=>p.n));
       const theirSet=new Set((previewTeam.selected||[]).map(p=>p.n));
       const common=[...theirSet].filter(n=>mySet.has(n));
       const uniqueToThem=[...theirSet].filter(n=>!mySet.has(n));
       const uniqueToMe=[...mySet].filter(n=>!theirSet.has(n));
-      const sameCap=previewTeam.captain===cap;
-      const sameVC=previewTeam.vc===vc;
       const isOwnTeam=previewTeam.ownerName===myOwnerName;
       return(
-        <div style={{...FONT,minHeight:"100vh",background:th.bg,color:th.t1}}>
-          <style>{GFONT}</style>
-          {navHdr(
-            previewTeam.teamName,
-            "by "+previewTeam.ownerName+" - "+previewTeam.points+" pts",
-            ()=>setPreviewTeam(null),
-            !isOwnTeam&&<div style={{background:th.successBg,borderRadius:8,padding:"4px 9px",textAlign:"center"}}>
+        <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
+          {s.hdr(previewTeam.teamName,"by "+previewTeam.ownerName+" - "+previewTeam.points+" pts",()=>setPreviewTeam(null),
+            !isOwnTeam&&<div style={{background:th.successBg,borderRadius:8,padding:"4px 8px",textAlign:"center"}}>
               <div style={{fontSize:14,fontWeight:800,color:th.success}}>{common.length}/11</div>
               <div style={{fontSize:9,color:th.success,opacity:0.7}}>common</div>
             </div>
           )}
-          {/* Comparison card */}
-          {!isOwnTeam&&(
-            <div style={{margin:"10px 14px",...card()}}>
-              <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",borderBottom:"1px solid "+th.sep}}>
-                {[[common.length,"Common","#10B981"],[uniqueToThem.length,"Their edge","#F87171"],[uniqueToMe.length,"Your edge",th.accent]].map(([cnt,lbl,cl])=>(
-                  <div key={lbl} style={{textAlign:"center",padding:"10px 4px"}}>
-                    <div style={{fontSize:22,fontWeight:900,color:cl,lineHeight:1}}>{cnt}</div>
-                    <div style={{fontSize:10,color:th.t2,marginTop:2}}>{lbl}</div>
+          {/* Comparison */}
+          {!isOwnTeam&&<div style={{margin:"10px 14px",...s.card()}}>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",borderBottom:"1px solid "+th.sep}}>
+              {[[common.length,"Common","#10B981"],[uniqueToThem.length,"Their edge","#F87171"],[uniqueToMe.length,"Your edge",th.accent]].map(([cnt,lbl,cl])=>(
+                <div key={lbl} style={{textAlign:"center",padding:"9px 4px"}}>
+                  <div style={{fontSize:20,fontWeight:900,color:cl,lineHeight:1}}>{cnt}</div>
+                  <div style={{fontSize:10,color:th.t2,marginTop:2}}>{lbl}</div>
+                </div>
+              ))}
+            </div>
+            <div style={{padding:"9px 12px",borderBottom:uniqueToThem.length+uniqueToMe.length>0?"1px solid "+th.sep:"none"}}>
+              <div style={{fontSize:10,color:th.t3,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:6}}>Captain & VC</div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:7}}>
+                {[["Captain",previewTeam.captain,cap,previewTeam.captain===cap],["VC",previewTeam.vc,vc,previewTeam.vc===vc]].map(([lbl,theirs,mine,same])=>(
+                  <div key={lbl} style={{background:same?th.successBg:th.accentBg,border:"1px solid "+(same?th.success+"20":th.accent+"20"),borderRadius:8,padding:"7px 9px"}}>
+                    <div style={{fontSize:9,color:th.t3,marginBottom:3}}>{lbl.toUpperCase()}</div>
+                    <div style={{fontSize:12,fontWeight:700,color:th.warn}}>{theirs?.split(" ").slice(-1)[0]||"-"}</div>
+                    {same?<div style={{fontSize:9,color:th.success,marginTop:1}}>Same as yours</div>:<div style={{fontSize:10,color:th.t2,marginTop:1}}>Yours: {mine?.split(" ").slice(-1)[0]||"-"}</div>}
                   </div>
                 ))}
               </div>
-              {/* C/VC comparison */}
-              <div style={{padding:"10px 12px",borderBottom:uniqueToThem.length+uniqueToMe.length>0?"1px solid "+th.sep:"none"}}>
-                <div style={{fontSize:10,color:th.t3,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:7}}>Captain & VC</div>
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
-                  {[["Captain",previewTeam.captain,cap,sameCap],["Vice Captain",previewTeam.vc,vc,sameVC]].map(([label,theirs,mine,same])=>(
-                    <div key={label} style={{background:same?th.successBg:th.accentBg,border:"1px solid "+(same?th.success+"25":th.accent+"25"),borderRadius:8,padding:"8px 10px"}}>
-                      <div style={{fontSize:9,color:th.t3,marginBottom:4,fontWeight:500}}>{label.toUpperCase()}</div>
-                      <div style={{fontSize:12,fontWeight:700,color:th.warn}}>{theirs?.split(" ").slice(-1)[0]}</div>
-                      {same?<div style={{fontSize:9,color:th.success,marginTop:2}}>Same as yours</div>:<div style={{fontSize:10,color:th.t2,marginTop:2}}>Yours: {mine?.split(" ").slice(-1)[0]}</div>}
-                    </div>
-                  ))}
-                </div>
-              </div>
-              {uniqueToThem.length>0&&(
-                <div style={{padding:"8px 12px",borderBottom:uniqueToMe.length>0?"1px solid "+th.sep:"none"}}>
-                  <div style={{fontSize:10,color:"#F87171",fontWeight:600,marginBottom:5}}>Their edge - {uniqueToThem.length} players you don't have</div>
-                  <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
-                    {uniqueToThem.map(n=><span key={n} style={{background:"rgba(248,113,113,0.08)",color:th.t1,border:"1px solid rgba(248,113,113,0.18)",borderRadius:5,padding:"3px 8px",fontSize:11}}>{n.split(" ").slice(-1)[0]}</span>)}
-                  </div>
-                </div>
-              )}
-              {uniqueToMe.length>0&&(
-                <div style={{padding:"8px 12px"}}>
-                  <div style={{fontSize:10,color:th.accent,fontWeight:600,marginBottom:5}}>Your edge - {uniqueToMe.length} players they don't have</div>
-                  <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
-                    {uniqueToMe.map(n=><span key={n} style={{background:th.accentBg,color:th.t1,border:"1px solid "+th.accent+"25",borderRadius:5,padding:"3px 8px",fontSize:11}}>{n.split(" ").slice(-1)[0]}</span>)}
-                  </div>
-                </div>
-              )}
             </div>
-          )}
-          {/* Player list */}
+            {uniqueToThem.length>0&&<div style={{padding:"7px 12px",borderBottom:uniqueToMe.length>0?"1px solid "+th.sep:"none"}}>
+              <div style={{fontSize:10,color:"#F87171",fontWeight:600,marginBottom:4}}>Their edge ({uniqueToThem.length})</div>
+              <div style={{display:"flex",flexWrap:"wrap",gap:4}}>{uniqueToThem.map(n=><span key={n} style={{background:"rgba(248,113,113,0.07)",color:th.t1,border:"1px solid rgba(248,113,113,0.15)",borderRadius:5,padding:"2px 7px",fontSize:11}}>{n.split(" ").slice(-1)[0]}</span>)}</div>
+            </div>}
+            {uniqueToMe.length>0&&<div style={{padding:"7px 12px"}}>
+              <div style={{fontSize:10,color:th.accent,fontWeight:600,marginBottom:4}}>Your edge ({uniqueToMe.length})</div>
+              <div style={{display:"flex",flexWrap:"wrap",gap:4}}>{uniqueToMe.map(n=><span key={n} style={{background:th.accentBg,color:th.t1,border:"1px solid "+th.accent+"20",borderRadius:5,padding:"2px 7px",fontSize:11}}>{n.split(" ").slice(-1)[0]}</span>)}</div>
+            </div>}
+          </div>}
+          {/* Players */}
           <div style={{padding:"4px 0"}}>
-            <div style={{padding:"6px 14px 4px",fontSize:10,color:th.t3,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px"}}>Playing XI</div>
+            <div style={{padding:"5px 14px 3px",fontSize:10,color:th.t3,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px"}}>Playing XI</div>
             {(previewTeam.selected||[]).map(pl=>{
-              const isCap=pl.n===previewTeam.captain,isVC=pl.n===previewTeam.vc;
-              const tC=TC[pl.team]||"#64748b";
-              const inMine=mySet.has(pl.n);
-              return(
-                <div key={pl.n} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 14px",borderBottom:"1px solid "+th.sep,background:isCap?th.warnBg:th.card,position:"relative"}}>
-                  <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:tC,borderRadius:"3px 0 0 3px"}}/>
-                  <div style={{width:30,height:30,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"40",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,flexShrink:0,marginLeft:4}}>{ROLE_ICO[pl.r]}</div>
-                  <div style={{flex:1,minWidth:0}}>
-                    <div style={{fontSize:13,fontWeight:600,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{pl.n}</div>
-                    <div style={{fontSize:10,color:th.t2,marginTop:1,display:"flex",gap:5}}>
-                      <span style={{color:tC,fontWeight:600}}>{pl.team}</span>
-                      <span>·</span><span style={{color:RC[pl.r]}}>{pl.r}</span>
-                      {inMine&&!isOwnTeam&&<span style={{color:th.success,fontWeight:600}}>· in yours</span>}
-                    </div>
-                  </div>
-                  <div style={{display:"flex",gap:4,flexShrink:0,alignItems:"center"}}>
-                    {isCap&&<span style={{background:th.warn,color:th.hdr,borderRadius:4,padding:"2px 7px",fontSize:10,fontWeight:800}}>C</span>}
-                    {isVC&&<span style={{background:th.warnBg,color:th.warn,border:"1px solid "+th.warn+"40",borderRadius:4,padding:"2px 7px",fontSize:10,fontWeight:700}}>VC</span>}
-                    <span style={{color:th.t2,fontSize:12,fontWeight:600}}>{pl.c}</span>
-                  </div>
+              const isCap=pl.n===previewTeam.captain,isVC=pl.n===previewTeam.vc;const tC=TC[pl.team]||"#64748b";const inMine=mySet.has(pl.n);
+              return <div key={pl.n} style={{display:"flex",alignItems:"center",gap:10,padding:"7px 14px",borderBottom:"1px solid "+th.sep,background:isCap?th.warnBg:th.card,position:"relative"}}>
+                <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:tC,borderRadius:"2px 0 0 2px"}}/>
+                <div style={{width:30,height:30,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"35",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,flexShrink:0,marginLeft:4}}>{ROLE_ICO[pl.r]}</div>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:12,fontWeight:600,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{pl.n}</div>
+                  <div style={{fontSize:10,color:th.t2,marginTop:1,display:"flex",gap:4}}><span style={{color:tC,fontWeight:600}}>{pl.team}</span><span>·</span><span style={{color:RC[pl.r]}}>{pl.r}</span>{inMine&&!isOwnTeam&&<span style={{color:th.success,fontWeight:600}}>· yours</span>}</div>
                 </div>
-              );
+                <div style={{display:"flex",gap:4,flexShrink:0,alignItems:"center"}}>
+                  {isCap&&<span style={{background:th.warn,color:th.hdr,borderRadius:3,padding:"1px 6px",fontSize:9,fontWeight:800}}>C</span>}
+                  {isVC&&<span style={{background:th.warnBg,color:th.warn,border:"1px solid "+th.warn+"35",borderRadius:3,padding:"1px 6px",fontSize:9,fontWeight:700}}>VC</span>}
+                  <span style={{color:th.t2,fontSize:11,fontWeight:600}}>{pl.c}</span>
+                </div>
+              </div>;
             })}
           </div>
         </div>
       );
     }
 
-    /* Board */
-    if(lgView==="board"&&league)return(
-      <div style={{...FONT,minHeight:"100vh",background:th.bg,color:th.t1}}>
-        <style>{GFONT}</style>
-        {lgLoading&&<Overlay msg="Refreshing league..."/>}
-        {/* Dark header always */}
-        <div style={{background:"#0D1117",padding:"12px 16px"}}>
+    /* No league */
+    if(!league)return(
+      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72,display:"flex",flexDirection:"column"}}>
+        {s.hdr("Standings","League Leaderboard",null,s.nightBtn())}
+        <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"32px 24px",textAlign:"center"}}>
+          <div style={{fontSize:48,marginBottom:16}}>📊</div>
+          <div style={{fontSize:16,fontWeight:700,color:th.t1,marginBottom:8}}>No league yet</div>
+          <div style={{fontSize:13,color:th.t2,lineHeight:1.6,marginBottom:20}}>Create or join a league in the League tab to see standings here.</div>
+          <button onClick={()=>setTab(1)} style={s.btn(th.accent,{padding:"11px 24px"})}>Go to League tab</button>
+        </div>
+      </div>
+    );
+
+    /* Leaderboard */
+    const matchStarted=match?isStarted(match):false;
+    const spotsLeft=Math.max(0,league.maxTeams-league.teams.length);
+    const rankC=["#FCD34D","#9CA3AF","#CD7F32"];
+    return(
+      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
+        {lgLoading&&<Overlay msg="Refreshing..."/>}
+        {/* Dark header */}
+        <div style={{background:"#0D1117",padding:"12px 14px"}}>
           <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:10}}>
-            <button onClick={()=>setPhase("live")} style={{background:"rgba(255,255,255,0.07)",border:"none",borderRadius:8,width:32,height:32,color:"#8B949E",fontSize:20,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>&#8249;</button>
             <div style={{flex:1}}>
               <div style={{fontSize:14,fontWeight:700,color:"#E6EDF3"}}>{league.name}</div>
               <div style={{fontSize:10,color:"#8B949E"}}>{league.matchTitle}</div>
@@ -971,214 +777,86 @@ export default function App(){
               <div style={{fontSize:9,color:"#484F58"}}>My rank</div>
             </div>}
           </div>
-          {/* Invite code pill */}
-          <div style={{background:"rgba(255,255,255,0.04)",border:"1px solid rgba(255,255,255,0.08)",borderRadius:10,padding:"10px 12px",display:"flex",alignItems:"center",gap:10}}>
+          {/* Code + actions */}
+          <div style={{background:"rgba(255,255,255,0.04)",border:"1px solid rgba(255,255,255,0.07)",borderRadius:10,padding:"9px 12px",display:"flex",alignItems:"center",gap:10}}>
             <div style={{flex:1}}>
-              <div style={{fontSize:9,color:"#484F58",textTransform:"uppercase",letterSpacing:"1px",marginBottom:3}}>Invite Code</div>
-              <div style={{fontSize:20,fontWeight:800,color:"#E6EDF3",letterSpacing:"4px",fontFamily:"'DM Mono',monospace"}}>{league.code}</div>
+              <div style={{fontSize:9,color:"#484F58",textTransform:"uppercase",letterSpacing:"1px",marginBottom:2}}>Invite Code</div>
+              <div style={{fontFamily:"'DM Mono',monospace",fontSize:18,fontWeight:800,color:"#E6EDF3",letterSpacing:"4px"}}>{league.code}</div>
             </div>
-            <div style={{display:"flex",flexDirection:"column",gap:5}}>
-              <button onClick={()=>copyText(league.code,"code")} style={{background:copied==="code"?"rgba(45,212,191,0.15)":"rgba(255,255,255,0.08)",border:"none",borderRadius:6,padding:"5px 10px",color:copied==="code"?"#2DD4BF":"#8B949E",fontSize:10,fontWeight:600,cursor:"pointer"}}>
-                {copied==="code"?"Copied!":"Copy Code"}
-              </button>
-              <button onClick={()=>copyText(getShareLink(league),"link")} style={{background:copied==="link"?"rgba(99,102,241,0.15)":"rgba(255,255,255,0.08)",border:"none",borderRadius:6,padding:"5px 10px",color:copied==="link"?"#818CF8":"#8B949E",fontSize:10,fontWeight:600,cursor:"pointer"}}>
-                {copied==="link"?"Link Copied!":"Copy Link"}
-              </button>
+            <div style={{display:"flex",flexDirection:"column",gap:4}}>
+              <button onClick={()=>copyText(league.code,"code2")} style={{background:copied==="code2"?"rgba(45,212,191,0.15)":"rgba(255,255,255,0.07)",border:"none",borderRadius:6,padding:"4px 9px",color:copied==="code2"?"#2DD4BF":"#8B949E",fontSize:9,fontWeight:600,cursor:"pointer"}}>{copied==="code2"?"Copied!":"Copy Code"}</button>
+              <button onClick={()=>copyText(getShareLink(league),"link2")} style={{background:copied==="link2"?"rgba(99,102,241,0.15)":"rgba(255,255,255,0.07)",border:"none",borderRadius:6,padding:"4px 9px",color:copied==="link2"?"#818CF8":"#8B949E",fontSize:9,fontWeight:600,cursor:"pointer"}}>{copied==="link2"?"Link Copied!":"Copy Link"}</button>
             </div>
+            <button onClick={refreshLeague} style={{background:"rgba(255,255,255,0.07)",border:"none",borderRadius:6,padding:"5px 8px",color:"#8B949E",fontSize:11,cursor:"pointer"}}>&#8635;</button>
           </div>
         </div>
-        {/* Stats strip */}
-        <div style={{background:th.card,padding:"8px 14px",display:"flex",gap:0,borderBottom:"1px solid "+th.sep}}>
-          {[[league.teams.length,"Teams"],[league.maxTeams,"Max"],[spotsLeft,"Open"],[(matchStarted?"Locked":"Open"),"Status"]].map(([v,l])=>(
+        {/* Status strip */}
+        <div style={{background:th.card,padding:"7px 14px",display:"flex",borderBottom:"1px solid "+th.sep}}>
+          {[[league.teams.length,"Teams"],[league.maxTeams,"Max"],[spotsLeft>0?spotsLeft:"0","Open"],[matchStarted?"Locked":"Open","Status"]].map(([v,l])=>(
             <div key={l} style={{flex:1,textAlign:"center"}}>
-              <div style={{fontSize:13,fontWeight:700,color:l==="Open"&&spotsLeft>0?th.success:l==="Status"&&!matchStarted?th.success:l==="Status"?"#F87171":th.t1}}>{v}</div>
+              <div style={{fontSize:13,fontWeight:700,color:l==="Status"&&matchStarted?"#F87171":l==="Status"?th.success:l==="Open"&&spotsLeft>0?th.success:th.t1}}>{v}</div>
               <div style={{fontSize:9,color:th.t3,marginTop:1}}>{l}</div>
             </div>
           ))}
-          <button onClick={refreshLeagueBoard} style={{...btnOutline(th.accent,{padding:"4px 10px",fontSize:10})}}>Refresh</button>
         </div>
         {/* Leaderboard */}
-        <div style={{padding:"6px 0"}}>
+        <div style={{padding:"5px 0"}}>
           {leagueRanked.map((team,i)=>{
-            const isMe=team.ownerName===myOwnerName;
-            const rc2=rankC[i]||th.t3;
-            const preview=matchStarted&&(team.selected||[]).length>0;
-            return(
-              <div key={team.ownerName} style={{padding:"10px 14px",borderBottom:"1px solid "+th.sep,background:isMe?th.accentBg:th.card}}>
-                <div style={{display:"flex",alignItems:"center",gap:10}}>
-                  <div style={{width:28,height:28,borderRadius:"50%",border:"2px solid "+rc2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:800,color:rc2,flexShrink:0}}>{i+1}</div>
-                  <div style={{width:32,height:32,borderRadius:"50%",background:rc2+"20",border:"2px solid "+rc2+"40",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:700,color:rc2,flexShrink:0}}>{team.ownerName.charAt(0).toUpperCase()}</div>
-                  <div style={{flex:1,minWidth:0}}>
-                    <div style={{display:"flex",alignItems:"center",gap:5,flexWrap:"wrap"}}>
-                      <span style={{fontSize:13,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{team.teamName}</span>
-                      {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:4,padding:"1px 6px",fontSize:9,fontWeight:700}}>YOU</span>}
-                    </div>
-                    <div style={{fontSize:10,color:th.t2,marginTop:1,display:"flex",gap:4}}>
-                      <span>{team.ownerName}</span>
-                      <span style={{color:th.t3}}>·</span>
-                      <span style={{color:th.warn,fontWeight:600}}>C: {team.captain?.split(" ").pop()||"-"}</span>
-                      <span style={{color:th.t3}}>·</span>
-                      <span style={{color:th.warn+"99",fontWeight:500}}>VC: {team.vc?.split(" ").pop()||"-"}</span>
-                    </div>
+            const isMe=team.ownerName===myOwnerName;const rc2=rankC[i]||th.t3;
+            const canPreview=matchStarted&&(team.selected||[]).length>0;
+            return <div key={team.ownerName} style={{padding:"10px 14px",borderBottom:"1px solid "+th.sep,background:isMe?th.accentBg:th.card}}>
+              <div style={{display:"flex",alignItems:"center",gap:10}}>
+                <div style={{width:26,height:26,borderRadius:"50%",border:"2px solid "+rc2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800,color:rc2,flexShrink:0}}>{i+1}</div>
+                <div style={{width:30,height:30,borderRadius:"50%",background:rc2+"18",border:"2px solid "+rc2+"35",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:700,color:rc2,flexShrink:0}}>{team.ownerName.charAt(0).toUpperCase()}</div>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{display:"flex",alignItems:"center",gap:5,flexWrap:"wrap"}}>
+                    <span style={{fontSize:13,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{team.teamName}</span>
+                    {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontSize:8,fontWeight:700}}>YOU</span>}
                   </div>
-                  <div style={{textAlign:"right",flexShrink:0}}>
-                    <div style={{fontSize:22,fontWeight:900,color:isMe?th.accent:th.success,lineHeight:1}}>{team.points}</div>
-                    <div style={{fontSize:9,color:th.t3}}>pts</div>
-                    {preview&&<button onClick={()=>setPreviewTeam(team)} style={{marginTop:3,background:th.accentBg,color:th.accent,border:"1px solid "+th.accent+"25",borderRadius:5,padding:"2px 8px",fontSize:9,cursor:"pointer",fontWeight:600}}>View XI</button>}
+                  <div style={{fontSize:10,color:th.t2,marginTop:1,display:"flex",gap:4}}>
+                    <span>{team.ownerName}</span>
+                    <span style={{color:th.t3}}>·</span>
+                    <span style={{color:th.warn,fontWeight:600}}>C: {team.captain?.split(" ").pop()||"-"}</span>
+                    <span style={{color:th.t3}}>·</span>
+                    <span style={{color:th.warn+"90",fontWeight:500}}>VC: {team.vc?.split(" ").pop()||"-"}</span>
                   </div>
                 </div>
+                <div style={{textAlign:"right",flexShrink:0}}>
+                  <div style={{fontSize:20,fontWeight:900,color:isMe?th.accent:th.success,lineHeight:1}}>{team.points}</div>
+                  <div style={{fontSize:9,color:th.t3}}>pts</div>
+                  {canPreview&&<button onClick={()=>setPreviewTeam(team)} style={{marginTop:3,background:th.accentBg,color:th.accent,border:"1px solid "+th.accent+"20",borderRadius:5,padding:"2px 7px",fontSize:9,cursor:"pointer",fontWeight:600}}>View XI</button>}
+                </div>
               </div>
-            );
+            </div>;
           })}
-          {/* Empty slots */}
           {Array.from({length:Math.max(0,league.maxTeams-league.teams.length)}).map((_,i)=>(
-            <div key={"e"+i} style={{padding:"10px 14px",borderBottom:"1px solid "+th.sep,background:th.card,display:"flex",alignItems:"center",gap:10,opacity:0.35}}>
-              <div style={{width:28,height:28,borderRadius:"50%",border:"1.5px dashed "+th.t3,display:"flex",alignItems:"center",justifyContent:"center",color:th.t3,fontSize:12}}>?</div>
+            <div key={"e"+i} style={{padding:"10px 14px",borderBottom:"1px solid "+th.sep,background:th.card,display:"flex",alignItems:"center",gap:10,opacity:0.3}}>
+              <div style={{width:26,height:26,borderRadius:"50%",border:"1.5px dashed "+th.t3,display:"flex",alignItems:"center",justifyContent:"center",color:th.t3,fontSize:11}}>?</div>
               <span style={{fontSize:12,color:th.t3,fontStyle:"italic"}}>Waiting for player...</span>
             </div>
           ))}
         </div>
         {/* Invite footer */}
         {!matchStarted&&spotsLeft>0&&(
-          <div style={{padding:"12px 14px 24px",background:th.card,borderTop:"1px solid "+th.sep,textAlign:"center"}}>
-            <div style={{fontSize:11,color:th.t2,marginBottom:8}}>Share code <span style={{fontFamily:"'DM Mono',monospace",fontWeight:700,color:th.t1,letterSpacing:"2px"}}>{league.code}</span> to invite friends</div>
-            <button onClick={()=>copyText(getShareLink(league),"link2")} style={{...btn(copied==="link2"?th.success:th.accent,{width:"100%",padding:"10px"})}}>
-              {copied==="link2"?"Link Copied!":"Copy Invite Link"}
-            </button>
+          <div style={{padding:"12px 14px 16px",background:th.card,borderTop:"1px solid "+th.sep,textAlign:"center"}}>
+            <div style={{fontSize:11,color:th.t2,marginBottom:8}}>Share link to invite friends · <span style={{fontFamily:"'DM Mono',monospace",fontWeight:700,color:th.t1,letterSpacing:"2px"}}>{league.code}</span></div>
+            <button onClick={()=>copyText(getShareLink(league),"linkf")} style={s.btn(copied==="linkf"?th.success:th.accent,{width:"100%",padding:"10px"})}>{copied==="linkf"?"Link Copied!":"Copy Invite Link"}</button>
           </div>
         )}
-        {matchStarted&&<div style={{padding:"10px 14px",background:"rgba(248,113,113,0.06)",borderTop:"1px solid rgba(248,113,113,0.12)",textAlign:"center",fontSize:11,color:"#F87171"}}>League locked - match in progress</div>}
-      </div>
-    );
-
-    /* Create form */
-    if(lgView==="create")return(
-      <div style={{...FONT,minHeight:"100vh",background:th.bg,color:th.t1,display:"flex",flexDirection:"column"}}>
-        <style>{GFONT}</style>
-        {lgLoading&&<Overlay msg="Creating league..."/>}
-        {navHdr("Create Private League",match.t1+" vs "+match.t2,()=>setLgView("home"))}
-        <div style={{flex:1,padding:"16px 14px",overflowY:"auto"}}>
-          {lgErr&&<div style={{...card({background:"rgba(248,113,113,0.06)",border:"1px solid rgba(248,113,113,0.2)",marginBottom:12,padding:"10px 13px"})}}>
-            <span style={{fontSize:12,color:"#F87171"}}>{lgErr}</span>
-          </div>}
-          {[["League Name",lgForm.name,v=>setLgForm(f=>({...f,name:v})),"e.g. Vimal's IPL League"],["Your Name",lgForm.owner,v=>setLgForm(f=>({...f,owner:v})),"e.g. Vimal"]].map(([label,val,onChange,ph])=>(
-            <div key={label} style={{marginBottom:14}}>
-              <label style={{fontSize:11,color:th.t2,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px",display:"block",marginBottom:5}}>{label}</label>
-              <input value={val} onChange={e=>onChange(e.target.value)} placeholder={ph} style={input()}/>
-            </div>
-          ))}
-          <div style={{marginBottom:20}}>
-            <label style={{fontSize:11,color:th.t2,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px",display:"block",marginBottom:8}}>Max Teams (2-25)</label>
-            <div style={{display:"flex",alignItems:"center",gap:16}}>
-              <button onClick={()=>setLgForm(f=>({...f,maxTeams:Math.max(2,f.maxTeams-1)}))} style={{width:38,height:38,borderRadius:"50%",background:th.accentBg,color:th.accent,border:"1px solid "+th.accent+"30",fontSize:22,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>-</button>
-              <div style={{fontSize:30,fontWeight:800,color:th.t1,minWidth:40,textAlign:"center"}}>{lgForm.maxTeams}</div>
-              <button onClick={()=>setLgForm(f=>({...f,maxTeams:Math.min(25,f.maxTeams+1)}))} style={{width:38,height:38,borderRadius:"50%",background:th.successBg,color:th.success,border:"1px solid "+th.success+"30",fontSize:22,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>+</button>
-              <span style={{fontSize:11,color:th.t3}}>teams max</span>
-            </div>
-          </div>
-          <div style={{...card({padding:"12px 14px",marginBottom:20})}}>
-            <div style={{fontSize:10,color:th.t3,marginBottom:5,fontWeight:500}}>Joining as</div>
-            <div style={{fontSize:13,fontWeight:700,color:th.t1}}>{teamName}</div>
-            <div style={{fontSize:11,color:th.t2,marginTop:2}}>C: {cap||"-"} · VC: {vc||"-"} · {sel.length} players · {teamTotal} pts</div>
-          </div>
-          <button onClick={createLeague} style={{...btn(th.accent,{width:"100%",padding:"13px",fontSize:14})}}>Create League -></button>
-        </div>
-      </div>
-    );
-
-    /* Join form */
-    if(lgView==="join")return(
-      <div style={{...FONT,minHeight:"100vh",background:th.bg,color:th.t1,display:"flex",flexDirection:"column"}}>
-        <style>{GFONT}</style>
-        {lgLoading&&<Overlay msg="Joining league..."/>}
-        {navHdr("Join a League",match.t1+" vs "+match.t2,()=>setLgView("home"))}
-        <div style={{flex:1,padding:"16px 14px",overflowY:"auto"}}>
-          {autoJoinCode&&<div style={{...card({background:th.accentBg,border:"1px solid "+th.accent+"30",padding:"10px 13px",marginBottom:14})}}>
-            <div style={{fontSize:11,fontWeight:600,color:th.accent}}>Invite link detected! Code pre-filled.</div>
-          </div>}
-          {lgErr&&<div style={{...card({background:"rgba(248,113,113,0.06)",border:"1px solid rgba(248,113,113,0.2)",marginBottom:12,padding:"10px 13px"})}}>
-            <span style={{fontSize:12,color:"#F87171"}}>{lgErr}</span>
-          </div>}
-          <div style={{marginBottom:14}}>
-            <label style={{fontSize:11,color:th.t2,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px",display:"block",marginBottom:5}}>Invite Code</label>
-            <input value={lgForm.code} onChange={e=>setLgForm(f=>({...f,code:e.target.value.toUpperCase()}))} placeholder="6-letter code" maxLength={6}
-              style={{...input({fontSize:22,fontWeight:800,letterSpacing:"5px",textAlign:"center",fontFamily:"'DM Mono',monospace"})}}/>
-          </div>
-          <div style={{marginBottom:20}}>
-            <label style={{fontSize:11,color:th.t2,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px",display:"block",marginBottom:5}}>Your Name</label>
-            <input value={lgForm.owner} onChange={e=>setLgForm(f=>({...f,owner:e.target.value}))} placeholder="e.g. Ram" style={input()}/>
-          </div>
-          <div style={{...card({padding:"12px 14px",marginBottom:20})}}>
-            <div style={{fontSize:10,color:th.t3,marginBottom:5,fontWeight:500}}>Joining as</div>
-            <div style={{fontSize:13,fontWeight:700,color:th.t1}}>{teamName}</div>
-            <div style={{fontSize:11,color:th.t2,marginTop:2}}>C: {cap||"-"} · VC: {vc||"-"} · {sel.length} players · {teamTotal} pts</div>
-          </div>
-          <button onClick={joinLeague} style={{...btn(th.accent,{width:"100%",padding:"13px",fontSize:14})}}>Join League -></button>
-        </div>
-      </div>
-    );
-
-    /* League home */
-    return(
-      <div style={{...FONT,minHeight:"100vh",background:th.bg,color:th.t1}}>
-        <style>{GFONT}</style>
-        {lgLoading&&<Overlay msg="Loading..."/>}
-        {navHdr("League",match.t1+" vs "+match.t2,()=>setPhase("live"),themeBtn())}
-        <div style={{padding:"20px 14px"}}>
-          <div style={{textAlign:"center",marginBottom:24}}>
-            <div style={{fontSize:36,marginBottom:8}}>🏆</div>
-            <div style={{fontSize:17,fontWeight:800,color:th.t1,marginBottom:4}}>Play with Friends</div>
-            <div style={{fontSize:12,color:th.t2}}>Create a private league or join with an invite code</div>
-          </div>
-          {/* Create */}
-          <div onClick={()=>{setLgErr("");setLgForm(f=>({...f,name:"",owner:"",maxTeams:6}));setLgView("create");}}
-            style={{...card({padding:"14px",marginBottom:10,cursor:"pointer",display:"flex",alignItems:"center",gap:14,border:"1px solid "+th.accent+"30"})}}> 
-            <div style={{width:44,height:44,borderRadius:12,background:th.accentBg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,flexShrink:0}}>🚀</div>
-            <div style={{flex:1}}>
-              <div style={{fontSize:14,fontWeight:700,color:th.t1}}>Create New League</div>
-              <div style={{fontSize:11,color:th.t2,marginTop:2}}>Set the rules, invite your friends</div>
-            </div>
-            <span style={{color:th.t3,fontSize:18}}>›</span>
-          </div>
-          {/* Join */}
-          <div onClick={()=>{setLgErr("");setLgForm(f=>({...f,code:autoJoinCode,owner:""}));setLgView("join");}}
-            style={{...card({padding:"14px",cursor:"pointer",display:"flex",alignItems:"center",gap:14,border:"1px solid "+th.success+"30",marginBottom:14})}}>
-            <div style={{width:44,height:44,borderRadius:12,background:th.successBg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,flexShrink:0}}>🎟</div>
-            <div style={{flex:1}}>
-              <div style={{fontSize:14,fontWeight:700,color:th.t1}}>Join with Invite Code</div>
-              <div style={{fontSize:11,color:th.t2,marginTop:2}}>Enter the 6-letter code from your friend{autoJoinCode?" (code detected!)":""}</div>
-            </div>
-            <span style={{color:th.t3,fontSize:18}}>›</span>
-          </div>
-          {/* How it works */}
-          <div style={{...card({padding:"12px 14px",marginBottom:12})}}>
-            <div style={{fontSize:10,color:th.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:6}}>How it works</div>
-            {["Build team + pick C/VC before match","Create league - share code or link","Everyone's team reveals at match start","Points update every 10 min - top score wins"].map((step,i)=>(
-              <div key={i} style={{display:"flex",gap:8,alignItems:"flex-start",marginBottom:i<3?5:0}}>
-                <span style={{color:th.accent,fontWeight:700,fontSize:11,flexShrink:0}}>{i+1}.</span>
-                <span style={{fontSize:11,color:th.t2,lineHeight:1.4}}>{step}</span>
-              </div>
-            ))}
-          </div>
-          {/* Demo */}
-          <div style={{...card({padding:"12px 14px",border:"1px solid rgba(139,92,246,0.2)"})}}>
-            <div style={{fontSize:10,color:"#A78BFA",fontWeight:700,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:5}}>Test Mode</div>
-            <div style={{fontSize:11,color:th.t2,marginBottom:8}}>Let PRIME, SWIM and DREAM auto-build teams from this match and join a demo league.</div>
-            {lgErr&&lgView==="home"&&<div style={{fontSize:11,color:"#F87171",marginBottom:8}}>{lgErr}</div>}
-            <button onClick={loadDemoLeague} disabled={lgLoading}
-              style={{...btn("#7C3AED",{width:"100%",padding:"9px",fontSize:12})}}>
-              {lgLoading?"Building teams...":"Run PRIME / SWIM / DREAM Demo"}
-            </button>
-          </div>
-        </div>
+        {matchStarted&&<div style={{padding:"10px 14px",background:"rgba(248,113,113,0.04)",borderTop:"1px solid rgba(248,113,113,0.1)",textAlign:"center",fontSize:11,color:"#F87171"}}>League locked - match in progress</div>}
       </div>
     );
   }
 
-  return (
-    <div style={{...FONT,minHeight:"100vh",background:th.bg,display:"flex",alignItems:"center",justifyContent:"center",color:th.accent,fontSize:14}}>
+  /* ── FINAL RENDER ── */
+  return(
+    <div style={{...FONT,minHeight:"100vh",background:th.bg,color:th.t1}}>
       <style>{GFONT}</style>
-      Loading...
+      <Toast msg={err} onClose={()=>setErr("")}/>
+      {tab===0&&renderTeamTab()}
+      {tab===1&&renderLeagueTab()}
+      {tab===2&&renderStandingsTab()}
+      {TAB_BAR}
     </div>
   );
 }
