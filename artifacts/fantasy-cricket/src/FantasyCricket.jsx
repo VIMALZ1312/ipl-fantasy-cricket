@@ -410,6 +410,9 @@ export default function App(){
   const[seasonStats,setSeasonStats]=useState({players:{},knownMatches:{}});
   const[viewingPlayer,setViewingPlayer]=useState(null); // drill-down in season tab
   const[confirmDelete,setConfirmDelete]=useState(false);
+  /* Standings manual fetch */
+  const[sfLoading,setSfLoading]=useState(false);
+  const[sfMsg,setSfMsg]=useState("");
   /* Toast */
   const[err,setErr]=useState("");
 
@@ -723,6 +726,56 @@ export default function App(){
     await LG.save(updated);setLeague(updated);setMyOwnerName(lgForm.owner.trim());setAutoJoinCode("");setLgView("home");setTab(2);
     setLgLoading(false);
   }
+  /* Fetch live scores from standings tab — no live-mode needed */
+  async function fetchAndUpdateMyPoints(){
+    if(!league)return;
+    const lm=SC.find(s=>s.m===league.matchId);
+    if(!lm){setSfMsg("No match found for this league.");return;}
+    if(!isStarted(lm)){setSfMsg("Match hasn't started yet ("+dispT(lm)+" IST).");setTimeout(()=>setSfMsg(""),3000);return;}
+    if(isCompleted(lm)){setSfMsg("Match is complete. Final scores locked.");setTimeout(()=>setSfMsg(""),3000);return;}
+
+    // Load saved team for this match
+    const savedTeam=await ST.load(lm.m);
+    if(!savedTeam||!savedTeam.selected||savedTeam.selected.length!==11){
+      setSfMsg("Build & save your XI for this match in the Team tab first.");
+      setTimeout(()=>setSfMsg(""),4000);return;
+    }
+
+    setSfLoading(true);setSfMsg("Fetching live scores...");
+    try{
+      const{text,ti,to}=await fetchLive(lm,savedTeam.selected.map(p=>p.n));
+      setTokens(t=>({in:t.in+ti,out:t.out+to}));
+      const data=parseJSON(text);
+      if(!data||!data.players){
+        setSfMsg("Could not parse scorecard. Try again.");
+        setTimeout(()=>setSfMsg(""),3000);setSfLoading(false);return;
+      }
+      // Calculate fresh total with the fetched stats
+      const myCap=savedTeam.captain,myVC=savedTeam.vc;
+      const freshTotal=savedTeam.selected.reduce((sum,p)=>{
+        const{base}=calcPts(data.players[p.n]||{});
+        return sum+applyMul(base,p.n===myCap,p.n===myVC);
+      },0);
+      // Update league entry
+      const owner=myOwnerName||savedTeam.teamName||"Player";
+      const upd={...league,teams:league.teams.map(t=>
+        t.ownerName===owner?{...t,points:freshTotal,captain:myCap,vc:myVC,selected:savedTeam.selected,lastUpdated:Date.now()}:t
+      )};
+      await LG.save(upd);
+      // Also pull fresh data from storage so we see other players' latest points
+      const fresh=await LG.refresh(league.code);
+      setLeague(fresh||upd);
+      updateSeasonStatsFromLeague(fresh||upd);
+      setSfMsg("✓ Points updated: "+freshTotal+" pts"+(data.matchStatus?" · "+data.matchStatus:""));
+      setTimeout(()=>setSfMsg(""),4000);
+    }catch(e){
+      const msg=e?.message||"unknown";
+      setSfMsg("Fetch failed: "+msg.slice(0,60)+". Try again.");
+      setTimeout(()=>setSfMsg(""),5000);
+    }
+    setSfLoading(false);
+  }
+
   async function refreshLeague(){
     if(!league)return;
     setLgLoading(true);
@@ -1455,7 +1508,18 @@ export default function App(){
         {!lStarted&&<div style={{padding:"12px 14px 16px",background:th.card,borderTop:"1px solid "+th.sep,textAlign:"center"}}>
           <button onClick={()=>copyText(getShareLink(league),"lf2")} style={s.btn(copied==="lf2"?th.success:th.accent,{width:"100%",padding:"10px"})}>{copied==="lf2"?"Copied!":"Share League Link"}</button>
         </div>}
-        {lStarted&&<div style={{padding:"10px 14px",background:"rgba(248,113,113,0.04)",borderTop:"1px solid rgba(248,113,113,0.1)",textAlign:"center",fontSize:11,color:"#F87171"}}>League locked - match in progress · scores update each over</div>}
+        {lStarted&&(
+          <div style={{padding:"10px 14px 14px",background:th.card,borderTop:"1px solid "+th.sep}}>
+            {sfMsg&&<div style={{marginBottom:8,padding:"7px 12px",background:sfMsg.startsWith("✓")?th.successBg:"rgba(248,113,113,0.07)",border:"1px solid "+(sfMsg.startsWith("✓")?th.success+"30":"rgba(248,113,113,0.2)"),borderRadius:8,fontSize:11,color:sfMsg.startsWith("✓")?th.success:"#F87171",fontWeight:500,textAlign:"center"}}>{sfMsg}</div>}
+            <button
+              onClick={fetchAndUpdateMyPoints}
+              disabled={sfLoading}
+              style={{...s.btn(sfLoading?th.t3:th.success,{width:"100%",padding:"11px",fontSize:13,opacity:sfLoading?0.6:1})}}>
+              {sfLoading?"🔄 Fetching live scores...":"⚡ Fetch My Points Now"}
+            </button>
+            <div style={{marginTop:6,fontSize:10,color:th.t3,textAlign:"center"}}>Reads live scorecard from Cricbuzz · updates your points in standings</div>
+          </div>
+        )}
       </div>
     );
   }
