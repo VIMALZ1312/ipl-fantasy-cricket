@@ -453,8 +453,8 @@ export default function App(){
             if(d&&d.code){
               LR[d.code]=d;LG.save(d);
               // Clear team state + local storage for the match so new user builds their own
-              setTeamName("My XI");setSel([]);setCap(null);setVC(null);
-              await ST.setVal("teamName","My XI");
+              setSel([]);setCap(null);setVC(null);
+              // Don't reset teamName — the person joining keeps their own name
               // Clear saved teams for this match
               if(d.matchId){await ST.del(d.matchId);}
               // Also clear any previously restored active league/owner from this device
@@ -567,8 +567,9 @@ export default function App(){
   async function openMatch(s){
     setMatch(s);setPhase("pick");setRoleTab("ALL");setTeamTab("ALL");setSortBy("cr");setConfirmClear(false);setErr("");setExpanded(null);
     const saved=savedTeams[s.m]||(await ST.load(s.m));
-    if(saved?.selected?.length){setTeamName(saved.teamName||"My XI");setSel(saved.selected);setCap(saved.captain||null);setVC(saved.vc||null);}
-    else{setTeamName("My XI");setSel([]);setCap(null);setVC(null);}
+    if(saved?.selected?.length){setSel(saved.selected);setCap(saved.captain||null);setVC(saved.vc||null);}
+    else{setSel([]);setCap(null);setVC(null);}
+    // teamName is global — never reset it per match
   }
   function saveTeam(){if(!match)return;const data={teamName,selected:sel,captain:cap,vc,savedAt:Date.now()};setSavedTeams(p=>({...p,[match.m]:data}));setSavedIds(ids=>ids.includes(match.m)?ids:[...ids,match.m]);setSaveMsg("Saved");setTimeout(()=>setSaveMsg(""),2000);ST.save(match.m,data);}
   function clearTeam(){setSel([]);setCap(null);setVC(null);setConfirmClear(false);if(match){setSavedTeams(p=>{const n={...p};delete n[match.m];return n;});setSavedIds(ids=>ids.filter(id=>id!==match.m));ST.del(match.m);}}
