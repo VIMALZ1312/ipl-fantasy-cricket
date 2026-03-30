@@ -57,13 +57,56 @@ function dispT(s){return s.hh===15?"3:30 PM":"7:30 PM";}
 function calcPts(stats){
   if(!stats)return{base:4,log:[{l:"Playing XI",p:4}]};
   let pts=4;const log=[{l:"Playing XI",p:4}];
-  const{didBat=false,runs=0,balls=0,fours=0,sixes=0,isOut=false,didBowl=false,wickets=0,overs=0,runsConceded=0,maidens=0,lbwBowled=0,catches=0,stumpings=0,roDirect=0,roIndirect=0}=stats;
-  if(didBat||balls>0){if(runs){pts+=runs;log.push({l:runs+"r",p:runs});}if(fours){pts+=fours;log.push({l:fours+"x4",p:fours});}if(sixes){pts+=sixes*2;log.push({l:sixes+"x6",p:sixes*2});}const ms=runs>=100?[16,"100"]:runs>=75?[12,"75+"]:runs>=50?[8,"50"]:runs>=25?[4,"25"]:null;if(ms){pts+=ms[0];log.push({l:ms[1],p:ms[0]});}if(runs===0&&isOut){pts-=2;log.push({l:"Duck",p:-2});}if(balls>=10){const sr=runs/balls*100;const sp=sr>170?6:sr>150?4:sr>130?2:sr<50?-6:sr<60?-4:sr<=70?-2:0;if(sp){pts+=sp;log.push({l:"SR",p:sp});}}}
-  if(didBowl||overs>0||wickets>0){if(wickets){pts+=wickets*25;log.push({l:wickets+"w",p:wickets*25});}if(lbwBowled){pts+=lbwBowled*8;log.push({l:"LBW",p:lbwBowled*8});}const h=wickets>=5?[16,"5w"]:wickets>=4?[8,"4w"]:wickets>=3?[4,"3w"]:null;if(h){pts+=h[0];log.push({l:h[1],p:h[0]});}if(maidens){pts+=maidens*4;log.push({l:"maiden",p:maidens*4});}if(overs>=2){const eco=runsConceded/overs;const ep=eco<5?6:eco<6?4:eco<=7?2:eco>=12?-6:eco>=11?-4:eco>=10?-2:0;if(ep){pts+=ep;log.push({l:"Eco",p:ep});}}}
-  if(catches){pts+=catches*8;log.push({l:catches+"c",p:catches*8});if(catches>=3){pts+=4;log.push({l:"3+c",p:4});}}
-  if(stumpings){pts+=stumpings*12;log.push({l:"st",p:stumpings*12});}
-  if(roDirect){pts+=roDirect*12;log.push({l:"RO",p:roDirect*12});}
-  if(roIndirect){pts+=roIndirect*6;log.push({l:"assist",p:roIndirect*6});}
+  const{
+    // Batting
+    didBat=false,runs=0,balls=0,fours=0,sixes=0,isOut=false,
+    strikeRate=null,          // fetched directly from Cricbuzz (e.g. 142.5)
+    // Bowling
+    didBowl=false,wickets=0,oversBowled=0,
+    economyRate=null,         // fetched directly from Cricbuzz (e.g. 7.25)
+    maidens=0,lbwBowled=0,
+    // Fielding
+    catches=0,stumpings=0,roDirect=0,roIndirect=0,
+  }=stats;
+
+  // ── BATTING ──
+  if(didBat||balls>0){
+    if(runs){pts+=runs;log.push({l:runs+"r",p:runs});}
+    if(fours){pts+=fours*4;log.push({l:fours+"x4",p:fours*4});}
+    if(sixes){pts+=sixes*6;log.push({l:sixes+"x6",p:sixes*6});}
+    // Milestone: only ONE bonus (century overrides 50/25)
+    const ms=runs>=100?[16,"100"]:runs>=75?[12,"75+"]:runs>=50?[8,"50"]:runs>=25?[4,"25"]:null;
+    if(ms){pts+=ms[0];log.push({l:ms[1],p:ms[0]});}
+    if(runs===0&&isOut){pts-=2;log.push({l:"Duck",p:-2});}
+    // SR: use Cricbuzz-fetched value if available, else calculate from balls
+    const sr=strikeRate!==null?strikeRate:(balls>=10?runs/balls*100:null);
+    if(sr!==null&&(strikeRate!==null?true:balls>=10)){
+      const sp=sr>170?6:sr>150?4:sr>130?2:sr<=70&&sr>=60?-2:sr<=59&&sr>=50?-4:sr<50?-6:0;
+      if(sp){pts+=sp;log.push({l:"SR "+sr.toFixed(1),p:sp});}
+    }
+  }
+
+  // ── BOWLING ──
+  if(didBowl||oversBowled>0||wickets>0){
+    if(wickets){pts+=wickets*25;log.push({l:wickets+"w",p:wickets*25});}
+    if(lbwBowled){pts+=lbwBowled*8;log.push({l:"LBW/Bowled",p:lbwBowled*8});}
+    const h=wickets>=5?[16,"5w haul"]:wickets>=4?[8,"4w haul"]:wickets>=3?[4,"3w haul"]:null;
+    if(h){pts+=h[0];log.push({l:h[1],p:h[0]});}
+    if(maidens){pts+=maidens*4;log.push({l:"Maiden",p:maidens*4});}
+    // Economy: use Cricbuzz value directly if available, else skip (avoids bad calc)
+    const eco=economyRate!==null?economyRate:(oversBowled>=2?null:null);
+    const minOvers=economyRate!==null?true:oversBowled>=2;
+    if(eco!==null&&minOvers){
+      const ep=eco<5?6:eco<6?4:eco<=7?2:eco>=12?-6:eco>=11?-4:eco>=10?-2:0;
+      if(ep){pts+=ep;log.push({l:"Eco "+eco.toFixed(2),p:ep});}
+    }
+  }
+
+  // ── FIELDING ──
+  if(catches){pts+=catches*8;log.push({l:catches+"c",p:catches*8});if(catches>=3){pts+=4;log.push({l:"3+ catches",p:4});}}
+  if(stumpings){pts+=stumpings*12;log.push({l:"Stumping",p:stumpings*12});}
+  if(roDirect){pts+=roDirect*12;log.push({l:"Direct RO",p:roDirect*12});}
+  if(roIndirect){pts+=roIndirect*6;log.push({l:"Indirect RO",p:roIndirect*6});}
   return{base:pts,log};
 }
 function applyMul(base,isCap,isVC){return isCap?Math.round(base*2):isVC?Math.round(base*1.5):base;}
@@ -72,7 +115,45 @@ function applyMul(base,isCap,isVC){return isCap?Math.round(base*2):isVC?Math.rou
 async function fetchLive(match,names){
   const msgs=[{role:"user",content:"IPL 2026 Match "+match.m+": "+match.t1+" vs "+match.t2+", "+match.d+". Get live scorecard. My players: "+names.join(", ")}];
   let ti=0,to=0;
-  const SYS='Search Cricbuzz/ESPNcricinfo for the LIVE scorecard. Return ONLY raw JSON:\n{"matchStatus":"Live|Innings Break|Complete|Not Started","score":"MI: 156/6 (19.2) | KKR: 134/8 (20)","players":{"Name":{"didBat":false,"runs":0,"balls":0,"fours":0,"sixes":0,"isOut":false,"didBowl":false,"wickets":0,"overs":0,"runsConceded":0,"maidens":0,"lbwBowled":0,"catches":0,"stumpings":0,"roDirect":0,"roIndirect":0}}}';
+  const SYS=`Search Cricbuzz or ESPNcricinfo for the LIVE scorecard of this IPL 2026 match. Read the full batting and bowling scorecards carefully.
+
+Return ONLY a raw JSON object (no markdown, no explanation):
+{
+  "matchStatus": "Live|Innings Break|Complete|Not Started",
+  "score": "e.g. MI: 187/4 (18.3) | KKR: 142/8 (20.0)",
+  "players": {
+    "Exact Player Name As In Squad": {
+      "didBat": true,
+      "runs": 0,
+      "balls": 0,
+      "fours": 0,
+      "sixes": 0,
+      "isOut": false,
+      "strikeRate": 0.0,
+      "didBowl": false,
+      "oversBowled": 0.0,
+      "wickets": 0,
+      "economyRate": 0.0,
+      "maidens": 0,
+      "lbwBowled": 0,
+      "catches": 0,
+      "stumpings": 0,
+      "roDirect": 0,
+      "roIndirect": 0
+    }
+  }
+}
+
+CRITICAL RULES:
+- strikeRate: read directly from the batting scorecard column (e.g. 134.6). Do NOT calculate.
+- economyRate: read directly from the bowling scorecard column (e.g. 8.50). Do NOT calculate.
+- oversBowled: use decimal notation from scorecard (e.g. 3.4 means 3 overs 4 balls).
+- Only set didBat:true if the player actually batted. Only set didBowl:true if they bowled.
+- lbwBowled: count of wickets that were LBW or Bowled (for bonus points).
+- roDirect: run-outs where this fielder threw directly to break the stumps without another fielder touching.
+- roIndirect: run-outs where this player threw to another fielder who broke the stumps.
+- If a player has not batted or bowled yet, set all their stats to 0/false.
+- Include ALL listed players even if they haven't contributed yet.`;
   for(let t=0;t<6;t++){
     const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1024,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
     if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error?.message||"API "+res.status);}
@@ -236,7 +317,7 @@ export default function App(){
     if(valErrs.length){setErr(valErrs[0]);return;}
     setErr("");saveTeam();
     const alreadyStarted=isStarted(match);
-    const init={};sel.forEach(p=>{init[p.n]={didBat:false,runs:0,balls:0,fours:0,sixes:0,isOut:false,didBowl:false,wickets:0,overs:0,runsConceded:0,maidens:0,lbwBowled:0,catches:0,stumpings:0,roDirect:0,roIndirect:0};});
+    const init={};sel.forEach(p=>{init[p.n]={didBat:false,runs:0,balls:0,fours:0,sixes:0,isOut:false,strikeRate:null,didBowl:false,oversBowled:0,wickets:0,economyRate:null,maidens:0,lbwBowled:0,catches:0,stumpings:0,roDirect:0,roIndirect:0};});
     setPStats(init);setScoreStr("");setMatchStatus(alreadyStarted?"":"Not Started");setRCD(600);setRefreshCt(0);setPhase("live");
     if(alreadyStarted)setTimeout(()=>refreshRef.current&&refreshRef.current(),300);
   }
