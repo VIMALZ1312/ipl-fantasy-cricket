@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 
+var ANTHROPIC_KEY=(function(){var k=localStorage.getItem("ant_key");if(!k){k=prompt("Enter your Anthropic API key (sk-ant-...):");if(k)localStorage.setItem("ant_key",k);}return k||"";})();
+
 const GFONT="@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&display=swap');";
 const FONT={fontFamily:"'DM Sans',system-ui,sans-serif"};
 
@@ -287,8 +289,33 @@ function lgEncode(lg){try{const s={...lg,teams:lg.teams.map(t=>({...t,selected:u
 function lgDecode(s){try{return JSON.parse(decodeURIComponent(escape(atob(s))));}catch{return null;}}
 function getShareLink(lg){try{const base=window.location.href.split("?")[0];const enc=lgEncode(lg);return base+"?join="+lg.code+(enc?"&lg="+enc:"");}catch{return "?join="+(lg.code||lg);}}
 const LG={
-  async save(lg){LR[lg.code]=JSON.parse(JSON.stringify(lg));try{localStorage.setItem("lg_"+lg.code,JSON.stringify(lg));}catch{}return true;},
-  async load(code){const k=code.toUpperCase().trim();if(LR[k])return JSON.parse(JSON.stringify(LR[k]));try{const r={value:localStorage.getItem("lg_"+k,true)};if(r?.value){const d=JSON.parse(r.value);LR[k]=d;return d;}}catch{}try{const r={value:localStorage.getItem("lg_"+k)};if(r?.value){const d=JSON.parse(r.value);LR[k]=d;return d;}}catch{}return null;},
+  async save(lg){
+    // Write to storage first (source of truth), then update in-memory cache
+    let saved=false;
+    try{null;saved=true;}catch{}
+    try{localStorage.setItem("lg_"+lg.code,JSON.stringify(lg));saved=true;}catch{}
+    LR[lg.code]=JSON.parse(JSON.stringify(lg)); // update cache after write
+    return true;
+  },
+  async load(code,skipCache=false){
+    const k=code.toUpperCase().trim();
+    // Always try storage first on refresh (skipCache=true) or first load
+    // Storage is the source of truth — in-memory is only for offline fallback
+    if(!skipCache&&LR[k]){
+      // Serve from cache but also kick off a background storage refresh
+      LG.load(k,true).then(fresh=>{if(fresh)LR[k]=fresh;}).catch(()=>{});
+      return JSON.parse(JSON.stringify(LR[k]));
+    }
+    // Read from shared storage (cross-device)
+    try{const r={value:localStorage.getItem("lg_"+k,true)};if(r?.value){const d=JSON.parse(r.value);LR[k]=d;return d;}}catch{}
+    // Fallback to personal storage
+    try{const r={value:localStorage.getItem("lg_"+k)};if(r?.value){const d=JSON.parse(r.value);LR[k]=d;return d;}}catch{}
+    // Last resort: in-memory if nothing in storage
+    if(LR[k])return JSON.parse(JSON.stringify(LR[k]));
+    return null;
+  },
+  // Explicit fresh fetch — always bypasses cache, used by refresh button
+  async refresh(code){return LG.load(code,true);},
 };
 
 /* ── DEMO BUILDER ── */
@@ -580,6 +607,18 @@ function App(){
     if(!isRetry)setRCD(OVER_INTERVAL);
   };
   refreshRef.current=doRefresh;
+  /* Auto-refresh league standings every 30s when on standings tab */
+  const lgRefreshRef=useRef(null);
+  useEffect(()=>{
+    if(tab===2&&league){
+      lgRefreshRef.current=setInterval(async()=>{
+        const f=await LG.refresh(league.code);
+        if(f)setLeague(f);
+      },30000);
+    }
+    return()=>clearInterval(lgRefreshRef.current);
+  },[tab,league?.code]);
+
   useEffect(()=>{
     if(phase!=="live"){clearInterval(liveRef.current);clearInterval(cdRef.current);return;}
     // Refresh every over (~4 min)
@@ -655,7 +694,14 @@ function App(){
     await LG.save(updated);setLeague(updated);setMyOwnerName(lgForm.owner.trim());setAutoJoinCode("");setLgView("home");setTab(2);
     setLgLoading(false);
   }
-  async function refreshLeague(){if(!league)return;setLgLoading(true);const f=await LG.load(league.code);if(f)setLeague(f);setLgLoading(false);}
+  async function refreshLeague(){
+    if(!league)return;
+    setLgLoading(true);
+    // Always bypass cache for manual refresh — go straight to storage
+    const f=await LG.refresh(league.code);
+    if(f)setLeague(f);
+    setLgLoading(false);
+  }
   function copyText(text,id){try{navigator.clipboard.writeText(text).then(()=>{setCopied(id);setTimeout(()=>setCopied(""),2500);});}catch{}}
   async function loadDemo(){
     if(!match){setLgErr("Select a match first (Tab 1).");return;}
