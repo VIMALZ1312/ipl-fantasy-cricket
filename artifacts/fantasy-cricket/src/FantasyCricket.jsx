@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 
 const GFONT="@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&display=swap');";
 const FONT={fontFamily:"'DM Sans',system-ui,sans-serif"};
@@ -211,7 +211,7 @@ CRITICAL RULES:
 - If a player has not batted or bowled yet, set all their stats to 0/false.
 - Include ALL listed players even if they haven't contributed yet.`;
   for(let t=0;t<6;t++){
-    const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1024,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
+    const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":ANTHROPIC_KEY,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1024,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
     if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error?.message||"API "+res.status);}
     const d=await res.json();ti+=d.usage?.input_tokens||0;to+=d.usage?.output_tokens||0;
     const txt=(d.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
@@ -305,7 +305,7 @@ function Overlay({msg}){return <div style={{position:"fixed",inset:0,background:
 function Toast({msg,onClose}){if(!msg)return null;return <div style={{position:"fixed",bottom:72,left:14,right:14,zIndex:9998,background:"#1e293b",borderRadius:12,padding:"11px 14px",display:"flex",alignItems:"center",gap:10,boxShadow:"0 8px 32px rgba(0,0,0,0.4)",border:"1px solid rgba(148,163,184,0.15)"}}><span style={{flex:1,color:"#e2e8f0",fontSize:12,fontWeight:500,lineHeight:1.4}}>{msg}</span><button onClick={onClose} style={{background:"none",border:"none",color:"#64748b",fontSize:20,cursor:"pointer",lineHeight:1}}>x</button></div>;}
 
 /* ── MAIN APP ── */
-export default function App(){
+function App(){
   const[dark,setDark]=useState(false);
   const th=dark?TH.dark:TH.light;
 
@@ -1438,3 +1438,5 @@ export default function App(){
     </div>
   );
 }
+
+export default App;
