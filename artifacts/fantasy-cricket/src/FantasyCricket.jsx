@@ -181,7 +181,7 @@ function lgEncode(lg){try{const s={...lg,teams:lg.teams.map(t=>({...t,selected:u
 function lgDecode(s){try{return JSON.parse(decodeURIComponent(escape(atob(s))));}catch{return null;}}
 function getShareLink(lg){try{const base=window.location.href.split("?")[0];const enc=lgEncode(lg);return base+"?join="+lg.code+(enc?"&lg="+enc:"");}catch{return "?join="+(lg.code||lg);}}
 const LG={
-  async save(lg){LR[lg.code]=JSON.parse(JSON.stringify(lg));try{}catch{}try{localStorage.setItem("lg_"+lg.code,JSON.stringify(lg));}catch{}return true;},
+  async save(lg){LR[lg.code]=JSON.parse(JSON.stringify(lg));try{localStorage.setItem("lg_"+lg.code,JSON.stringify(lg));}catch{}return true;},
   async load(code){const k=code.toUpperCase().trim();if(LR[k])return JSON.parse(JSON.stringify(LR[k]));try{const r={value:localStorage.getItem("lg_"+k)};if(r?.value){const d=JSON.parse(r.value);LR[k]=d;return d;}}catch{}try{const r={value:localStorage.getItem("lg_"+k)};if(r?.value){const d=JSON.parse(r.value);LR[k]=d;return d;}}catch{}return null;},
 };
 
@@ -218,6 +218,7 @@ export default function App(){
   const[phase,setPhase]=useState("home"); // home | pick | cvc | live
   const[match,setMatch]=useState(null);
   const[teamName,setTeamName]=useState("My XI");
+  const[editingName,setEditingName]=useState(false);
   const[sel,setSel]=useState([]);
   const[cap,setCap]=useState(null);
   const[vc,setVC]=useState(null);
@@ -602,10 +603,37 @@ export default function App(){
     /* HOME screen (match list) */
     return(
       <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
-        {s.hdr("IPL Fantasy 2026",autoJoinCode?"Invited to league - build your team first":"74 matches · Dream11 scoring rules",null,s.nightBtn())}
+        {s.hdr("IPL Fantasy 2026","74 matches · Dream11 scoring rules",null,s.nightBtn())}
         {autoJoinCode&&<div style={{margin:"8px 14px 0",background:th.accentBg,border:"1px solid "+th.accent+"30",borderRadius:10,padding:"9px 12px",display:"flex",gap:10,alignItems:"center"}}><span style={{fontSize:16}}>🎟</span><div style={{flex:1}}><div style={{fontSize:12,fontWeight:700,color:th.accent}}>You are invited to a league!</div><div style={{fontSize:11,color:th.t2,marginTop:1}}>Pick a match, build your team, then go to League tab.</div></div></div>}
-        <div style={{padding:"8px 14px 4px"}}><input value={teamName} onChange={e=>setTeamName(e.target.value)} placeholder="Your team name..." style={s.inp()}/></div>
-        <div style={{padding:"3px 14px 5px"}}><span style={{fontSize:11,color:th.t3}}>Tap a match to build your team</span></div>
+        {/* Team name hero */}
+        <div style={{padding:"14px 14px 10px",background:th.card,borderBottom:"1px solid "+th.sep}}>
+          <div style={{fontSize:10,color:th.t3,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.8px",marginBottom:6}}>Your Team Name</div>
+          {editingName?(
+            <div style={{display:"flex",gap:8,alignItems:"center"}}>
+              <input
+                autoFocus
+                value={teamName}
+                onChange={e=>setTeamName(e.target.value)}
+                onBlur={()=>setEditingName(false)}
+                onKeyDown={e=>{if(e.key==="Enter")setEditingName(false);}}
+                placeholder="Enter team name..."
+                style={{...s.inp(),flex:1,fontSize:18,fontWeight:700,padding:"8px 12px",border:"2px solid "+th.accent,background:th.inp}}
+              />
+              <button onClick={()=>setEditingName(false)} style={s.btn(th.accent,{padding:"8px 14px",fontSize:13})}>Done</button>
+            </div>
+          ):(
+            <div onClick={()=>setEditingName(true)} style={{display:"flex",alignItems:"center",gap:10,cursor:"pointer",group:true}}>
+              <div style={{flex:1}}>
+                <span style={{fontSize:22,fontWeight:800,color:th.t1,letterSpacing:"-0.5px"}}>{teamName||"My XI"}</span>
+              </div>
+              <div style={{display:"flex",alignItems:"center",gap:6,background:th.accentBg,border:"1px solid "+th.accent+"30",borderRadius:8,padding:"6px 10px",flexShrink:0}}>
+                <span style={{fontSize:12}}>✏️</span>
+                <span style={{fontSize:11,fontWeight:600,color:th.accent}}>Edit</span>
+              </div>
+            </div>
+          )}
+        </div>
+        <div style={{padding:"8px 14px 4px"}}><span style={{fontSize:11,color:th.t3}}>Tap a match to build your team</span></div>
         {SC.map(s2=>{
           const today=s2.d==="Mar 29",live=isLocked(s2),saved=savedIds.includes(s2.m);
           const c1=TC[s2.t1]||"#64748b",c2=TC[s2.t2]||"#64748b";
