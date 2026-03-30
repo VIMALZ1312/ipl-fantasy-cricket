@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 
 var ANTHROPIC_KEY=(function(){var k=localStorage.getItem("ant_key");if(!k){k=prompt("Enter your Anthropic API key (sk-ant-...):");if(k)localStorage.setItem("ant_key",k);}return k||"";})();
 
