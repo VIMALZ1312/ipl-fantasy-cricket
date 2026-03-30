@@ -428,8 +428,27 @@ export default function App(){
     setSeasonStats(computeSeasonStats(raw));
   }
 
+  /* Remove a player from season stats permanently */
+  async function deleteSeasonPlayer(name){
+    const raw=await loadSeasonStats();
+    delete raw.players[name];
+    await saveSeasonStats(raw);
+    setSeasonStats(computeSeasonStats(raw));
+    if(viewingPlayer===name)setViewingPlayer(null);
+  }
+
   /* ── Persist on change ── */
-  useEffect(()=>{ST.setVal("teamName",teamName);},[teamName]);
+  useEffect(()=>{
+    ST.setVal("teamName",teamName);
+    // Sync new teamName into active league entry so all tabs stay consistent
+    if(league&&myOwnerName){
+      const updated={...league,teams:league.teams.map(t=>
+        t.ownerName===myOwnerName?{...t,teamName}:t
+      )};
+      LG.save(updated);
+      setLeague(updated);
+    }
+  },[teamName]);
   useEffect(()=>{
     if(league)ST.setVal("activeLeagueCode",league.code);
   },[league]);
@@ -1265,7 +1284,9 @@ export default function App(){
       });
       return(
         <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
-          {s.hdr(viewingPlayer,"Season history",()=>setViewingPlayer(null))}
+          {s.hdr(viewingPlayer,"Season history",()=>setViewingPlayer(null),
+            <button onClick={()=>{if(window.confirm("Remove "+viewingPlayer+" from season stats? They can rejoin by playing again.")){deleteSeasonPlayer(viewingPlayer);}}} style={{background:"transparent",border:"1px solid rgba(248,113,113,0.25)",borderRadius:7,padding:"4px 9px",color:"rgba(248,113,113,0.6)",fontSize:11,cursor:"pointer",flexShrink:0}}>Remove</button>
+          )}
           {/* Player summary */}
           <div style={{padding:"10px 14px"}}>
             <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginBottom:14}}>
@@ -1343,10 +1364,10 @@ export default function App(){
             const isMe=name===myOwnerName;
             const rc=rankC[i]||th.t3;
             return(
-              <div key={name} onClick={()=>setViewingPlayer(name)} style={{...s.card({margin:"0 14px 6px",padding:"11px 13px",border:isMe?"1px solid "+th.accent+"40":th.brd,cursor:"pointer"})}}>
+              <div key={name} style={{...s.card({margin:"0 14px 6px",padding:"11px 13px",border:isMe?"1px solid "+th.accent+"40":th.brd})}}>
                 <div style={{display:"flex",alignItems:"center",gap:10}}>
-                  <div style={{width:28,height:28,borderRadius:"50%",border:"2px solid "+rc,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800,color:rc,flexShrink:0}}>{i+1}</div>
-                  <div style={{flex:1,minWidth:0}}>
+                  <div onClick={()=>setViewingPlayer(name)} style={{width:28,height:28,borderRadius:"50%",border:"2px solid "+rc,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800,color:rc,flexShrink:0,cursor:"pointer"}}>{i+1}</div>
+                  <div onClick={()=>setViewingPlayer(name)} style={{flex:1,minWidth:0,cursor:"pointer"}}>
                     <div style={{display:"flex",alignItems:"center",gap:6}}>
                       <span style={{fontSize:13,fontWeight:700,color:th.t1}}>{name}</span>
                       {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontSize:8,fontWeight:700}}>YOU</span>}
@@ -1359,11 +1380,14 @@ export default function App(){
                       {(p.misses||0)>0&&<span style={{fontSize:10,color:th.t3}}>{p.misses} miss{p.misses!==1?"es":""}</span>}
                     </div>
                   </div>
-                  <div style={{textAlign:"right",flexShrink:0}}>
+                  <div onClick={()=>setViewingPlayer(name)} style={{textAlign:"right",flexShrink:0,cursor:"pointer"}}>
                     <div style={{fontSize:22,fontWeight:900,color:isMe?th.accent:th.success,lineHeight:1}}>{p.total||0}</div>
                     <div style={{fontSize:9,color:th.t3}}>total pts</div>
                   </div>
-                  <span style={{color:th.t3,fontSize:14}}>›</span>
+                  <div style={{display:"flex",flexDirection:"column",gap:4,flexShrink:0}}>
+                    <button onClick={e=>{e.stopPropagation();setViewingPlayer(name);}} style={{background:"transparent",border:"none",padding:"4px 5px",cursor:"pointer",color:th.t3,fontSize:13}}>›</button>
+                    <button onClick={e=>{e.stopPropagation();if(window.confirm("Remove "+name+" from season stats? They can rejoin by joining a league again.")){deleteSeasonPlayer(name);}}} style={{background:"transparent",border:"none",padding:"4px 5px",cursor:"pointer",color:"rgba(248,113,113,0.4)",fontSize:13,lineHeight:1}}>🗑</button>
+                  </div>
                 </div>
               </div>
             );
