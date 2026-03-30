@@ -91,7 +91,11 @@ function getTodayStr(){
   return months[d.getMonth()]+" "+String(d.getDate()).padStart(2,"0");
 }
 
-function startUTC(s){const[m,d]=s.d.split(" ");return new Date(Date.UTC(2026,MON[m],+d,s.hh-5,s.mm-30));}
+function startUTC(s){
+  // IPL matches at 19:30 or 15:30 IST. IST = UTC+5:30, so subtract 5h 30m for UTC.
+  const[m,d]=s.d.split(" ");
+  return new Date(Date.UTC(2026,MON[m],+d,s.hh-5,s.mm-30));
+}
 function lockUTC(s){const d=new Date(startUTC(s));d.setMinutes(d.getMinutes()-5);return d;}
 function isLocked(s){return s?Date.now()>=lockUTC(s).getTime():false;}
 function isStarted(s){return s?Date.now()>=startUTC(s).getTime():false;}
@@ -102,6 +106,10 @@ function fmtStart(s){const sec=secsToStart(s);if(sec<=0)return"Starting soon";if
 function dispT(s){return s.hh===15?"3:30 PM":"7:30 PM";}
 // T20 match ~3.5h; after that treat as completed
 function isCompleted(s){return s?Date.now()>=startUTC(s).getTime()+3.5*3600*1000:false;}
+function isCompositionVisible(s){
+  // Team compositions hidden until EXACTLY match start time (7:30 PM or 3:30 PM IST)
+  return s?Date.now()>=startUTC(s).getTime():false;
+}
 function isActuallyLive(s){return s?isStarted(s)&&!isCompleted(s):false;}
 function pubLeagueCode(m){return "PUB"+String(m).padStart(3,"0");} // e.g. PUB001
 function getFeaturedMatch(){
@@ -386,13 +394,26 @@ function App(){
       const rawStats=await loadSeasonStats();
       setSeasonStats(computeSeasonStats(rawStats));
 
-      // 5. URL-based invite code (overrides above if present)
+      // 5. URL-based invite code — clear any saved team so new user starts completely fresh
       try{
         const p=new URLSearchParams(window.location.search);
         const jc=p.get("join"),lgParam=p.get("lg");
         if(jc&&/^[A-Z0-9]{6}$/i.test(jc)){
           const code=jc.toUpperCase();setAutoJoinCode(code);
-          if(lgParam){const d=lgDecode(lgParam);if(d&&d.code){LR[d.code]=d;LG.save(d);}}
+          if(lgParam){
+            const d=lgDecode(lgParam);
+            if(d&&d.code){
+              LR[d.code]=d;LG.save(d);
+              // Clear team state + local storage for the match so new user builds their own
+              setTeamName("My XI");setSel([]);setCap(null);setVC(null);
+              await ST.setVal("teamName","My XI");
+              // Clear saved teams for this match
+              if(d.matchId){await ST.del(d.matchId);}
+              // Also clear any previously restored active league/owner from this device
+              // so we don't accidentally log them in as the creator
+              setLeague(null);setMyOwnerName("");
+            }
+          }
         }
       }catch{}
     }
@@ -1056,7 +1077,14 @@ function App(){
 
   /* ─────────────── TAB 3: Standings ─────────────── */
   function renderStandingsTab(){
-        /* Team preview modal */
+        /* Team preview modal — only accessible after match start */
+    if(previewTeam){
+      const previewMatch=SC.find(s=>s.m===league?.matchId);
+      if(previewMatch&&!isCompositionVisible(previewMatch)&&previewTeam.ownerName!==myOwnerName){
+        // Shouldn't reach here via UI, but belt-and-suspenders
+        setPreviewTeam(null);
+      }
+    }
     if(previewTeam){
       const mySet=new Set(sel.map(p=>p.n));
       const theirSet=new Set((previewTeam.selected||[]).map(p=>p.n));
@@ -1213,7 +1241,8 @@ function App(){
         <div style={{padding:"5px 0"}}>
           {leagueRanked2.map((team,i)=>{
             const isMe=team.ownerName===myOwnerName;const rc2=rankC[i]||th.t3;
-            const canPreview=lStarted&&(team.selected||[]).length>0;
+            const lMatch2=SC.find(s=>s.m===league.matchId);
+            const canPreview=lMatch2?isCompositionVisible(lMatch2)&&(team.selected||[]).length>0:false;
             return <div key={team.ownerName+i} style={{padding:"10px 14px",borderBottom:"1px solid "+th.sep,background:isMe?th.accentBg:th.card}}>
               <div style={{display:"flex",alignItems:"center",gap:10}}>
                 <div style={{width:26,height:26,borderRadius:"50%",border:"2px solid "+rc2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800,color:rc2,flexShrink:0}}>{i+1}</div>
@@ -1233,7 +1262,14 @@ function App(){
                 <div style={{textAlign:"right",flexShrink:0}}>
                   <div style={{fontSize:20,fontWeight:900,color:isMe?th.accent:th.success,lineHeight:1}}>{team.points}</div>
                   <div style={{fontSize:9,color:th.t3}}>pts</div>
-                  {canPreview&&<button onClick={()=>setPreviewTeam(team)} style={{marginTop:3,background:th.accentBg,color:th.accent,border:"1px solid "+th.accent+"20",borderRadius:5,padding:"2px 7px",fontSize:9,cursor:"pointer",fontWeight:600}}>View XI</button>}
+                  {(team.selected||[]).length>0&&(
+                    canPreview
+                      ?<button onClick={()=>setPreviewTeam(team)} style={{marginTop:3,background:th.accentBg,color:th.accent,border:"1px solid "+th.accent+"20",borderRadius:5,padding:"2px 7px",fontSize:9,cursor:"pointer",fontWeight:600}}>View XI</button>
+                      :(()=>{
+                          const lm2=SC.find(s=>s.m===league?.matchId);
+                          return <span style={{marginTop:3,display:"block",fontSize:9,color:th.t3}}>🔒 {lm2?dispT(lm2):"match time"}</span>;
+                        })()
+                  )}
                 </div>
               </div>
             </div>;
