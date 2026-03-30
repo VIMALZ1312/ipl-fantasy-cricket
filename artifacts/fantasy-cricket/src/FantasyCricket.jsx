@@ -88,7 +88,7 @@ const MON={Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,De
 function getTodayStr(){
   const d=new Date();
   const months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-  return months[d.getMonth()]+" "+d.getDate();
+  return months[d.getMonth()]+" "+String(d.getDate()).padStart(2,"0");
 }
 
 function startUTC(s){const[m,d]=s.d.split(" ");return new Date(Date.UTC(2026,MON[m],+d,s.hh-5,s.mm-30));}
@@ -221,6 +221,15 @@ const ST={
   async save(id,data){try{localStorage.setItem("fc_"+id,JSON.stringify(data));}catch{}},
   async load(id){try{const r={value:localStorage.getItem("fc_"+id)};return r?.value?JSON.parse(r.value):null;}catch{return null;}},
   async del(id){try{localStorage.removeItem("fc_"+id);}catch{}},
+  // Generic key/value for app-level prefs (teamName, active league, etc.)
+  async setVal(key,val){try{localStorage.setItem("app_"+key,JSON.stringify({v:val}));}catch{}},
+  async getVal(key,fallback=null){try{const r=localStorage.getItem("app_"+key);return r?JSON.parse(r).v:fallback;}catch{return fallback;}},
+  async listMatchIds(){
+    try{
+      const r={keys:Object.keys(localStorage).filter(k=>k.startsWith("fc_"))};
+      return(r?.keys||[]).map(k=>+k.replace("fc_","")).filter(n=>n>0);
+    }catch{return[];}
+  },
 };
 
 const LR={};
@@ -309,17 +318,46 @@ export default function App(){
 
   const refreshRef=useRef(null),liveRef=useRef(null),cdRef=useRef(null),lockRef=useRef(null);
 
-  /* URL join detection */
+  /* ── Boot loader: restore all persisted state on startup ── */
   useEffect(()=>{
-    try{
-      const p=new URLSearchParams(window.location.search);
-      const jc=p.get("join"),lgParam=p.get("lg");
-      if(jc&&/^[A-Z0-9]{6}$/i.test(jc)){
-        const code=jc.toUpperCase();setAutoJoinCode(code);
-        if(lgParam){const d=lgDecode(lgParam);if(d&&d.code){LR[d.code]=d;LG.save(d);}}
+    async function boot(){
+      // 1. Restore team name
+      const savedName=await ST.getVal("teamName");
+      if(savedName)setTeamName(savedName);
+
+      // 2. Restore saved match IDs so "Saved" badges appear
+      const ids=await ST.listMatchIds();
+      if(ids.length)setSavedIds(ids);
+
+      // 3. Restore active league + owner name
+      const lgCode=await ST.getVal("activeLeagueCode");
+      const lgOwner=await ST.getVal("activeOwnerName");
+      if(lgCode){
+        const lg=await LG.load(lgCode);
+        if(lg){setLeague(lg);if(lgOwner)setMyOwnerName(lgOwner);}
       }
-    }catch{}
+
+      // 4. URL-based invite code (overrides above if present)
+      try{
+        const p=new URLSearchParams(window.location.search);
+        const jc=p.get("join"),lgParam=p.get("lg");
+        if(jc&&/^[A-Z0-9]{6}$/i.test(jc)){
+          const code=jc.toUpperCase();setAutoJoinCode(code);
+          if(lgParam){const d=lgDecode(lgParam);if(d&&d.code){LR[d.code]=d;LG.save(d);}}
+        }
+      }catch{}
+    }
+    boot();
   },[]);
+
+  /* ── Persist on change ── */
+  useEffect(()=>{ST.setVal("teamName",teamName);},[teamName]);
+  useEffect(()=>{
+    if(league)ST.setVal("activeLeagueCode",league.code);
+  },[league]);
+  useEffect(()=>{
+    if(myOwnerName)ST.setVal("activeOwnerName",myOwnerName);
+  },[myOwnerName]);
 
   /* Credits */
   const credUsed=useMemo(()=>sel.reduce((s,p)=>s+p.c,0),[sel]);
