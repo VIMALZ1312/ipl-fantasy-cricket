@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from "react";
 
 var ANTHROPIC_KEY=(function(){var k=localStorage.getItem("ant_key");if(!k){k=prompt("Enter your Anthropic API key (sk-ant-...):");if(k)localStorage.setItem("ant_key",k);}return k||"";})();
 
@@ -221,7 +221,7 @@ CRITICAL RULES:
 - If a player has not batted or bowled yet, set all their stats to 0/false.
 - Include ALL listed players even if they haven't contributed yet.`;
   for(let t=0;t<6;t++){
-    const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":ANTHROPIC_KEY,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1024,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
+    const res=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:2048,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
     if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error?.message||"API "+res.status);}
     const d=await res.json();ti+=d.usage?.input_tokens||0;to+=d.usage?.output_tokens||0;
     const txt=(d.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
@@ -232,7 +232,23 @@ CRITICAL RULES:
   }
   throw new Error("Search timed out.");
 }
-function parseJSON(raw){if(!raw)return null;const c=raw.replace(/```json\s*/g,"").replace(/```\s*/g,"").trim();try{return JSON.parse(c);}catch{}const m=c.match(/\{[\s\S]*\}/);if(m)try{return JSON.parse(m[0]);}catch{}return null;}
+function parseJSON(raw){
+  if(!raw)return null;
+  const c=raw.replace(/```json\s*/g,"").replace(/```\s*/g,"").trim();
+  // Try direct parse
+  try{return JSON.parse(c);}catch{}
+  // Try extracting first {...} block (handles extra text before/after)
+  const m=c.match(/\{[\s\S]*\}/);
+  if(m)try{return JSON.parse(m[0]);}catch(e){
+    // Last resort: try to fix truncated JSON by closing open structures
+    let s=m[0];
+    const opens=(s.match(/\{/g)||[]).length-(s.match(/\}/g)||[]).length;
+    const aarr=(s.match(/\[/g)||[]).length-(s.match(/\]/g)||[]).length;
+    s+="]".repeat(Math.max(0,aarr))+"}".repeat(Math.max(0,opens));
+    try{return JSON.parse(s);}catch{}
+  }
+  return null;
+}
 
 /* ── STORAGE ── */
 const ST={
@@ -340,7 +356,7 @@ function Overlay({msg}){return <div style={{position:"fixed",inset:0,background:
 function Toast({msg,onClose}){if(!msg)return null;return <div style={{position:"fixed",bottom:72,left:14,right:14,zIndex:9998,background:"#1e293b",borderRadius:12,padding:"11px 14px",display:"flex",alignItems:"center",gap:10,boxShadow:"0 8px 32px rgba(0,0,0,0.4)",border:"1px solid rgba(148,163,184,0.15)"}}><span style={{flex:1,color:"#e2e8f0",fontSize:12,fontWeight:500,lineHeight:1.4}}>{msg}</span><button onClick={onClose} style={{background:"none",border:"none",color:"#64748b",fontSize:20,cursor:"pointer",lineHeight:1}}>x</button></div>;}
 
 /* ── MAIN APP ── */
-function App(){
+export default function App(){
   const[dark,setDark]=useState(false);
   const th=dark?TH.dark:TH.light;
 
@@ -386,6 +402,7 @@ function App(){
   const[lgView,setLgView]=useState("home"); // home|create|join (Tab 2 sub-views)
   const[copied,setCopied]=useState("");
   const[previewTeam,setPreviewTeam]=useState(null); // Tab 3 preview modal
+  const[drillTeam,setDrillTeam]=useState(null); // player-points drill-down in standings
   const[autoJoinCode,setAutoJoinCode]=useState("");
   const[lgMatchSecs,setLgMatchSecs]=useState(null); // countdown shown in league tab
 
@@ -498,7 +515,7 @@ function App(){
     }
   },[teamName]);
   useEffect(()=>{
-    if(league)ST.setVal("activeLeagueCode",league.code);
+    if(league)ST.setVal("activeLeagueCode",league.code);setDrillTeam(null);
   },[league]);
   useEffect(()=>{
     if(myOwnerName)ST.setVal("activeOwnerName",myOwnerName);
@@ -586,20 +603,27 @@ function App(){
       setLastUpd(new Date());
       setErr(""); // clear any previous error on success
       retryRef.current=0;
-      // Push points to league silently
+      // Push points to league — compute fresh from latest pStats, not stale teamTotal
       if(league&&myOwnerName){
-        const upd={...league,teams:league.teams.map(t=>t.ownerName===myOwnerName?{...t,points:teamTotal,lastUpdated:Date.now()}:t)};
+        // Recalculate total fresh with the new pStats we just got
+        const freshTotal=sel.reduce((sum,p)=>{
+          const{base}=calcPts(data?.players?.[p.n]||pStats[p.n]);
+          return sum+applyMul(base,p.n===cap,p.n===vc);
+        },0);
+        const upd={...league,teams:league.teams.map(t=>t.ownerName===myOwnerName?{...t,points:freshTotal,lastUpdated:Date.now()}:t)};
         LG.save(upd);setLeague(upd);
-        updateSeasonStatsFromLeague(upd); // update season history
+        updateSeasonStatsFromLeague(upd);
       }
     }catch(e){
       retryRef.current=(retryRef.current||0)+1;
-      if(retryRef.current<=3){
-        // Retry after 30s — don't show error yet, just silently retry
+      const errMsg=e?.message||"unknown error";
+      if(retryRef.current<=2){
+        // Show the actual error immediately so user knows what's happening
+        setLoadMsg("Retry "+retryRef.current+"/2: "+errMsg.slice(0,60));
         setTimeout(()=>refreshRef.current&&refreshRef.current(true),30000);
       } else {
-        // Only show error after 3 consecutive failures — data still visible
-        setErr("Score update paused ("+retryRef.current+" attempts). Will retry next over.");
+        setErr("Score fetch failed: "+errMsg.slice(0,80)+". Tap Refresh to retry.");
+        setLoadMsg("");
         retryRef.current=0;
       }
     }
@@ -607,14 +631,17 @@ function App(){
     if(!isRetry)setRCD(OVER_INTERVAL);
   };
   refreshRef.current=doRefresh;
-  /* Auto-refresh league standings every 30s when on standings tab */
+  /* Auto-refresh league standings every over when on standings tab, every 30s otherwise */
   const lgRefreshRef=useRef(null);
   useEffect(()=>{
     if(tab===2&&league){
+      const lm=SC.find(s=>s.m===league.matchId);
+      const live=lm?isActuallyLive(lm):false;
+      const interval=live?OVER_INTERVAL*1000:30000; // every over during live, 30s otherwise
       lgRefreshRef.current=setInterval(async()=>{
         const f=await LG.refresh(league.code);
         if(f)setLeague(f);
-      },30000);
+      },interval);
     }
     return()=>clearInterval(lgRefreshRef.current);
   },[tab,league?.code]);
@@ -1192,7 +1219,28 @@ function App(){
                 <div style={{display:"flex",gap:4,flexShrink:0,alignItems:"center"}}>
                   {isCap&&<span style={{background:th.warn,color:th.hdr,borderRadius:3,padding:"1px 6px",fontSize:9,fontWeight:800}}>C</span>}
                   {isVC&&<span style={{background:th.warnBg,color:th.warn,border:"1px solid "+th.warn+"35",borderRadius:3,padding:"1px 6px",fontSize:9,fontWeight:700}}>VC</span>}
-                  <span style={{color:th.t2,fontSize:11,fontWeight:600}}>{pl.c}</span>
+                  {(()=>{
+                    const lm3=SC.find(s=>s.m===league?.matchId);
+                    const started=lm3?isStarted(lm3):false;
+                    if(started&&previewTeam.ownerName===myOwnerName){
+                      // Show our own points per player using live pStats
+                      const{total,isCap,isVC}=getPts(pl.n);
+                      return <div style={{textAlign:"right"}}>
+                        <div style={{fontSize:14,fontWeight:800,color:isCap?th.warn:th.success,lineHeight:1}}>{total}</div>
+                        <div style={{fontSize:8,color:th.t3}}>pts</div>
+                      </div>;
+                    }
+                    if(started){
+                      // Other player — show their stored points from league (split evenly per player as estimate)
+                      const teamPts=previewTeam.points||0;
+                      const n=(previewTeam.selected||[]).length||11;
+                      return <div style={{textAlign:"right"}}>
+                        <div style={{fontSize:12,fontWeight:700,color:th.t2,lineHeight:1}}>{Math.round(teamPts/n)}</div>
+                        <div style={{fontSize:8,color:th.t3}}>avg</div>
+                      </div>;
+                    }
+                    return <span style={{color:th.t2,fontSize:11,fontWeight:600}}>{pl.c}</span>;
+                  })()}
                 </div>
               </div>;
             })}
@@ -1201,6 +1249,81 @@ function App(){
       );
     }
 
+
+    /* Team drill-down — show this player's XI with per-player fantasy points */
+    if(drillTeam){
+      const lMatch=SC.find(s=>s.m===league?.matchId);
+      const isLive=lMatch?isActuallyLive(lMatch):false;
+      const isMe=drillTeam.ownerName===myOwnerName;
+      // Use live pStats for my own team, stored stats for others
+      // For own team: use live pStats if available. For others: show stored points only (no per-player breakdown)
+      const getPlayerPts=function(playerName){
+        if(isMe&&Object.keys(pStats).length>0){
+          const stats=calcPts(pStats[playerName]);
+          const isCp=playerName===drillTeam.captain;
+          const isVc=playerName===drillTeam.vc;
+          return{total:applyMul(stats.base,isCp,isVc),base:stats.base,hasData:true};
+        }
+        return{total:null,base:null,hasData:false};
+      };
+      const players=drillTeam.selected||[];
+      const sorted=[...players].sort((a,b)=>{
+        const pa=getPlayerPts(a.n),pb=getPlayerPts(b.n);
+        if(pa.total!==null&&pb.total!==null)return pb.total-pa.total;
+        return b.c-a.c;
+      });
+      const totalPts=isMe?players.reduce((s,p)=>s+getPlayerPts(p.n).total,0):drillTeam.points;
+      return(
+        <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
+          {s.hdr(drillTeam.teamName,"by "+drillTeam.ownerName+" · "+totalPts+" pts",()=>setDrillTeam(null),
+            isLive&&isMe&&<div style={{background:th.successBg,borderRadius:6,padding:"3px 8px",fontSize:9,color:th.success,fontWeight:700}}>LIVE</div>
+          )}
+          <div style={{padding:"5px 0"}}>
+            {sorted.map((player,i)=>{
+              const{total,base}=getPlayerPts(player.n);
+              const isCap=player.n===drillTeam.captain,isVC=player.n===drillTeam.vc;
+              const tC=TC[player.team]||"#64748b";
+              const rankC2=["#FCD34D","#9CA3AF","#CD7F32"];
+              return(
+                <div key={player.n} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",borderBottom:"1px solid "+th.sep,background:isCap?th.warnBg:th.card,position:"relative"}}>
+                  <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:tC,borderRadius:"2px 0 0 2px"}}/>
+                  {total!==null&&<div style={{width:20,height:20,borderRadius:"50%",border:"1.5px solid "+(rankC2[i]||th.t3),display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:800,color:rankC2[i]||th.t3,flexShrink:0,marginLeft:4}}>{i+1}</div>}
+                  <div style={{width:30,height:30,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"35",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginLeft:total===null?8:0}}>
+                    <RoleIcon role={player.r} size={13}/>
+                  </div>
+                  <div style={{flex:1,minWidth:0}}>
+                    <div style={{display:"flex",alignItems:"center",gap:4}}>
+                      <span style={{fontSize:12,fontWeight:600,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{player.n}</span>
+                      {isCap&&<span style={{background:th.warn,color:th.hdr,borderRadius:3,padding:"1px 4px",fontSize:8,fontWeight:800}}>C</span>}
+                      {isVC&&<span style={{background:th.warnBg,color:th.warn,border:"1px solid "+th.warn+"35",borderRadius:3,padding:"1px 4px",fontSize:8,fontWeight:700}}>VC</span>}
+                    </div>
+                    <div style={{fontSize:10,color:th.t2,marginTop:1,display:"flex",gap:4}}>
+                      <span style={{color:tC,fontWeight:600}}>{player.team}</span>
+                      <span>·</span>
+                      <span style={{color:RC[player.r]}}>{player.r}</span>
+                    </div>
+                  </div>
+                  <div style={{textAlign:"right",flexShrink:0}}>
+                    {total!==null?(
+                      <>
+                        <div style={{fontSize:20,fontWeight:800,color:isCap?th.warn:th.success,lineHeight:1}}>{total}</div>
+                        {(isCap||isVC)&&<div style={{fontSize:9,color:th.t3}}>{isCap?"2x":"1.5x"} {base}</div>}
+                      </>
+                    ):(
+                      <div style={{fontSize:12,color:th.t3}}>-</div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {!isMe&&<div style={{padding:"10px 14px",background:th.card2,textAlign:"center",fontSize:11,color:th.t2,lineHeight:1.6}}>
+            Total: <b style={{color:th.success,fontSize:14}}>{drillTeam.points} pts</b><br/>
+            <span style={{color:th.t3,fontSize:10}}>Per-player breakdown available for your own team only. Points shown above are last synced totals.</span>
+          </div>}
+        </div>
+      );
+    }
 
     /* Determine featured match for standings */
     const featuredMatch=getFeaturedMatch();
@@ -1289,7 +1412,7 @@ function App(){
             const isMe=team.ownerName===myOwnerName;const rc2=rankC[i]||th.t3;
             const lMatch2=SC.find(s=>s.m===league.matchId);
             const canPreview=lMatch2?isCompositionVisible(lMatch2)&&(team.selected||[]).length>0:false;
-            return <div key={team.ownerName+i} style={{padding:"10px 14px",borderBottom:"1px solid "+th.sep,background:isMe?th.accentBg:th.card}}>
+            return <div key={team.ownerName+i} onClick={()=>{if(lStarted||isMe)setDrillTeam(team);}} style={{padding:"10px 14px",borderBottom:"1px solid "+th.sep,background:isMe?th.accentBg:th.card,cursor:(lStarted||isMe)?"pointer":"default"}}>
               <div style={{display:"flex",alignItems:"center",gap:10}}>
                 <div style={{width:26,height:26,borderRadius:"50%",border:"2px solid "+rc2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800,color:rc2,flexShrink:0}}>{i+1}</div>
                 <div style={{width:30,height:30,borderRadius:"50%",background:rc2+"18",border:"2px solid "+rc2+"35",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:700,color:rc2,flexShrink:0}}>{team.ownerName.charAt(0).toUpperCase()}</div>
@@ -1520,5 +1643,3 @@ function App(){
     </div>
   );
 }
-
-export default App;
