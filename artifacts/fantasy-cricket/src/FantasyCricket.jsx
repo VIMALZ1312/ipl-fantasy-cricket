@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 
 var ANTHROPIC_KEY=(function(){var k=localStorage.getItem("ant_key");if(!k){k=prompt("Enter your Anthropic API key (sk-ant-...):");if(k)localStorage.setItem("ant_key",k);}return k||"";})();
 
@@ -414,6 +414,7 @@ export default function App(){
   const[err,setErr]=useState("");
 
   const refreshRef=useRef(null),liveRef=useRef(null),cdRef=useRef(null),lockRef=useRef(null);
+  const hasBooted=useRef(false); // prevents persist hooks from overwriting storage before boot completes
 
   /* ── Boot loader: restore all persisted state on startup ── */
   useEffect(()=>{
@@ -461,7 +462,7 @@ export default function App(){
         }
       }catch{}
     }
-    boot();
+    boot().then(()=>{hasBooted.current=true;}).catch(()=>{hasBooted.current=true;});
   },[]);
 
   /* Update season stats from a league snapshot */
@@ -502,8 +503,9 @@ export default function App(){
     if(viewingPlayer===name)setViewingPlayer(null);
   }
 
-  /* ── Persist on change ── */
+  /* ── Persist on change ── (skip first render until boot has restored saved state) */
   useEffect(()=>{
+    if(!hasBooted.current)return; // don't overwrite storage before boot loader runs
     ST.setVal("teamName",teamName);
     // Sync new teamName into active league entry so all tabs stay consistent
     if(league&&myOwnerName){
