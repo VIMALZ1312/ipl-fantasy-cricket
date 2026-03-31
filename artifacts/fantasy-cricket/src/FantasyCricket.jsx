@@ -732,7 +732,8 @@ export default function App(){
     if(!league)return;
     const lm=SC.find(s=>s.m===league.matchId);
     if(!lm){setSfMsg("No match found for this league.");return;}
-    if(!isStarted(lm)){setSfMsg("Match hasn't started yet ("+dispT(lm)+" IST).");setTimeout(()=>setSfMsg(""),3000);return;}
+    if(!isStarted(lm)){setSfMsg("Match starts at "+dispT(lm)+" IST today.");setTimeout(()=>setSfMsg(""),3000);return;}
+    // Allow fetch even after completion so final scores are captured
 
     // Load saved team for this match
     const savedTeam=await ST.load(lm.m);
@@ -949,12 +950,16 @@ export default function App(){
           {loading&&isStarted(match)&&<Overlay msg={loadMsg}/>}
           {/* Score header */}
           <div style={{background:"#0D1117",padding:"12px 14px"}}>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
+              <button onClick={()=>setPhase("home")} style={{background:"rgba(255,255,255,0.08)",border:"none",borderRadius:8,width:32,height:32,color:"#E6EDF3",fontSize:18,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>&#8249;</button>
+              <div style={{flex:1,fontSize:13,fontWeight:700,color:"#E6EDF3"}}>{match.t1} vs {match.t2}</div>
+              {s.nightBtn()}
+            </div>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:12}}>
               <div style={{flex:1}}>
                 <div style={{display:"flex",alignItems:"center",gap:7,marginBottom:4}}>
                   <div style={{width:7,height:7,borderRadius:"50%",background:stC,boxShadow:matchStatus==="Live"?"0 0 10px "+stC:"none"}}/>
                   <span style={{fontSize:10,color:stC,fontWeight:700,textTransform:"uppercase",letterSpacing:"1.5px"}}>{matchStatus||"Loading..."}</span>
-                  {s.nightBtn()}
                 </div>
                 {matchStatus==="Not Started"?(<div><div style={{fontSize:20,fontWeight:800,color:"#FCD34D",lineHeight:1}}>{fmtStart(match)}</div><div style={{fontSize:11,color:"#8B949E",marginTop:2}}>until {dispT(match)} IST · {match.d}</div></div>):(<div style={{fontSize:12,color:"#C9D1D9",fontWeight:600,lineHeight:1.5}}>{scoreStr||match.t1+" vs "+match.t2}</div>)}
               </div>
@@ -1312,8 +1317,10 @@ export default function App(){
       const isMe=drillTeam.ownerName===myOwnerName;
       // Use live pStats for my own team, stored stats for others
       // For own team: use live pStats if available. For others: show stored points only (no per-player breakdown)
+      // If we have pStats (live data), use it for ALL teams — not just own
+      const hasPStats=Object.keys(pStats).length>0;
       const getPlayerPts=function(playerName){
-        if(isMe&&Object.keys(pStats).length>0){
+        if(hasPStats&&pStats[playerName]!==undefined){
           const stats=calcPts(pStats[playerName]);
           const isCp=playerName===drillTeam.captain;
           const isVc=playerName===drillTeam.vc;
@@ -1372,10 +1379,10 @@ export default function App(){
               );
             })}
           </div>
-          {!isMe&&<div style={{padding:"10px 14px",background:th.card2,textAlign:"center",fontSize:11,color:th.t2,lineHeight:1.6}}>
-            Total: <b style={{color:th.success,fontSize:14}}>{drillTeam.points} pts</b><br/>
-            <span style={{color:th.t3,fontSize:10}}>Per-player breakdown available for your own team only. Points shown above are last synced totals.</span>
-          </div>}
+          <div style={{padding:"10px 14px 14px",background:th.card,borderTop:"1px solid "+th.sep,textAlign:"center"}}>
+            <div style={{fontSize:13,color:th.t2}}>Total: <b style={{color:isMe?th.accent:th.success,fontSize:18}}>{hasPStats?sorted.reduce((s,p)=>s+(getPlayerPts(p.n).total||0),0):drillTeam.points}</b> pts</div>
+            {!hasPStats&&!isMe&&<div style={{fontSize:10,color:th.t3,marginTop:4}}>Tap ⚡ Fetch My Points in Standings to load live scores</div>}
+          </div>
         </div>
       );
     }
@@ -1505,21 +1512,18 @@ export default function App(){
             </div>
           ))}
         </div>
-        {!lStarted&&<div style={{padding:"12px 14px 16px",background:th.card,borderTop:"1px solid "+th.sep,textAlign:"center"}}>
-          <button onClick={()=>copyText(getShareLink(league),"lf2")} style={s.btn(copied==="lf2"?th.success:th.accent,{width:"100%",padding:"10px"})}>{copied==="lf2"?"Copied!":"Share League Link"}</button>
-        </div>}
-        {lStarted&&(
-          <div style={{padding:"10px 14px 14px",background:th.card,borderTop:"1px solid "+th.sep}}>
-            {sfMsg&&<div style={{marginBottom:8,padding:"7px 12px",background:sfMsg.startsWith("✓")?th.successBg:"rgba(248,113,113,0.07)",border:"1px solid "+(sfMsg.startsWith("✓")?th.success+"30":"rgba(248,113,113,0.2)"),borderRadius:8,fontSize:11,color:sfMsg.startsWith("✓")?th.success:"#F87171",fontWeight:500,textAlign:"center"}}>{sfMsg}</div>}
-            <button
-              onClick={fetchAndUpdateMyPoints}
-              disabled={sfLoading}
-              style={{...s.btn(sfLoading?th.t3:th.success,{width:"100%",padding:"11px",fontSize:13,opacity:sfLoading?0.6:1})}}>
-              {sfLoading?"🔄 Fetching live scores...":"⚡ Fetch My Points Now"}
-            </button>
-            <div style={{marginTop:6,fontSize:10,color:th.t3,textAlign:"center"}}>Reads live scorecard from Cricbuzz · updates your points in standings</div>
-          </div>
-        )}
+        {/* Footer — always show fetch button + share */}
+        <div style={{padding:"10px 14px 14px",background:th.card,borderTop:"1px solid "+th.sep}}>
+          {sfMsg&&<div style={{marginBottom:8,padding:"7px 12px",background:sfMsg.startsWith("✓")?th.successBg:"rgba(248,113,113,0.07)",border:"1px solid "+(sfMsg.startsWith("✓")?th.success+"30":"rgba(248,113,113,0.2)"),borderRadius:8,fontSize:11,color:sfMsg.startsWith("✓")?th.success:"#F87171",fontWeight:600,textAlign:"center"}}>{sfMsg}</div>}
+          <button
+            onClick={fetchAndUpdateMyPoints}
+            disabled={sfLoading}
+            style={{...s.btn(sfLoading?"#374151":th.success,{width:"100%",padding:"12px",fontSize:13,marginBottom:8,opacity:sfLoading?0.7:1})}}>
+            {sfLoading?"🔄 Fetching scores from Cricbuzz...":"⚡ Fetch My Points Now"}
+          </button>
+          <button onClick={()=>copyText(getShareLink(league),"lf2")} style={{...s.btnOut(copied==="lf2"?th.success:th.accent,{width:"100%",padding:"8px",fontSize:11}),color:copied==="lf2"?th.success:th.accent}}>{copied==="lf2"?"✓ Link Copied!":"Share League Link"}</button>
+          <div style={{marginTop:6,fontSize:10,color:th.t3,textAlign:"center"}}>Fetches live Cricbuzz scorecard · works before or during match</div>
+        </div>
       </div>
     );
   }
