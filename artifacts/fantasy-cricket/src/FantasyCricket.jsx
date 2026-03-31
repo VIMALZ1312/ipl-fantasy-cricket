@@ -221,7 +221,7 @@ CRITICAL RULES:
 - If a player has not batted or bowled yet, set all their stats to 0/false.
 - Include ALL listed players even if they haven't contributed yet.`;
   for(let t=0;t<6;t++){
-    const res=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:2048,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
+    const res=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-5-20251001",max_tokens:2048,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
     if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error?.message||"API "+res.status);}
     const d=await res.json();ti+=d.usage?.input_tokens||0;to+=d.usage?.output_tokens||0;
     const txt=(d.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
