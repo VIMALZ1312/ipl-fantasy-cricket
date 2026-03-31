@@ -733,7 +733,6 @@ export default function App(){
     const lm=SC.find(s=>s.m===league.matchId);
     if(!lm){setSfMsg("No match found for this league.");return;}
     if(!isStarted(lm)){setSfMsg("Match hasn't started yet ("+dispT(lm)+" IST).");setTimeout(()=>setSfMsg(""),3000);return;}
-    if(isCompleted(lm)){setSfMsg("Match is complete. Final scores locked.");setTimeout(()=>setSfMsg(""),3000);return;}
 
     // Load saved team for this match
     const savedTeam=await ST.load(lm.m);
