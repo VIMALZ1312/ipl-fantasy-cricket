@@ -5,11 +5,19 @@ const router: IRouter = Router();
 const ANTHROPIC_API = "https://api.anthropic.com/v1/messages";
 
 router.post("/messages", async (req, res) => {
-  const apiKey = (req.headers["x-api-key"] as string) || "";
+  // Match GitHub server.js exactly: env var first, client header as fallback
+  const apiKey =
+    process.env.ANTHROPIC_API_KEY ||
+    (req.headers["x-api-key"] as string) ||
+    "";
+
   if (!apiKey) {
-    res.status(401).json({ error: { message: "Missing x-api-key header" } });
+    res
+      .status(401)
+      .json({ error: { message: "Missing API key. Set ANTHROPIC_API_KEY env var or pass x-api-key header." } });
     return;
   }
+
   try {
     const response = await fetch(ANTHROPIC_API, {
       method: "POST",
@@ -17,7 +25,7 @@ router.post("/messages", async (req, res) => {
         "Content-Type": "application/json",
         "x-api-key": apiKey,
         "anthropic-version": "2023-06-01",
-        "anthropic-beta": "web-search-20250305",
+        "anthropic-beta": "web-search-2025-03-05",
       },
       body: JSON.stringify(req.body),
     });
