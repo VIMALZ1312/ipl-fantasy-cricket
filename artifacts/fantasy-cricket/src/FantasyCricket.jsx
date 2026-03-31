@@ -38,7 +38,7 @@ const SC=[
 
 /* ── CONSTANTS ── */
 const BUDGET=100.0;
-const ROLE_LIM={WK:[1,4],BAT:[3,8],AR:[1,4],BWL:[3,6]};
+const ROLE_LIM={WK:[1,4],BAT:[3,6],AR:[1,4],BWL:[3,6]};
 const ROLE_ICO={WK:"🧤",BAT:"🏏",AR:"⚡",BWL:"BALL"};
 /* Cricket ball icon — based on MDI cricket-ball path, free/open license */
 function CricketBall({size=14}){
@@ -98,7 +98,7 @@ function startUTC(s){
   const[m,d]=s.d.split(" ");
   return new Date(Date.UTC(2026,MON[m],+d,s.hh-5,s.mm-30));
 }
-function lockUTC(s){const d=new Date(startUTC(s));d.setMinutes(d.getMinutes()-5);return d;}
+function lockUTC(s){return startUTC(s);} // lock exactly at match start time
 function isLocked(s){return s?Date.now()>=lockUTC(s).getTime():false;}
 function isStarted(s){return s?Date.now()>=startUTC(s).getTime():false;}
 function secsLeft(s){if(!s)return null;const ms=lockUTC(s).getTime()-Date.now();return ms>0?Math.floor(ms/1000):0;}
@@ -160,8 +160,8 @@ function calcPts(stats){
     if(h){pts+=h[0];log.push({l:h[1],p:h[0]});}
     if(maidens){pts+=maidens*4;log.push({l:"Maiden",p:maidens*4});}
     // Economy: use Cricbuzz value directly if available, else skip (avoids bad calc)
-    const eco=economyRate!==null?economyRate:(oversBowled>=2?null:null);
-    const minOvers=economyRate!==null?true:oversBowled>=2;
+    const eco=economyRate!==null?economyRate:(oversBowled>=2&&stats.runsConceded!==undefined?stats.runsConceded/oversBowled:null);
+    const minOvers=eco!==null;
     if(eco!==null&&minOvers){
       const ep=eco<5?6:eco<6?4:eco<=7?2:eco>=12?-6:eco>=11?-4:eco>=10?-2:0;
       if(ep){pts+=ep;log.push({l:"Eco "+eco.toFixed(2),p:ep});}
@@ -732,8 +732,19 @@ export default function App(){
     if(!league)return;
     const lm=SC.find(s=>s.m===league.matchId);
     if(!lm){setSfMsg("No match found for this league.");return;}
-    if(!isStarted(lm)){setSfMsg("Match starts at "+dispT(lm)+" IST today.");setTimeout(()=>setSfMsg(""),3000);return;}
-    // Allow fetch even after completion so final scores are captured
+    // Reject future matches — no scores exist yet
+    const todayStr=getTodayStr();
+    const matchIsFuture=!isStarted(lm)&&lm.d!==todayStr;
+    const matchIsToday=lm.d===todayStr;
+    if(matchIsFuture){
+      setSfMsg("No scores for future matches yet.");
+      setTimeout(()=>setSfMsg(""),3000);return;
+    }
+    if(!isStarted(lm)&&matchIsToday){
+      setSfMsg("Today's match starts at "+dispT(lm)+" IST. Check back then.");
+      setTimeout(()=>setSfMsg(""),3000);return;
+    }
+    // isCompleted = true is fine — fetch final scores
 
     // Load saved team for this match
     const savedTeam=await ST.load(lm.m);
@@ -758,7 +769,11 @@ export default function App(){
         return sum+applyMul(base,p.n===myCap,p.n===myVC);
       },0);
       // Update league entry
-      const owner=myOwnerName||savedTeam.teamName||"Player";
+      // Match against ownerName in league — try myOwnerName first, then teamName
+      const myEntry=league.teams.find(t=>t.ownerName===myOwnerName)
+                  ||league.teams.find(t=>t.teamName===teamName);
+      const owner=myEntry?.ownerName||myOwnerName;
+      if(!myEntry){setSfMsg("Your team wasn't found in this league. Rejoin via League tab.");setSfLoading(false);return;}
       const upd={...league,teams:league.teams.map(t=>
         t.ownerName===owner?{...t,points:freshTotal,captain:myCap,vc:myVC,selected:savedTeam.selected,lastUpdated:Date.now()}:t
       )};
