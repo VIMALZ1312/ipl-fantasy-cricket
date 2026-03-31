@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 
-var ANTHROPIC_KEY=(function(){var k=localStorage.getItem("ant_key");if(!k){k=prompt("Enter your Anthropic API key (sk-ant-...):");if(k)localStorage.setItem("ant_key",k);}return k||"";})();
+var ANTHROPIC_KEY=""; // Key is stored securely server-side as ANTHROPIC_API_KEY env var
 
 const GFONT="@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&display=swap');";
 const FONT={fontFamily:"'DM Sans',system-ui,sans-serif"};
