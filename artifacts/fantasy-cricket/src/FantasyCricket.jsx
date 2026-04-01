@@ -256,19 +256,42 @@ function parseJSON(raw){
   return null;
 }
 
-/* ── STORAGE ── */
+/* ── STORAGE — localStorage primary, localStorage secondary ── */
+function lsSet(k,v){try{localStorage.setItem(k,v);}catch{}}
+function lsGet(k){try{return localStorage.getItem(k);}catch{return null;}}
+function lsDel(k){try{localStorage.removeItem(k);}catch{}}
+function lsKeys(prefix){try{return Object.keys(localStorage).filter(k=>k.startsWith(prefix));}catch{return[];}}
 const ST={
-  async save(id,data){try{await localStorage.set("fc_"+id,JSON.stringify(data));}catch{}},
-  async load(id){try{const r=await localStorage.get("fc_"+id);return r?.value?JSON.parse(r.value):null;}catch{return null;}},
-  async del(id){try{await localStorage.delete("fc_"+id);}catch{}},
-  // Generic key/value for app-level prefs (teamName, active league, etc.)
-  async setVal(key,val){try{await localStorage.set("app_"+key,JSON.stringify({v:val}));}catch{}},
-  async getVal(key,fallback=null){try{const r=await localStorage.get("app_"+key);return r?.value?JSON.parse(r.value).v:fallback;}catch{return fallback;}},
+  async save(id,data){
+    const v=JSON.stringify(data);
+    lsSet("ipl_fc_"+id,v);
+    try{await localStorage.set("fc_"+id,v);}catch{}
+  },
+  async load(id){
+    const r=lsGet("ipl_fc_"+id);
+    if(r)try{return JSON.parse(r);}catch{}
+    try{const r2=await localStorage.get("fc_"+id);if(r2?.value)return JSON.parse(r2.value);}catch{}
+    return null;
+  },
+  async del(id){
+    lsDel("ipl_fc_"+id);
+    try{await localStorage.delete("fc_"+id);}catch{}
+  },
+  async setVal(key,val){
+    lsSet("ipl_app_"+key,JSON.stringify({v:val}));
+    try{await localStorage.set("app_"+key,JSON.stringify({v:val}));}catch{}
+  },
+  async getVal(key,fallback=null){
+    const r=lsGet("ipl_app_"+key);
+    if(r)try{return JSON.parse(r).v;}catch{}
+    try{const r2=await localStorage.get("app_"+key);if(r2?.value)return JSON.parse(r2.value).v;}catch{}
+    return fallback;
+  },
   async listMatchIds(){
-    try{
-      const r=await localStorage.list("fc_");
-      return(r?.keys||[]).map(k=>+k.replace("fc_","")).filter(n=>n>0);
-    }catch{return[];}
+    const local=lsKeys("ipl_fc_").map(k=>+k.replace("ipl_fc_","")).filter(n=>n>0);
+    if(local.length)return local;
+    try{const r=await localStorage.list("fc_");return(r?.keys||[]).map(k=>+k.replace("fc_","")).filter(n=>n>0);}catch{}
+    return[];
   },
 };
 
@@ -312,31 +335,32 @@ function lgDecode(s){try{return JSON.parse(decodeURIComponent(escape(atob(s))));
 function getShareLink(lg){try{const base=window.location.href.split("?")[0];const enc=lgEncode(lg);return base+"?join="+lg.code+(enc?"&lg="+enc:"");}catch{return "?join="+(lg.code||lg);}}
 const LG={
   async save(lg){
-    // Write to storage first (source of truth), then update in-memory cache
-    let saved=false;
-    try{await localStorage.set("lg_"+lg.code,JSON.stringify(lg),true);saved=true;}catch{}
-    try{await localStorage.set("lg_"+lg.code,JSON.stringify(lg));saved=true;}catch{}
-    LR[lg.code]=JSON.parse(JSON.stringify(lg)); // update cache after write
+    const v=JSON.stringify(lg);
+    // localStorage — primary, always works in any browser
+    lsSet("ipl_lg_"+lg.code,v);
+    // localStorage — secondary, enables cross-device in Claude artifact env
+    try{await localStorage.set("lg_"+lg.code,v,true);}catch{}
+    try{await localStorage.set("lg_"+lg.code,v);}catch{}
+    LR[lg.code]=JSON.parse(JSON.stringify(lg));
     return true;
   },
   async load(code,skipCache=false){
     const k=code.toUpperCase().trim();
-    // Always try storage first on refresh (skipCache=true) or first load
-    // Storage is the source of truth — in-memory is only for offline fallback
     if(!skipCache&&LR[k]){
-      // Serve from cache but also kick off a background storage refresh
       LG.load(k,true).then(fresh=>{if(fresh)LR[k]=fresh;}).catch(()=>{});
       return JSON.parse(JSON.stringify(LR[k]));
     }
-    // Read from shared storage (cross-device)
-    try{const r=await localStorage.get("lg_"+k,true);if(r?.value){const d=JSON.parse(r.value);LR[k]=d;return d;}}catch{}
-    // Fallback to personal storage
-    try{const r=await localStorage.get("lg_"+k);if(r?.value){const d=JSON.parse(r.value);LR[k]=d;return d;}}catch{}
-    // Last resort: in-memory if nothing in storage
+    // 1. localStorage (always works)
+    const ls=lsGet("ipl_lg_"+k);
+    if(ls)try{const d=JSON.parse(ls);LR[k]=d;return d;}catch{}
+    // 2. localStorage shared (cross-device in artifact env)
+    try{const r=await localStorage.get("lg_"+k,true);if(r?.value){const d=JSON.parse(r.value);lsSet("ipl_lg_"+k,r.value);LR[k]=d;return d;}}catch{}
+    // 3. localStorage personal
+    try{const r=await localStorage.get("lg_"+k);if(r?.value){const d=JSON.parse(r.value);lsSet("ipl_lg_"+k,r.value);LR[k]=d;return d;}}catch{}
+    // 4. In-memory last resort
     if(LR[k])return JSON.parse(JSON.stringify(LR[k]));
     return null;
   },
-  // Explicit fresh fetch — always bypasses cache, used by refresh button
   async refresh(code){return LG.load(code,true);},
 };
 
