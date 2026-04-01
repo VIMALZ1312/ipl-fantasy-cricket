@@ -103,7 +103,7 @@ function isStarted(s){return s?Date.now()>=startUTC(s).getTime():false;}
 function secsLeft(s){if(!s)return null;const ms=lockUTC(s).getTime()-Date.now();return ms>0?Math.floor(ms/1000):0;}
 function secsToStart(s){if(!s)return 0;const ms=startUTC(s).getTime()-Date.now();return ms>0?Math.floor(ms/1000):0;}
 function fmtCD(s){if(!s||s<=0)return"LOCKED";if(s>3600)return Math.floor(s/3600)+"h "+String(Math.floor((s%3600)/60)).padStart(2,"0")+"m";return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
-function fmtStart(s){const sec=secsToStart(s);if(sec<=0)return"Starting soon";if(sec>86400){return Math.floor(sec/86400)+"d "+Math.floor((sec%86400)/3600)+"h";}if(sec>3600)return Math.floor(sec/3600)+"h "+String(Math.floor((sec%3600)/60)).padStart(2,"0")+"m";return String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");}
+function fmtStart(s){if(!s)return"";if(isCompleted(s))return"Done";const sec=secsToStart(s);if(sec<=0)return isStarted(s)?"Live now":"Starting soon";if(sec>86400){return Math.floor(sec/86400)+"d "+Math.floor((sec%86400)/3600)+"h";}if(sec>3600)return Math.floor(sec/3600)+"h "+String(Math.floor((sec%3600)/60)).padStart(2,"0")+"m";return String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");}
 function dispT(s){return s.hh===15?"3:30 PM":"7:30 PM";}
 // T20 match ~3.5h; after that treat as completed
 function isCompleted(s){return s?Date.now()>=startUTC(s).getTime()+3.5*3600*1000:false;}
@@ -372,7 +372,7 @@ export default function App(){
   /* Tab 1 - Team flow */
   const[phase,setPhase]=useState("home"); // home | pick | cvc | live
   const[match,setMatch]=useState(null);
-  const[teamName,setTeamName]=useState("My XI");
+  const[teamName,setTeamName]=useState(()=>{try{return localStorage.getItem("ipl_teamName")||"My XI";}catch{return"My XI";}});
   const[editingName,setEditingName]=useState(false);
   const[sel,setSel]=useState([]);
   const[cap,setCap]=useState(null);
@@ -419,6 +419,7 @@ export default function App(){
   /* Standings manual fetch */
   const[sfLoading,setSfLoading]=useState(false);
   const[sfMsg,setSfMsg]=useState("");
+  const[stdCountdown,setStdCountdown]=useState(null); // live countdown in standings tab
   /* Toast */
   const[err,setErr]=useState("");
 
@@ -428,9 +429,8 @@ export default function App(){
   /* ── Boot loader: restore all persisted state on startup ── */
   useEffect(()=>{
     async function boot(){
-      // 1. Restore team name
-      const savedName=await ST.getVal("teamName");
-      if(savedName)setTeamName(savedName);
+      // 1. teamName is restored synchronously via useState lazy initializer from localStorage
+      // No async read needed here — it's already set before first render
 
       // 2. Restore saved match IDs so "Saved" badges appear
       const ids=await ST.listMatchIds();
@@ -512,11 +512,11 @@ export default function App(){
     if(viewingPlayer===name)setViewingPlayer(null);
   }
 
-  /* ── Persist on change ── (skip first render until boot has restored saved state) */
+  /* ── Persist teamName to localStorage (synchronous, works in any browser env) ── */
   useEffect(()=>{
-    if(!hasBooted.current)return; // don't overwrite storage before boot loader runs
-    ST.setVal("teamName",teamName);
+    try{localStorage.setItem("ipl_teamName",teamName);}catch{}
     // Sync new teamName into active league entry so all tabs stay consistent
+    if(!hasBooted.current)return;
     if(league&&myOwnerName){
       const updated={...league,teams:league.teams.map(t=>
         t.ownerName===myOwnerName?{...t,teamName}:t
@@ -645,17 +645,27 @@ export default function App(){
   refreshRef.current=doRefresh;
   /* Auto-refresh league standings every over when on standings tab, every 30s otherwise */
   const lgRefreshRef=useRef(null);
+  const stdCdRef=useRef(null);
   useEffect(()=>{
     if(tab===2&&league){
       const lm=SC.find(s=>s.m===league.matchId);
       const live=lm?isActuallyLive(lm):false;
-      const interval=live?OVER_INTERVAL*1000:30000; // every over during live, 30s otherwise
+      const interval=live?OVER_INTERVAL*1000:30000;
       lgRefreshRef.current=setInterval(async()=>{
         const f=await LG.refresh(league.code);
         if(f)setLeague(f);
       },interval);
+      // 1-second countdown ticker for upcoming match
+      if(lm&&!isStarted(lm)){
+        setStdCountdown(secsToStart(lm));
+        stdCdRef.current=setInterval(()=>{
+          setStdCountdown(secsToStart(lm));
+        },1000);
+      } else {
+        setStdCountdown(null);
+      }
     }
-    return()=>clearInterval(lgRefreshRef.current);
+    return()=>{clearInterval(lgRefreshRef.current);clearInterval(stdCdRef.current);};
   },[tab,league?.code]);
 
   useEffect(()=>{
@@ -1440,7 +1450,7 @@ export default function App(){
         {s.hdr("Standings","League Leaderboard",null,s.nightBtn())}
         {featuredMatch&&<div style={{padding:"16px 14px",textAlign:"center"}}>
           <div style={{fontSize:13,color:th.t2,marginBottom:4}}>{featuredMatch.t1} vs {featuredMatch.t2} · {featuredMatch.d}</div>
-          <div style={{fontSize:28,fontWeight:900,color:th.warn}}>{isActuallyLive(featuredMatch)?"LIVE NOW":fmtStart(featuredMatch)}</div>
+          <div style={{fontSize:28,fontWeight:900,color:th.warn}}>{isActuallyLive(featuredMatch)?"LIVE NOW":isCompleted(featuredMatch)?"Done · "+featuredMatch.d:fmtStart(featuredMatch)}</div>
           <div style={{fontSize:12,color:th.t2,marginTop:6,marginBottom:16}}>Join the public league to see standings here.</div>
           <button onClick={()=>setTab(1)} style={s.btn(th.accent,{padding:"11px 24px"})}>Join Match League</button>
         </div>}
@@ -1487,14 +1497,47 @@ export default function App(){
             )}
           </div>
         </div>
-        {/* Status strip */}
-        <div style={{background:th.card,padding:"7px 14px",display:"flex",borderBottom:"1px solid "+th.sep}}>
-          {[[league.teams.length,"Teams"],[lStarted?"Locked":"Open","Status"],[lMatch?dispT(lMatch):"","Kickoff"],[lMatch?lMatch.d:"","Date"]].map(([v,l])=>(
-            <div key={l} style={{flex:1,textAlign:"center"}}>
-              <div style={{fontSize:12,fontWeight:700,color:l==="Status"&&lStarted?"#F87171":l==="Status"?th.success:th.t1}}>{v}</div>
-              <div style={{fontSize:9,color:th.t3,marginTop:1}}>{l}</div>
+        {/* Status strip + countdown */}
+        <div style={{background:th.card,borderBottom:"1px solid "+th.sep}}>
+          <div style={{padding:"7px 14px",display:"flex"}}>
+            {[[league.teams.length,"Teams"],[lStarted?isCompleted(lMatch)?"Done":"Locked":"Open","Status"],[lMatch?dispT(lMatch):"","Kickoff"],[lMatch?lMatch.d:"","Date"]].map(([v,l])=>(
+              <div key={l} style={{flex:1,textAlign:"center"}}>
+                <div style={{fontSize:12,fontWeight:700,color:l==="Status"&&lStarted&&!isCompleted(lMatch)?"#F87171":l==="Status"&&isCompleted(lMatch)?"#A78BFA":l==="Status"?th.success:th.t1}}>{v}</div>
+                <div style={{fontSize:9,color:th.t3,marginTop:1}}>{l}</div>
+              </div>
+            ))}
+          </div>
+          {/* Countdown banner — only when match hasn't started */}
+          {lMatch&&!lStarted&&stdCountdown!==null&&stdCountdown>0&&(
+            <div style={{background:"rgba(252,211,77,0.07)",borderTop:"1px solid rgba(252,211,77,0.12)",padding:"8px 14px",display:"flex",alignItems:"center",gap:10}}>
+              <div style={{flex:1}}>
+                <div style={{fontSize:9,color:th.warn,fontWeight:700,textTransform:"uppercase",letterSpacing:"1px",marginBottom:3}}>Next match starts in</div>
+                <div style={{fontFamily:"'DM Mono',monospace",fontSize:22,fontWeight:800,color:th.warn,letterSpacing:"2px",lineHeight:1}}>
+                  {stdCountdown>3600
+                    ? Math.floor(stdCountdown/3600)+"h "+String(Math.floor((stdCountdown%3600)/60)).padStart(2,"0")+"m "+String(stdCountdown%60).padStart(2,"0")+"s"
+                    : String(Math.floor(stdCountdown/60)).padStart(2,"0")+":"+String(stdCountdown%60).padStart(2,"0")}
+                </div>
+              </div>
+              <div style={{textAlign:"right"}}>
+                <div style={{fontSize:11,color:th.t2,fontWeight:600}}>{lMatch.t1} vs {lMatch.t2}</div>
+                <div style={{fontSize:10,color:th.t3}}>{dispT(lMatch)} IST · {lMatch.d}</div>
+              </div>
             </div>
-          ))}
+          )}
+          {/* Match completed banner */}
+          {lMatch&&isCompleted(lMatch)&&(
+            <div style={{background:"rgba(139,92,246,0.07)",borderTop:"1px solid rgba(139,92,246,0.12)",padding:"7px 14px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+              <div style={{fontSize:11,color:"#A78BFA",fontWeight:600}}>Match complete · Tap ⚡ below for final points</div>
+              <span style={{fontSize:10,color:"#A78BFA"}}>Done</span>
+            </div>
+          )}
+          {/* Live banner */}
+          {lMatch&&isActuallyLive(lMatch)&&(
+            <div style={{background:"rgba(45,212,191,0.07)",borderTop:"1px solid rgba(45,212,191,0.12)",padding:"7px 14px",display:"flex",alignItems:"center",gap:8}}>
+              <div style={{width:7,height:7,borderRadius:"50%",background:th.success,boxShadow:"0 0 8px "+th.success,flexShrink:0}}/>
+              <div style={{fontSize:11,color:th.success,fontWeight:600}}>Match live · scores updating every over</div>
+            </div>
+          )}
         </div>
         {/* Rankings */}
         <div style={{padding:"5px 0"}}>
