@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 
-var ANTHROPIC_KEY=""; // Key is stored securely server-side as ANTHROPIC_API_KEY env var
 
 const GFONT="@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&family=DM+Mono:wght@400;500&display=swap');";
 const FONT={fontFamily:"'DM Sans',system-ui,sans-serif"};
@@ -115,8 +114,15 @@ function isCompositionVisible(s){
 function isActuallyLive(s){return s?isStarted(s)&&!isCompleted(s):false;}
 function pubLeagueCode(m){return "PUB"+String(m).padStart(3,"0");} // e.g. PUB001
 function getFeaturedMatch(){
-  // Live match first, then next upcoming
-  return SC.find(s=>isActuallyLive(s))||SC.find(s=>!isStarted(s))||null;
+  // 1. Live right now
+  const live=SC.find(s=>isActuallyLive(s));
+  if(live)return live;
+  // 2. Today's completed match (still relevant for score fetching)
+  const todayStr=getTodayStr();
+  const todayDone=SC.find(s=>s.d===todayStr&&isCompleted(s));
+  if(todayDone)return todayDone;
+  // 3. Next upcoming
+  return SC.find(s=>!isStarted(s))||null;
 }
 
 /* ── SCORING ── */
@@ -221,7 +227,7 @@ CRITICAL RULES:
 - If a player has not batted or bowled yet, set all their stats to 0/false.
 - Include ALL listed players even if they haven't contributed yet.`;
   for(let t=0;t<6;t++){
-    const res=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":ANTHROPIC_KEY},body:JSON.stringify({model:"claude-sonnet-4-5-20251001",max_tokens:2048,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
+    const res=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:2048,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
     if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error?.message||"API "+res.status);}
     const d=await res.json();ti+=d.usage?.input_tokens||0;to+=d.usage?.output_tokens||0;
     const txt=(d.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
@@ -252,15 +258,15 @@ function parseJSON(raw){
 
 /* ── STORAGE ── */
 const ST={
-  async save(id,data){try{localStorage.setItem("fc_"+id,JSON.stringify(data));}catch{}},
-  async load(id){try{const s=localStorage.getItem("fc_"+id);return s?JSON.parse(s):null;}catch{return null;}},
-  async del(id){try{localStorage.removeItem("fc_"+id);}catch{}},
+  async save(id,data){try{await localStorage.set("fc_"+id,JSON.stringify(data));}catch{}},
+  async load(id){try{const r=await localStorage.get("fc_"+id);return r?.value?JSON.parse(r.value):null;}catch{return null;}},
+  async del(id){try{await localStorage.delete("fc_"+id);}catch{}},
   // Generic key/value for app-level prefs (teamName, active league, etc.)
-  async setVal(key,val){try{localStorage.setItem("app_"+key,JSON.stringify({v:val}));}catch{}},
-  async getVal(key,fallback=null){try{const r=localStorage.getItem("app_"+key);return r?JSON.parse(r).v:fallback;}catch{return fallback;}},
+  async setVal(key,val){try{await localStorage.set("app_"+key,JSON.stringify({v:val}));}catch{}},
+  async getVal(key,fallback=null){try{const r=await localStorage.get("app_"+key);return r?.value?JSON.parse(r.value).v:fallback;}catch{return fallback;}},
   async listMatchIds(){
     try{
-      const r={keys:Object.keys(localStorage).filter(k=>k.startsWith("fc_"))};
+      const r=await localStorage.list("fc_");
       return(r?.keys||[]).map(k=>+k.replace("fc_","")).filter(n=>n>0);
     }catch{return[];}
   },
@@ -269,13 +275,13 @@ const ST={
 /* ── SEASON STATS ENGINE ──────────────────────────────────────────────── */
 async function loadSeasonStats(){
   try{
-    const r={value:localStorage.getItem("season_stats_v1")};
+    const r=await localStorage.get("season_stats_v1");
     if(r?.value)return JSON.parse(r.value);
   }catch{}
   return{players:{},knownMatches:{}};
 }
 async function saveSeasonStats(stats){
-  try{localStorage.setItem("season_stats_v1",JSON.stringify(stats));}catch{}
+  try{await localStorage.set("season_stats_v1",JSON.stringify(stats));}catch{}
 }
 function computeSeasonStats(stats){
   // Derive aggregate fields for each player from their match history
@@ -308,8 +314,8 @@ const LG={
   async save(lg){
     // Write to storage first (source of truth), then update in-memory cache
     let saved=false;
-    try{null;saved=true;}catch{}
-    try{localStorage.setItem("lg_"+lg.code,JSON.stringify(lg));saved=true;}catch{}
+    try{await localStorage.set("lg_"+lg.code,JSON.stringify(lg),true);saved=true;}catch{}
+    try{await localStorage.set("lg_"+lg.code,JSON.stringify(lg));saved=true;}catch{}
     LR[lg.code]=JSON.parse(JSON.stringify(lg)); // update cache after write
     return true;
   },
@@ -323,9 +329,9 @@ const LG={
       return JSON.parse(JSON.stringify(LR[k]));
     }
     // Read from shared storage (cross-device)
-    try{const r={value:localStorage.getItem("lg_"+k,true)};if(r?.value){const d=JSON.parse(r.value);LR[k]=d;return d;}}catch{}
+    try{const r=await localStorage.get("lg_"+k,true);if(r?.value){const d=JSON.parse(r.value);LR[k]=d;return d;}}catch{}
     // Fallback to personal storage
-    try{const r={value:localStorage.getItem("lg_"+k)};if(r?.value){const d=JSON.parse(r.value);LR[k]=d;return d;}}catch{}
+    try{const r=await localStorage.get("lg_"+k);if(r?.value){const d=JSON.parse(r.value);LR[k]=d;return d;}}catch{}
     // Last resort: in-memory if nothing in storage
     if(LR[k])return JSON.parse(JSON.stringify(LR[k]));
     return null;
@@ -1092,9 +1098,15 @@ export default function App(){
   /* ─────────────── TAB 2: League ─────────────── */
   function renderLeagueTab(){
     const featured=getFeaturedMatch();
-    const upcoming=SC.filter(s=>!isCompleted(s)&&!isStarted(s));
+    const todayStr=getTodayStr();
+    const todayMatches=SC.filter(s=>s.d===todayStr); // all today's matches (completed or live)
     const liveNow=SC.filter(s=>isActuallyLive(s));
-    const joinableMatches=[...liveNow,...upcoming].slice(0,8); // top 8 upcoming/live
+    const upcoming=SC.filter(s=>!isCompleted(s)&&!isStarted(s)&&s.d!==todayStr);
+    // Today first (completed + live), then upcoming — deduplicated
+    const seen=new Set();
+    const joinableMatches=[...todayMatches,...liveNow,...upcoming].filter(m=>{
+      if(seen.has(m.m))return false;seen.add(m.m);return true;
+    }).slice(0,10);
 
     /* Create private league sub-view */
     if(lgView==="create")return(
@@ -1119,7 +1131,7 @@ export default function App(){
             <div style={{fontSize:13,fontWeight:700,color:th.t1}}>{teamName}</div>
             <div style={{fontSize:11,color:th.t2,marginTop:2}}>C: {cap||"-"} · VC: {vc||"-"} · {sel.length}/11</div>
           </div>
-          <button onClick={createLeague} style={s.btn(th.accent,{width:"100%",padding:"13px",fontSize:13})}>Create Private League &rarr;</button>
+          <button onClick={createLeague} style={s.btn(th.accent,{width:"100%",padding:"13px",fontSize:13})}>Create Private League -></button>
         </div>
       </div>
     );
@@ -1136,7 +1148,7 @@ export default function App(){
           {s.errBox(lgErr)}
           <div style={{marginBottom:12}}>{s.lbl("Invite Code")}<input value={lgForm.code} onChange={e=>setLgForm(f=>({...f,code:e.target.value.toUpperCase()}))} placeholder="6-letter code" maxLength={6} style={s.inp({fontSize:22,fontWeight:800,letterSpacing:"5px",textAlign:"center",fontFamily:"'DM Mono',monospace"})}/></div>
           <div style={{marginBottom:16}}>{s.lbl("Your Name")}<input value={lgForm.owner} onChange={e=>setLgForm(f=>({...f,owner:e.target.value}))} placeholder="e.g. Ram" style={s.inp()}/></div>
-          <button onClick={joinLeague} style={s.btn(th.accent,{width:"100%",padding:"13px",fontSize:13})}>Join &rarr;</button>
+          <button onClick={joinLeague} style={s.btn(th.accent,{width:"100%",padding:"13px",fontSize:13})}>Join -></button>
         </div>
       </div>
     );
@@ -1176,7 +1188,8 @@ export default function App(){
                     <span style={{color:th.t3,fontSize:11}}>vs</span>
                     <span style={{fontWeight:700,fontSize:13,color:c2}}>{m.t2}</span>
                     {live2&&<span style={{background:th.successBg,color:th.success,borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:700}}>LIVE</span>}
-                    {today&&!live2&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:700}}>TODAY</span>}
+                    {isCompleted(m)&&<span style={{background:"rgba(139,92,246,0.12)",color:"#A78BFA",borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:700}}>DONE</span>}
+                    {today&&!live2&&!isCompleted(m)&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:700}}>TODAY</span>}
                   </div>
                   <div style={{fontSize:10,color:th.t3}}>{m.d} · {dispT(m)} IST</div>
                 </div>
@@ -1465,7 +1478,7 @@ export default function App(){
             {league.createdBy===myOwnerName&&(
               confirmDelete?(
                 <div style={{display:"flex",gap:4}}>
-                  <button onClick={async()=>{try{localStorage.removeItem("lg_"+league.code);}catch{}try{localStorage.removeItem("lg_"+league.code);}catch{}delete LR[league.code];setLeague(null);await ST.setVal("activeLeagueCode",null);setConfirmDelete(false);setTab(1);}} style={{background:"rgba(248,113,113,0.2)",border:"none",borderRadius:6,padding:"4px 8px",color:"#F87171",fontSize:9,fontWeight:700,cursor:"pointer"}}>Delete</button>
+                  <button onClick={async()=>{try{await localStorage.delete("lg_"+league.code,true);}catch{}try{await localStorage.delete("lg_"+league.code);}catch{}delete LR[league.code];setLeague(null);await ST.setVal("activeLeagueCode",null);setConfirmDelete(false);setTab(1);}} style={{background:"rgba(248,113,113,0.2)",border:"none",borderRadius:6,padding:"4px 8px",color:"#F87171",fontSize:9,fontWeight:700,cursor:"pointer"}}>Delete</button>
                   <button onClick={()=>setConfirmDelete(false)} style={{background:"rgba(255,255,255,0.07)",border:"none",borderRadius:6,padding:"4px 8px",color:"#8B949E",fontSize:9,cursor:"pointer"}}>Cancel</button>
                 </div>
               ):(
