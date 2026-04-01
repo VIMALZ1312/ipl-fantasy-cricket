@@ -472,24 +472,33 @@ export default function App(){
       const rawStats=await loadSeasonStats();
       setSeasonStats(computeSeasonStats(rawStats));
 
-      // 5. URL-based invite code — clear any saved team so new user starts completely fresh
+      // 5. URL-based invite code
+      // Only act on it if this user hasn't already joined — prevents wiping state on every refresh
       try{
         const p=new URLSearchParams(window.location.search);
         const jc=p.get("join"),lgParam=p.get("lg");
         if(jc&&/^[A-Z0-9]{6}$/i.test(jc)){
-          const code=jc.toUpperCase();setAutoJoinCode(code);
-          if(lgParam){
-            const d=lgDecode(lgParam);
-            if(d&&d.code){
-              LR[d.code]=d;LG.save(d);
-              // Clear team state + local storage for the match so new user builds their own
-              setSel([]);setCap(null);setVC(null);
-              // Don't reset teamName — the person joining keeps their own name
-              // Clear saved teams for this match
-              if(d.matchId){await ST.del(d.matchId);}
-              // Also clear any previously restored active league/owner from this device
-              // so we don't accidentally log them in as the creator
-              setLeague(null);setMyOwnerName("");
+          const code=jc.toUpperCase();
+          // Check: is this user already a member of this league in their own storage?
+          const savedCode=await ST.getVal("activeLeagueCode");
+          const savedOwner=await ST.getVal("activeOwnerName");
+          const alreadyMember=savedCode===code&&savedOwner;
+          if(alreadyMember){
+            // User is already in this league — just restore, do NOT wipe their state
+            setAutoJoinCode("");
+          } else {
+            // First time seeing this invite — treat as a new join
+            setAutoJoinCode(code);
+            if(lgParam){
+              const d=lgDecode(lgParam);
+              if(d&&d.code){
+                LR[d.code]=d;LG.save(d);
+                // Clear team selection so new user builds their own XI
+                setSel([]);setCap(null);setVC(null);
+                if(d.matchId){await ST.del(d.matchId);}
+                // Only clear league state if they weren't already the creator
+                if(savedCode!==code){setLeague(null);setMyOwnerName("");}
+              }
             }
           }
         }
