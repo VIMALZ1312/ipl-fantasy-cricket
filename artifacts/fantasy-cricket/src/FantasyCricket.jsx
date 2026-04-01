@@ -937,7 +937,7 @@ export default function App(){
               {Array.from({length:11-sel.length}).map((_,i)=><div key={"e"+i} style={{flexShrink:0,width:28,height:28,borderRadius:"50%",border:"1.5px dashed "+th.brd,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,color:th.t3}}>+</div>)}
             </div>
             <button onClick={()=>{if(sel.length===11){setErr("");setPhase("cvc");}else setErr("Select "+(11-sel.length)+" more");}} style={s.btn(sel.length===11?th.accent:th.accent+"50",{width:"100%",padding:"11px",opacity:sel.length===11?1:0.6})}>
-              {sel.length===11?"Pick Captain & Vice Captain ->":"Need "+(11-sel.length)+" more"}
+              {sel.length===11?"Pick Captain & Vice Captain →":"Need "+(11-sel.length)+" more"}
             </button>
           </div>
         </div>
@@ -966,7 +966,7 @@ export default function App(){
         </div>
         <div style={{flexShrink:0,padding:"10px 14px",background:th.card,borderTop:"1px solid "+th.sep,paddingBottom:"calc(60px + env(safe-area-inset-bottom))"}}>
           <button onClick={startLive} style={s.btn(valErrs.length?th.accent+"50":th.accent,{width:"100%",padding:"13px",opacity:valErrs.length?0.6:1})}>
-            {valErrs.length?valErrs[0]:"Save & Start Tracking ->"}
+            {valErrs.length?valErrs[0]:"Save & Start Tracking →"}
           </button>
         </div>
       </div>
@@ -1141,7 +1141,7 @@ export default function App(){
             <div style={{fontSize:13,fontWeight:700,color:th.t1}}>{teamName}</div>
             <div style={{fontSize:11,color:th.t2,marginTop:2}}>C: {cap||"-"} · VC: {vc||"-"} · {sel.length}/11</div>
           </div>
-          <button onClick={createLeague} style={s.btn(th.accent,{width:"100%",padding:"13px",fontSize:13})}>Create Private League -></button>
+          <button onClick={createLeague} style={s.btn(th.accent,{width:"100%",padding:"13px",fontSize:13})}>Create Private League →</button>
         </div>
       </div>
     );
@@ -1158,7 +1158,7 @@ export default function App(){
           {s.errBox(lgErr)}
           <div style={{marginBottom:12}}>{s.lbl("Invite Code")}<input value={lgForm.code} onChange={e=>setLgForm(f=>({...f,code:e.target.value.toUpperCase()}))} placeholder="6-letter code" maxLength={6} style={s.inp({fontSize:22,fontWeight:800,letterSpacing:"5px",textAlign:"center",fontFamily:"'DM Mono',monospace"})}/></div>
           <div style={{marginBottom:16}}>{s.lbl("Your Name")}<input value={lgForm.owner} onChange={e=>setLgForm(f=>({...f,owner:e.target.value}))} placeholder="e.g. Ram" style={s.inp()}/></div>
-          <button onClick={joinLeague} style={s.btn(th.accent,{width:"100%",padding:"13px",fontSize:13})}>Join -></button>
+          <button onClick={joinLeague} style={s.btn(th.accent,{width:"100%",padding:"13px",fontSize:13})}>Join →</button>
         </div>
       </div>
     );
