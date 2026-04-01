@@ -296,15 +296,28 @@ const ST={
 };
 
 /* ── SEASON STATS ENGINE ──────────────────────────────────────────────── */
-async function loadSeasonStats(){
-  try{
-    const r=await localStorage.get("season_stats_v1");
-    if(r?.value)return JSON.parse(r.value);
-  }catch{}
+// leagueCode scopes season stats per league so all players in same league share the same stats
+async function loadSeasonStats(leagueCode){
+  // 1. Server (shared, primary)
+  if(leagueCode){
+    try{
+      const r=await fetch("/api/season/"+leagueCode);
+      if(r.ok){const d=await r.json();if(d)return d;}
+    }catch{}
+  }
+  // 2. localStorage fallback
+  try{const ls=localStorage.getItem("ipl_season_"+(leagueCode||"global"));if(ls)return JSON.parse(ls);}catch{}
+  // 3. localStorage legacy fallback
+  try{const r=await localStorage.get("season_stats_v1");if(r?.value)return JSON.parse(r.value);}catch{}
   return{players:{},knownMatches:{}};
 }
-async function saveSeasonStats(stats){
-  try{await localStorage.set("season_stats_v1",JSON.stringify(stats));}catch{}
+async function saveSeasonStats(stats,leagueCode){
+  // 1. Server (shared, primary)
+  if(leagueCode){
+    try{await fetch("/api/season/"+leagueCode,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(stats)});}catch{}
+  }
+  // 2. localStorage fallback
+  try{localStorage.setItem("ipl_season_"+(leagueCode||"global"),JSON.stringify(stats));}catch{}
 }
 function computeSeasonStats(stats){
   // Derive aggregate fields for each player from their match history
@@ -336,11 +349,12 @@ function getShareLink(lg){try{const base=window.location.href.split("?")[0];cons
 const LG={
   async save(lg){
     const v=JSON.stringify(lg);
-    // localStorage — primary, always works in any browser
+    // 1. Server-side — cross-device, everyone sees the same data
+    try{await fetch("/api/league/"+lg.code,{method:"POST",headers:{"Content-Type":"application/json"},body:v});}catch{}
+    // 2. localStorage — device fallback so app works offline too
     lsSet("ipl_lg_"+lg.code,v);
-    // localStorage — secondary, enables cross-device in Claude artifact env
+    // 3. localStorage — Claude artifact env fallback
     try{await localStorage.set("lg_"+lg.code,v,true);}catch{}
-    try{await localStorage.set("lg_"+lg.code,v);}catch{}
     LR[lg.code]=JSON.parse(JSON.stringify(lg));
     return true;
   },
@@ -350,13 +364,16 @@ const LG={
       LG.load(k,true).then(fresh=>{if(fresh)LR[k]=fresh;}).catch(()=>{});
       return JSON.parse(JSON.stringify(LR[k]));
     }
-    // 1. localStorage (always works)
+    // 1. Server-side (always fresh, always cross-device)
+    try{
+      const r=await fetch("/api/league/"+k);
+      if(r.ok){const d=await r.json();if(d&&d.code){lsSet("ipl_lg_"+k,JSON.stringify(d));LR[k]=d;return d;}}
+    }catch{}
+    // 2. localStorage fallback
     const ls=lsGet("ipl_lg_"+k);
     if(ls)try{const d=JSON.parse(ls);LR[k]=d;return d;}catch{}
-    // 2. localStorage shared (cross-device in artifact env)
+    // 3. localStorage fallback
     try{const r=await localStorage.get("lg_"+k,true);if(r?.value){const d=JSON.parse(r.value);lsSet("ipl_lg_"+k,r.value);LR[k]=d;return d;}}catch{}
-    // 3. localStorage personal
-    try{const r=await localStorage.get("lg_"+k);if(r?.value){const d=JSON.parse(r.value);lsSet("ipl_lg_"+k,r.value);LR[k]=d;return d;}}catch{}
     // 4. In-memory last resort
     if(LR[k])return JSON.parse(JSON.stringify(LR[k]));
     return null;
@@ -470,7 +487,7 @@ export default function App(){
       }
 
       // 4. Load season stats
-      const rawStats=await loadSeasonStats();
+      const rawStats=await loadSeasonStats(lgCode||null);
       setSeasonStats(computeSeasonStats(rawStats));
 
       // 5. URL-based invite code
@@ -533,15 +550,16 @@ export default function App(){
         updatedAt:Date.now()
       };
     });
-    await saveSeasonStats(raw);
+    await saveSeasonStats(raw,lg.code);
     setSeasonStats(computeSeasonStats(raw));
   }
 
   /* Remove a player from season stats permanently */
   async function deleteSeasonPlayer(name){
-    const raw=await loadSeasonStats();
+    const lc=league?.code||null;
+    const raw=await loadSeasonStats(lc);
     delete raw.players[name];
-    await saveSeasonStats(raw);
+    await saveSeasonStats(raw,lc);
     setSeasonStats(computeSeasonStats(raw));
     if(viewingPlayer===name)setViewingPlayer(null);
   }
@@ -682,6 +700,8 @@ export default function App(){
   const stdCdRef=useRef(null);
   useEffect(()=>{
     if(tab===2&&league){
+      // Always pull fresh from server immediately on tab switch — ensures all players' teams visible
+      LG.refresh(league.code).then(f=>{if(f)setLeague(f);}).catch(()=>{});
       const lm=SC.find(s=>s.m===league.matchId);
       const live=lm?isActuallyLive(lm):false;
       const interval=live?OVER_INTERVAL*1000:30000;
@@ -1507,6 +1527,14 @@ export default function App(){
           {s.hdr(drillTeam.teamName,"by "+drillTeam.ownerName+" · "+totalPts+" pts",()=>setDrillTeam(null),
             isLive&&isMe&&<div style={{background:th.successBg,borderRadius:6,padding:"3px 8px",fontSize:9,color:th.success,fontWeight:700}}>LIVE</div>
           )}
+          {players.length===0&&(
+            <div style={{padding:"40px 24px",textAlign:"center"}}>
+              <div style={{fontSize:32,marginBottom:12}}>📋</div>
+              <div style={{fontSize:14,fontWeight:700,color:th.t1,marginBottom:8}}>No XI saved yet</div>
+              <div style={{fontSize:12,color:th.t2,marginBottom:16}}>{drillTeam.ownerName} hasn't saved their team for this match.</div>
+              <button onClick={()=>setDrillTeam(null)} style={s.btn(th.accent,{padding:"9px 20px"})}>Back to Standings</button>
+            </div>
+          )}
           <div style={{padding:"5px 0"}}>
             {sorted.map((player,i)=>{
               const{total,base}=getPlayerPts(player.n);
@@ -1704,8 +1732,10 @@ export default function App(){
                       )}
                     </div>
                   ):(team.selected||[]).length>0?(
-                    <span style={{marginTop:3,display:"block",fontSize:9,color:th.t3}}>🔒 {lMatch?dispT(lMatch):"match time"}</span>
-                  ):null}
+                    <span style={{marginTop:3,display:"block",fontSize:9,color:th.t3}}>🔒 Reveals at {lMatch?dispT(lMatch):"match time"}</span>
+                  ):(
+                    <span style={{marginTop:3,display:"block",fontSize:9,color:th.t3}}>{lStarted?"No XI":"🔒 "+dispT(lMatch||{hh:19,mm:30})}</span>
+                  )}
                 </div>
               </div>
             </div>;
