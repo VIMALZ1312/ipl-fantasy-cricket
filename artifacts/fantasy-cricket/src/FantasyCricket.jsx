@@ -724,8 +724,16 @@ export default function App(){
 
   useEffect(()=>{
     if(phase!=="live"){clearInterval(liveRef.current);clearInterval(cdRef.current);return;}
-    // Refresh every over (~4 min)
-    liveRef.current=setInterval(()=>refreshRef.current&&refreshRef.current(),OVER_INTERVAL*1000);
+    // Only auto-refresh during live match window — stop when completed
+    liveRef.current=setInterval(()=>{
+      if(match&&isActuallyLive(match)){
+        refreshRef.current&&refreshRef.current();
+      } else if(match&&isCompleted(match)){
+        // Match over — stop auto-refresh, do one final fetch for final scores
+        clearInterval(liveRef.current);
+        if(matchStatus!=="Complete")refreshRef.current&&refreshRef.current();
+      }
+    },OVER_INTERVAL*1000);
     cdRef.current=setInterval(()=>{
       setRCD(c=>c<=1?OVER_INTERVAL:c-1);
       if(match&&!isStarted(match)){
@@ -823,7 +831,7 @@ export default function App(){
       setTimeout(()=>setSfMsg(""),4000);return;
     }
 
-    setSfLoading(true);setSfMsg("Fetching live scores...");
+    setSfLoading(true);setSfMsg("Fetching real-time scores...");
     try{
       const{text,ti,to}=await fetchLive(lm,savedTeam.selected.map(p=>p.n));
       setTokens(t=>({in:t.in+ti,out:t.out+to}));
@@ -832,27 +840,43 @@ export default function App(){
         setSfMsg("Could not parse scorecard. Try again.");
         setTimeout(()=>setSfMsg(""),3000);setSfLoading(false);return;
       }
+      // Store pStats so drillTeam (View XI) shows per-player points for ALL teams
+      if(Object.keys(data.players).length>0)setPStats(data.players);
       // Calculate fresh total with the fetched stats
       const myCap=savedTeam.captain,myVC=savedTeam.vc;
       const freshTotal=savedTeam.selected.reduce((sum,p)=>{
         const{base}=calcPts(data.players[p.n]||{});
         return sum+applyMul(base,p.n===myCap,p.n===myVC);
       },0);
-      // Update league entry
-      // Match against ownerName in league — try myOwnerName first, then teamName
+      // Update MY entry
       const myEntry=league.teams.find(t=>t.ownerName===myOwnerName)
                   ||league.teams.find(t=>t.teamName===teamName);
       const owner=myEntry?.ownerName||myOwnerName;
       if(!myEntry){setSfMsg("Your team wasn't found in this league. Rejoin via League tab.");setSfLoading(false);return;}
-      const upd={...league,teams:league.teams.map(t=>
-        t.ownerName===owner?{...t,points:freshTotal,captain:myCap,vc:myVC,selected:savedTeam.selected,lastUpdated:Date.now()}:t
-      )};
+      // Recalculate points for ALL teams using shared scorecard data
+      const updatedTeams=league.teams.map(t=>{
+        if(t.ownerName===owner){
+          // My team — use saved XI
+          return{...t,points:freshTotal,captain:myCap,vc:myVC,selected:savedTeam.selected,lastUpdated:Date.now()};
+        }
+        // Other teams — recalculate if they have a saved XI
+        const theirSel=t.selected||[];
+        if(theirSel.length===11){
+          const theirTotal=theirSel.reduce((sum,p)=>{
+            const{base}=calcPts(data.players[p.n]||{});
+            return sum+applyMul(base,p.n===t.captain,p.n===t.vc);
+          },0);
+          return{...t,points:theirTotal,lastUpdated:Date.now()};
+        }
+        return t;
+      });
+      const upd={...league,teams:updatedTeams};
       await LG.save(upd);
       // Also pull fresh data from storage so we see other players' latest points
       const fresh=await LG.refresh(league.code);
       setLeague(fresh||upd);
       updateSeasonStatsFromLeague(fresh||upd);
-      setSfMsg("✓ Points updated: "+freshTotal+" pts"+(data.matchStatus?" · "+data.matchStatus:""));
+      setSfMsg("✓ All teams updated · Your points: "+freshTotal+(data.matchStatus?" · "+data.matchStatus:""));
       setTimeout(()=>setSfMsg(""),4000);
     }catch(e){
       const msg=e?.message||"unknown";
@@ -1754,10 +1778,10 @@ export default function App(){
             onClick={fetchAndUpdateMyPoints}
             disabled={sfLoading}
             style={{...s.btn(sfLoading?"#374151":th.success,{width:"100%",padding:"12px",fontSize:13,marginBottom:8,opacity:sfLoading?0.7:1})}}>
-            {sfLoading?"🔄 Fetching scores from Cricbuzz...":"⚡ Fetch My Points Now"}
+            {sfLoading?"🔄 Fetching real-time scores...":"⚡ Fetch My Points Now"}
           </button>
           <button onClick={()=>copyText(getShareLink(league),"lf2")} style={{...s.btnOut(copied==="lf2"?th.success:th.accent,{width:"100%",padding:"8px",fontSize:11}),color:copied==="lf2"?th.success:th.accent}}>{copied==="lf2"?"✓ Link Copied!":"Share League Link"}</button>
-          <div style={{marginTop:6,fontSize:10,color:th.t3,textAlign:"center"}}>Fetches live Cricbuzz scorecard · works before or during match</div>
+          <div style={{marginTop:6,fontSize:10,color:th.t3,textAlign:"center"}}>Fetches real-time scores · works during and after match</div>
         </div>
       </div>
     );
