@@ -129,17 +129,24 @@ function getFeaturedMatch(){
 function calcPts(stats){
   if(!stats)return{base:4,log:[{l:"Playing XI",p:4}]};
   let pts=4;const log=[{l:"Playing XI",p:4}];
-  const{
-    // Batting
-    didBat=false,runs=0,balls=0,fours=0,sixes=0,isOut=false,
-    strikeRate=null,          // fetched directly from Cricbuzz (e.g. 142.5)
-    // Bowling
-    didBowl=false,wickets=0,oversBowled=0,
-    economyRate=null,         // fetched directly from Cricbuzz (e.g. 7.25)
-    maidens=0,lbwBowled=0,
-    // Fielding
-    catches=0,stumpings=0,roDirect=0,roIndirect=0,
-  }=stats;
+  // Support both verbose (didBat/runs/fours) and compact API response (r/b/4s/6s/sr/ov/w/eco/m/lb/ct/st)
+  const runs=stats.runs??stats.r??0;
+  const balls=stats.balls??stats.b??0;
+  const fours=stats.fours??stats["4s"]??0;
+  const sixes=stats.sixes??stats["6s"]??0;
+  const isOut=stats.isOut??stats.out??false;
+  const strikeRate=stats.strikeRate??stats.sr??null;
+  const didBat=stats.didBat??(runs>0||balls>0);
+  const wickets=stats.wickets??stats.w??0;
+  const oversBowled=stats.oversBowled??stats.ov??0;
+  const economyRate=stats.economyRate??stats.eco??null;
+  const maidens=stats.maidens??stats.m??0;
+  const lbwBowled=stats.lbwBowled??stats.lb??0;
+  const catches=stats.catches??stats.ct??0;
+  const stumpings=stats.stumpings??stats.st??0;
+  const roDirect=stats.roDirect??0;
+  const roIndirect=stats.roIndirect??0;
+  const didBowl=stats.didBowl??(wickets>0||oversBowled>0);
 
   // ── BATTING ──
   if(didBat||balls>0){
@@ -185,51 +192,18 @@ function applyMul(base,isCap,isVC){return isCap?Math.round(base*2):isVC?Math.rou
 
 /* ── API ── */
 async function fetchLive(match,names){
-  const msgs=[{role:"user",content:"IPL 2026 Match "+match.m+": "+match.t1+" vs "+match.t2+", "+match.d+". Get live scorecard. My players: "+names.join(", ")}];
+  // Compact field names to minimise response tokens:
+  // r=runs, b=balls, 4s=fours, 6s=sixes, out=isOut, sr=strikeRate,
+  // ov=oversBowled, w=wickets, eco=economyRate, m=maidens,
+  // lb=lbwBowled, ct=catches, st=stumpings
+  const SYS="Search Cricbuzz for IPL 2026 scorecard: "+match.t1+" vs "+match.t2+" "+match.d+
+    ". Return ONLY raw JSON (no markdown):\n"+
+    '{"matchStatus":"Live|Complete|Innings Break|Not Started","score":"T1 X/Y(ov)|T2 X/Y(ov)","players":{"NAME":{"r":0,"b":0,"4s":0,"6s":0,"out":false,"sr":0.0,"ov":0.0,"w":0,"eco":0.0,"m":0,"lb":0,"ct":0,"st":0}}}\n'+
+    "Keys=EXACT names from My players list (never abbreviate). Include ALL players even if zeros. sr/eco read from scorecard columns, never calculate. ov decimal e.g.3.4. lb=LBW+bowled wickets.";
+  const msgs=[{role:"user",content:"My players: "+names.join(", ")}];
   let ti=0,to=0;
-  const SYS=`Search Cricbuzz or ESPNcricinfo for the LIVE scorecard of this IPL 2026 match. Read the full batting and bowling scorecards carefully.
-
-Return ONLY a raw JSON object (no markdown, no explanation):
-{
-  "matchStatus": "Live|Innings Break|Complete|Not Started",
-  "score": "e.g. MI: 187/4 (18.3) | KKR: 142/8 (20.0)",
-  "players": {
-    "Exact Player Name As In Squad": {
-      "didBat": true,
-      "runs": 0,
-      "balls": 0,
-      "fours": 0,
-      "sixes": 0,
-      "isOut": false,
-      "strikeRate": 0.0,
-      "didBowl": false,
-      "oversBowled": 0.0,
-      "wickets": 0,
-      "economyRate": 0.0,
-      "maidens": 0,
-      "lbwBowled": 0,
-      "catches": 0,
-      "stumpings": 0,
-      "roDirect": 0,
-      "roIndirect": 0
-    }
-  }
-}
-
-CRITICAL RULES:
-- JSON keys MUST be the player names EXACTLY as listed in "My players:" — not scorecard abbreviations.
-  Example: scorecard shows "V Vyshak" but list says "Vijaykumar Vyshak" → use "Vijaykumar Vyshak" as the key.
-  Example: scorecard shows "P Singh" but list says "Prabhsimran Singh" → use "Prabhsimran Singh".
-- Include ALL players from "My players:" list in the JSON, even those with zero stats.
-- strikeRate: read directly from the batting scorecard column (e.g. 134.6). Do NOT calculate.
-- economyRate: read directly from the bowling scorecard column (e.g. 8.50). Do NOT calculate.
-- oversBowled: use decimal notation from scorecard (e.g. 3.4 means 3 overs 4 balls).
-- Only set didBat:true if the player actually batted. Only set didBowl:true if they bowled.
-- lbwBowled: count of wickets that were LBW or Bowled (for bonus points).
-- roDirect: run-outs where this fielder threw directly to break the stumps without another fielder touching.
-- roIndirect: run-outs where this player threw to another fielder who broke the stumps.`;
   for(let t=0;t<6;t++){
-    const res=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-haiku-4-5-20251001",max_tokens:1500,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
+    const res=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-haiku-4-5-20251001",max_tokens:600,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
     if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error?.message||"API "+res.status);}
     const d=await res.json();ti+=d.usage?.input_tokens||0;to+=d.usage?.output_tokens||0;
     const txt=(d.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
@@ -2052,18 +2026,20 @@ export default function App(){
         d?.error?.message||d?.content?.[0]?.text||JSON.stringify(d).slice(0,60));
     }catch(e){add("Anthropic API","✗","Fetch failed: "+e.message);}
 
-    // 9. Web search tool available (needed for score fetching)
+    // 9. Web search tool — just check tool schema is valid (don't fire a real search to avoid rate limit)
     try{
+      // Validate by checking a minimal request — tool_choice:none means it won't actually search
       const r=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({model:"claude-haiku-4-5-20251001",max_tokens:50,
-          messages:[{role:"user",content:"What is 1+1? Reply with just the number."}],
-          tools:[{type:"web_search_20250305",name:"web_search"}]})});
+        body:JSON.stringify({model:"claude-haiku-4-5-20251001",max_tokens:20,
+          messages:[{role:"user",content:"Reply: ready"}],
+          tools:[{type:"web_search_20250305",name:"web_search"}],
+          tool_choice:{type:"none"}})});
       const d=await r.json();
       const isRateLimit=d?.error?.message?.toLowerCase().includes("rate limit");
-      const isOk=!d?.error;
+      const isOk=!d?.error&&d?.content;
       add("web_search tool",
-        isRateLimit?"✗ RATE LIMIT":isOk?"✓ ACCEPTED":d?.error?.type==="invalid_request_error"?"✗ REJECTED":"✓ OK",
-        isRateLimit?"⚠ Hits 30k token/min limit with Sonnet — now using Haiku (5x higher limit)":(d?.error?.message||"Tool accepted by API"));
+        isRateLimit?"✗ RATE LIMIT":isOk?"✓ OK":"✗ "+( d?.error?.type||"error"),
+        isRateLimit?"Wait 1 min then retry fetch":(d?.content?.[0]?.text||d?.error?.message||"Accepted"));
     }catch(e){add("web_search tool","✗",e.message);}
 
     // 10. Scoring engine sanity check
