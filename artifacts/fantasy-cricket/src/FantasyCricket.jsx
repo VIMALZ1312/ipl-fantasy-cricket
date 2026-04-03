@@ -1017,7 +1017,7 @@ export default function App(){
               {/* Role badge */}
               <div style={{fontSize:8,fontWeight:700,color:RC[player.r],background:RC[player.r]+"18",borderRadius:3,padding:"1px 4px",flexShrink:0}}>{player.r}</div>
               {/* Name */}
-              <div style={{fontSize:11,fontWeight:600,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",flex:1,textAlign:isLeft?"left":"right"}}>{player.n.split(" ").slice(-1)[0]}{player.os?" 🌍":""}</div>
+              <div style={{fontSize:10,fontWeight:600,color:th.t1,lineHeight:1.3,flex:1,textAlign:isLeft?"left":"right"}}>{player.n}{player.os?" 🌍":""}</div>
             </div>
             <div style={{display:"flex",alignItems:"center",gap:6,marginTop:3,width:"100%",flexDirection:isLeft?"row":"row-reverse"}}>
               <div style={{fontSize:10,fontWeight:700,color:tC}}>{player.c}cr</div>
