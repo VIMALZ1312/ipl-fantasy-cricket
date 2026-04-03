@@ -1685,19 +1685,17 @@ export default function App(){
         const words=normName(playerName);
         const match2=pStatsKeys.find(k=>normName(k).includes(words.slice(0,6))||words.includes(normName(k).slice(0,6)));
         if(match2)return pStats[match2];
-        return undefined;
+        // Not found → return empty object so calcPts gives 4pts (Playing XI baseline), never '-'
+        return {};
       }
       const getPlayerPts=function(playerName){
         if(hasPStats){
+          // fuzzyFindStats always returns {} minimum — so every player gets at least 4pts
           const stats_raw=fuzzyFindStats(playerName);
-          if(stats_raw!==undefined){
-            const stats=calcPts(stats_raw);
-            const isCp=playerName===drillTeam.captain;
-            const isVc=playerName===drillTeam.vc;
-            return{total:applyMul(stats.base,isCp,isVc),base:stats.base,hasData:true};
-          }
-          // Player not in scorecard yet — show Playing XI baseline (4pts)
-          return{total:4,base:4,hasData:false};
+          const stats=calcPts(stats_raw);
+          const isCp=playerName===drillTeam.captain;
+          const isVc=playerName===drillTeam.vc;
+          return{total:applyMul(stats.base,isCp,isVc),base:stats.base,hasData:Object.keys(stats_raw).length>0};
         }
         return{total:null,base:null,hasData:false};
       };
@@ -2004,15 +2002,25 @@ export default function App(){
     add("pStats in memory",pCount>0?"✓ LOADED":"⚠ EMPTY",
       pCount>0?`${pCount} players · top: ${Object.keys(pStats)[0]}`:"Tap ⚡ Fetch or wait for auto-refresh");
 
-    // 7. pStats on server (if league active)
+    // 7. pStats on server — show ACTUAL player names and their key stats
     if(league){
       try{
         const r=await fetch("/api/scores/"+league.code);
         const d=await r.json();
         const sc=d?.players?Object.keys(d.players).length:0;
-        add("pStats on server",sc>0?"✓ SAVED":"⚠ EMPTY",
-          sc>0?`${sc} players · updated ${d.updatedAt?new Date(d.updatedAt).toLocaleTimeString():"?"}`:
-          "Fetch scores first so server has data for all users");
+        if(sc>0){
+          // Show each player name + runs/wickets so we can see exactly what API returned
+          const playerLines=Object.entries(d.players).map(([n,s])=>{
+            const r2=s.runs??s.r??0, w=s.wickets??s.w??0, b=s.balls??s.b??0;
+            const eco=s.economyRate??s.eco??null, ov=s.oversBowled??s.ov??0;
+            if(r2>0||b>0)return`${n}: ${r2}r/${b}b`;
+            if(w>0||ov>0)return`${n}: ${w}w (${ov}ov${eco?` eco${eco}`:""})`;
+            return`${n}: XI(4pts)`;
+          }).join(" | ");
+          add("pStats on server","✓ SAVED",`${sc} players @ ${d.updatedAt?new Date(d.updatedAt).toLocaleTimeString():"?"} — ${playerLines}`);
+        } else {
+          add("pStats on server","⚠ EMPTY","Fetch scores first so server has data for all users");
+        }
       }catch(e){add("pStats on server","✗",e.message);}
     }
 
