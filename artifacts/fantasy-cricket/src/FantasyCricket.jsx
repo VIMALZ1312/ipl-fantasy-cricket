@@ -217,15 +217,17 @@ Return ONLY a raw JSON object (no markdown, no explanation):
 }
 
 CRITICAL RULES:
+- JSON keys MUST be the player names EXACTLY as listed in "My players:" — not scorecard abbreviations.
+  Example: scorecard shows "V Vyshak" but list says "Vijaykumar Vyshak" → use "Vijaykumar Vyshak" as the key.
+  Example: scorecard shows "P Singh" but list says "Prabhsimran Singh" → use "Prabhsimran Singh".
+- Include ALL players from "My players:" list in the JSON, even those with zero stats.
 - strikeRate: read directly from the batting scorecard column (e.g. 134.6). Do NOT calculate.
 - economyRate: read directly from the bowling scorecard column (e.g. 8.50). Do NOT calculate.
 - oversBowled: use decimal notation from scorecard (e.g. 3.4 means 3 overs 4 balls).
 - Only set didBat:true if the player actually batted. Only set didBowl:true if they bowled.
 - lbwBowled: count of wickets that were LBW or Bowled (for bonus points).
 - roDirect: run-outs where this fielder threw directly to break the stumps without another fielder touching.
-- roIndirect: run-outs where this player threw to another fielder who broke the stumps.
-- If a player has not batted or bowled yet, set all their stats to 0/false.
-- Include ALL listed players even if they haven't contributed yet.`;
+- roIndirect: run-outs where this player threw to another fielder who broke the stumps.`;
   for(let t=0;t<6;t++){
     const res=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:2048,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
     if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error?.message||"API "+res.status);}
@@ -233,7 +235,15 @@ CRITICAL RULES:
     const txt=(d.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
     if(d.stop_reason!=="tool_use")return{text:txt,ti,to};
     msgs.push({role:"assistant",content:d.content});
-    const tr=(d.content||[]).filter(b=>b.type==="tool_use").map(b=>({type:"tool_result",tool_use_id:b.id,content:"OK"}));
+    // Relay tool_results that Anthropic already populated (web_search results)
+    // Never send "OK" — pass the real search content back so Claude reads the actual scorecard
+    const toolUseBlocks=(d.content||[]).filter(b=>b.type==="tool_use");
+    const toolResultBlocks=(d.content||[]).filter(b=>b.type==="tool_result");
+    const tr=toolUseBlocks.map(b=>{
+      // If Anthropic already returned a matching tool_result, use it; else send empty string
+      const found=toolResultBlocks.find(r=>r.tool_use_id===b.id);
+      return{type:"tool_result",tool_use_id:b.id,content:found?.content||""};
+    });
     if(tr.length)msgs.push({role:"user",content:tr});
   }
   throw new Error("Search timed out.");
@@ -947,11 +957,18 @@ export default function App(){
           // My team — use saved XI
           return{...t,points:freshTotal,captain:myCap,vc:myVC,selected:savedTeam.selected,lastUpdated:Date.now()};
         }
-        // Other teams — recalculate if they have a saved XI
+        // Other teams — recalculate if they have a saved XI (with fuzzy name match)
         const theirSel=t.selected||[];
         if(theirSel.length===11){
+          const allKeys=Object.keys(data.players);
+          const lN=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
+          const fuzz=name=>{
+            if(data.players[name])return data.players[name];
+            const m=allKeys.find(k=>lN(k)===lN(name));
+            return m?data.players[m]:{};
+          };
           const theirTotal=theirSel.reduce((sum,p)=>{
-            const{base}=calcPts(data.players[p.n]||{});
+            const{base}=calcPts(fuzz(p.n));
             return sum+applyMul(base,p.n===t.captain,p.n===t.vc);
           },0);
           return{...t,points:theirTotal,lastUpdated:Date.now()};
@@ -1679,12 +1696,34 @@ export default function App(){
       // For own team: use live pStats if available. For others: show stored points only (no per-player breakdown)
       // If we have pStats (live data), use it for ALL teams — not just own
       const hasPStats=Object.keys(pStats).length>0;
+      // Fuzzy name match: Cricbuzz may return "P Singh" for "Prabhsimran Singh"
+      // Build a lookup map: normalized last name → pStats key
+      const pStatsKeys=Object.keys(pStats);
+      const normName=n=>n.toLowerCase().replace(/[^a-z]/g,"");
+      const lastName=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
+      function fuzzyFindStats(playerName){
+        if(pStats[playerName]!==undefined)return pStats[playerName];
+        // Try last-name match
+        const last=lastName(playerName);
+        const match=pStatsKeys.find(k=>lastName(k)===last);
+        if(match)return pStats[match];
+        // Try any word in playerName matches any word in key
+        const words=normName(playerName);
+        const match2=pStatsKeys.find(k=>normName(k).includes(words.slice(0,6))||words.includes(normName(k).slice(0,6)));
+        if(match2)return pStats[match2];
+        return undefined;
+      }
       const getPlayerPts=function(playerName){
-        if(hasPStats&&pStats[playerName]!==undefined){
-          const stats=calcPts(pStats[playerName]);
-          const isCp=playerName===drillTeam.captain;
-          const isVc=playerName===drillTeam.vc;
-          return{total:applyMul(stats.base,isCp,isVc),base:stats.base,hasData:true};
+        if(hasPStats){
+          const stats_raw=fuzzyFindStats(playerName);
+          if(stats_raw!==undefined){
+            const stats=calcPts(stats_raw);
+            const isCp=playerName===drillTeam.captain;
+            const isVc=playerName===drillTeam.vc;
+            return{total:applyMul(stats.base,isCp,isVc),base:stats.base,hasData:true};
+          }
+          // Player not in scorecard yet — show Playing XI baseline (4pts)
+          return{total:4,base:4,hasData:false};
         }
         return{total:null,base:null,hasData:false};
       };
