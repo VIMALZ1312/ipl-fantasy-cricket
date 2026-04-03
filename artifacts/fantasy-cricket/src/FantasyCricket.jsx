@@ -668,7 +668,25 @@ export default function App(){
     else{setSel([]);setCap(null);setVC(null);}
     // teamName is global — never reset it per match
   }
-  function saveTeam(){if(!match)return;const data={teamName,selected:sel,captain:cap,vc,savedAt:Date.now()};setSavedTeams(p=>({...p,[match.m]:data}));setSavedIds(ids=>ids.includes(match.m)?ids:[...ids,match.m]);setSaveMsg("Saved");setTimeout(()=>setSaveMsg(""),2000);ST.save(match.m,data);}
+  function saveTeam(){
+    if(!match)return;
+    const data={teamName,selected:sel,captain:cap,vc,savedAt:Date.now()};
+    setSavedTeams(p=>({...p,[match.m]:data}));
+    setSavedIds(ids=>ids.includes(match.m)?ids:[...ids,match.m]);
+    setSaveMsg("Saved");
+    setTimeout(()=>setSaveMsg(""),2000);
+    ST.save(match.m,data);
+    // Auto-sync to league entry on server so Standings "View XI" reflects latest picks
+    if(league&&myOwnerName&&league.matchId===match.m&&!isStarted(match)){
+      const upd={...league,teams:league.teams.map(t=>
+        t.ownerName===myOwnerName
+          ?{...t,teamName,captain:cap,vc,selected:sel,lastUpdated:Date.now()}
+          :t
+      )};
+      LG.save(upd);
+      setLeague(upd);
+    }
+  }
   function clearTeam(){setSel([]);setCap(null);setVC(null);setConfirmClear(false);if(match){setSavedTeams(p=>{const n={...p};delete n[match.m];return n;});setSavedIds(ids=>ids.filter(id=>id!==match.m));ST.del(match.m);}}
   function startLive(){
     if(valErrs.length){setErr(valErrs[0]);return;}
