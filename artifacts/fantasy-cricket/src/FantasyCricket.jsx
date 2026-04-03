@@ -466,31 +466,67 @@ export default function App(){
   const[err,setErr]=useState("");
 
   const refreshRef=useRef(null),liveRef=useRef(null),cdRef=useRef(null),lockRef=useRef(null);
+  const sfLastFetch=useRef(0); // timestamp of last fetch — for 60s cooldown
   const hasBooted=useRef(false); // prevents persist hooks from overwriting storage before boot completes
 
   /* ── Boot loader: restore all persisted state on startup ── */
   useEffect(()=>{
     async function boot(){
-      // 1. teamName is restored synchronously via useState lazy initializer from localStorage
-      // No async read needed here — it's already set before first render
-
-      // 2. Restore saved match IDs so "Saved" badges appear
+      // 1. teamName — try server if localStorage has nothing (cross-device restore)
+      // The lazy useState initializer already read localStorage synchronously.
+      // If it only got "My XI" (default), try the server using the owner name.
+      // 2. Restore saved match IDs
       const ids=await ST.listMatchIds();
       if(ids.length)setSavedIds(ids);
 
-      // 3. Restore active league + owner name
+      // 3. Restore active league + owner name FIRST (needed to restore teamName)
       const lgCode=await ST.getVal("activeLeagueCode");
       const lgOwner=await ST.getVal("activeOwnerName");
       if(lgCode){
         const lg=await LG.load(lgCode);
-        if(lg){setLeague(lg);if(lgOwner)setMyOwnerName(lgOwner);}
+        if(lg){
+          setLeague(lg);
+          if(lgOwner){
+            setMyOwnerName(lgOwner);
+            // Restore teamName: league entry → server prefs → localStorage → default
+            const lsName=localStorage.getItem("ipl_teamName");
+            const entry=lg.teams?.find(t=>t.ownerName===lgOwner);
+            if(entry?.teamName&&entry.teamName!=="My XI"){
+              // League entry is most reliable — always synced to server
+              setTeamName(entry.teamName);
+              try{localStorage.setItem("ipl_teamName",entry.teamName);}catch{}
+            } else if(!lsName||lsName==="My XI"){
+              // Fall back to server prefs
+              try{
+                const pr=await fetch("/api/prefs/teamName_"+encodeURIComponent(lgOwner));
+                if(pr.ok){const pd=await pr.json();if(pd?.teamName&&pd.teamName!=="My XI"){
+                  setTeamName(pd.teamName);
+                  try{localStorage.setItem("ipl_teamName",pd.teamName);}catch{}
+                }}
+              }catch{}
+            }
+          }
+        }
       }
 
-      // 4. Load season stats
+      // 4. Scan saved match teams for teamName (last-resort restore when everything else is empty)
+      if(!teamName||teamName==="My XI"){
+        const allIds=await ST.listMatchIds();
+        for(const id of allIds){
+          const t=await ST.load(id);
+          if(t?.teamName&&t.teamName!=="My XI"){
+            setTeamName(t.teamName);
+            try{localStorage.setItem("ipl_teamName",t.teamName);}catch{}
+            break;
+          }
+        }
+      }
+
+      // 5. Load season stats
       const rawStats=await loadSeasonStats(lgCode||null);
       setSeasonStats(computeSeasonStats(rawStats));
 
-      // 5. URL-based invite code
+      // 6. URL-based invite code
       // Only act on it if this user hasn't already joined — prevents wiping state on every refresh
       try{
         const p=new URLSearchParams(window.location.search);
@@ -564,11 +600,14 @@ export default function App(){
     if(viewingPlayer===name)setViewingPlayer(null);
   }
 
-  /* ── Persist teamName to localStorage (synchronous, works in any browser env) ── */
+  /* ── Persist teamName: localStorage + server so it survives any device/reload ── */
   useEffect(()=>{
     try{localStorage.setItem("ipl_teamName",teamName);}catch{}
-    // Sync new teamName into active league entry so all tabs stay consistent
     if(!hasBooted.current)return;
+    // Save to server keyed by ownerName so it restores on any device
+    if(myOwnerName&&teamName&&teamName!=="My XI"){
+      try{fetch("/api/prefs/teamName_"+encodeURIComponent(myOwnerName),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({teamName,savedAt:Date.now()})});}catch{}
+    }
     if(league&&myOwnerName){
       const updated={...league,teams:league.teams.map(t=>
         t.ownerName===myOwnerName?{...t,teamName}:t
@@ -808,6 +847,13 @@ export default function App(){
   /* Fetch live scores from standings tab — no live-mode needed */
   async function fetchAndUpdateMyPoints(){
     if(!league)return;
+    // 60-second cooldown to avoid token errors on rapid re-fetch
+    const now=Date.now();
+    const secsSince=Math.floor((now-sfLastFetch.current)/1000);
+    if(sfLastFetch.current>0&&secsSince<60){
+      setSfMsg("Please try after "+(60-secsSince)+" seconds.");
+      setTimeout(()=>setSfMsg(""),3000);return;
+    }
     const lm=SC.find(s=>s.m===league.matchId);
     if(!lm){setSfMsg("No match found for this league.");return;}
     // Reject future matches — no scores exist yet
@@ -831,6 +877,7 @@ export default function App(){
       setTimeout(()=>setSfMsg(""),4000);return;
     }
 
+    sfLastFetch.current=Date.now(); // start cooldown timer
     setSfLoading(true);setSfMsg("Fetching real-time scores...");
     try{
       const{text,ti,to}=await fetchLive(lm,savedTeam.selected.map(p=>p.n));
@@ -949,70 +996,130 @@ export default function App(){
 
   /* ─────────────── TAB 1: My Team ─────────────── */
   function renderTeamTab(){
-    /* PICK screen */
+    /* PICK screen — Dream11-style two-column layout */
     if(phase==="pick"&&match){
       const t1p=(SQUADS[match.t1]||[]).map(p=>({...p,team:match.t1}));
       const t2p=(SQUADS[match.t2]||[]).map(p=>({...p,team:match.t2}));
-      let pool=[...t1p,...t2p];
-      if(roleTab!=="ALL")pool=pool.filter(p=>p.r===roleTab);
-      if(teamTab!=="ALL")pool=pool.filter(p=>p.team===teamTab);
-      pool=pool.sort((a,b)=>sortBy==="cr"?b.c-a.c:sortBy==="cr_asc"?a.c-b.c:a.n.localeCompare(b.n));
+      const sortFn=(a,b)=>sortBy==="cr"?b.c-a.c:sortBy==="cr_asc"?a.c-b.c:a.n.localeCompare(b.n);
+      const filterRole=(arr)=>roleTab==="ALL"?arr:arr.filter(p=>p.r===roleTab);
+      const left=filterRole(t1p).sort(sortFn);
+      const right=filterRole(t2p).sort(sortFn);
+      const maxRows=Math.max(left.length,right.length);
+      const c1=TC[match.t1]||"#64748b", c2=TC[match.t2]||"#64748b";
+      function PlayerCell({player,side}){
+        if(!player)return <div style={{flex:1}}/>;
+        const inTeam=!!sel.find(p=>p.n===player.n);
+        const tC=TC[player.team]||"#64748b";
+        const isLeft=side==="left";
+        return(
+          <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:isLeft?"flex-start":"flex-end",padding:"6px 8px",borderBottom:"1px solid "+th.sep,background:inTeam?tC+"14":th.card,position:"relative",minWidth:0}}>
+            <div style={{display:"flex",alignItems:"center",gap:5,width:"100%",flexDirection:isLeft?"row":"row-reverse"}}>
+              {/* Role badge */}
+              <div style={{fontSize:8,fontWeight:700,color:RC[player.r],background:RC[player.r]+"18",borderRadius:3,padding:"1px 4px",flexShrink:0}}>{player.r}</div>
+              {/* Name */}
+              <div style={{fontSize:11,fontWeight:600,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",flex:1,textAlign:isLeft?"left":"right"}}>{player.n.split(" ").slice(-1)[0]}{player.os?" 🌍":""}</div>
+            </div>
+            <div style={{display:"flex",alignItems:"center",gap:6,marginTop:3,width:"100%",flexDirection:isLeft?"row":"row-reverse"}}>
+              <div style={{fontSize:10,fontWeight:700,color:tC}}>{player.c}cr</div>
+              {/* + / ✓ button */}
+              <button onClick={e=>{e.stopPropagation();toggle(player);}} disabled={locked&&!inTeam} style={{
+                width:20,height:20,borderRadius:"50%",border:"2px solid "+(inTeam?tC:th.t3),
+                background:inTeam?tC:"transparent",
+                color:inTeam?"#fff":th.t3,fontSize:13,fontWeight:900,
+                display:"flex",alignItems:"center",justifyContent:"center",
+                cursor:locked&&!inTeam?"default":"pointer",flexShrink:0,padding:0,lineHeight:1
+              }}>{inTeam?"✓":"+"}</button>
+            </div>
+          </div>
+        );
+      }
       return(
         <div style={{height:"100vh",display:"flex",flexDirection:"column",background:th.bg}}>
           {loading&&<Overlay msg={loadMsg}/>}
-          {locked&&<div style={{background:"rgba(248,113,113,0.08)",borderBottom:"1px solid rgba(248,113,113,0.1)",padding:"6px 14px",textAlign:"center",fontSize:11,color:"#F87171",fontWeight:600,flexShrink:0}}>Team locked - match started</div>}
-          {!locked&&lockSecs!==null&&lockSecs<3600&&<div style={{background:th.warnBg,borderBottom:"1px solid "+th.warn+"25",padding:"6px 14px",textAlign:"center",fontSize:11,color:th.warn,fontWeight:600,flexShrink:0}}>Locks in {fmtCD(lockSecs)}</div>}
-          {s.hdr(match.t1+" vs "+match.t2,match.d+" - "+match.v,()=>setPhase("home"),
-            <div style={{display:"flex",gap:8,alignItems:"center",flexShrink:0}}>
+          {/* Header */}
+          {locked&&<div style={{background:"rgba(248,113,113,0.08)",borderBottom:"1px solid rgba(248,113,113,0.1)",padding:"5px 14px",textAlign:"center",fontSize:11,color:"#F87171",fontWeight:600,flexShrink:0}}>Team locked · match started</div>}
+          {!locked&&lockSecs!==null&&lockSecs<3600&&<div style={{background:th.warnBg,borderBottom:"1px solid "+th.warn+"25",padding:"5px 14px",textAlign:"center",fontSize:11,color:th.warn,fontWeight:600,flexShrink:0}}>Locks in {fmtCD(lockSecs)}</div>}
+          <div style={{background:"#0D1117",padding:"10px 14px 8px",flexShrink:0}}>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
+              <button onClick={()=>setPhase("home")} style={{background:"rgba(255,255,255,0.08)",border:"none",borderRadius:8,width:30,height:30,color:"#E6EDF3",fontSize:18,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>&#8249;</button>
+              <div style={{flex:1,fontSize:13,fontWeight:700,color:"#E6EDF3",textAlign:"center"}}>{match.t1} vs {match.t2}</div>
               {s.nightBtn()}
-              <div style={{textAlign:"right"}}><div style={{fontSize:13,fontWeight:800,color:credLeft<10?"#F87171":"#FCD34D",lineHeight:1}}>{credLeft.toFixed(1)}</div><div style={{fontSize:9,color:"#8B949E"}}>cr</div></div>
-              <div style={{textAlign:"right"}}><div style={{fontSize:13,fontWeight:800,color:sel.length===11?th.success:"#FCD34D",lineHeight:1}}>{sel.length}/11</div><div style={{fontSize:9,color:"#8B949E"}}>picks</div></div>
             </div>
-          )}
-          {/* Credits bar */}
-          <div style={{background:th.card,padding:"6px 14px",borderBottom:"1px solid "+th.sep,flexShrink:0}}>
-            <div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}><span style={{fontSize:10,color:th.t2}}>Budget: {credUsed.toFixed(1)} / {BUDGET}</span><span style={{fontSize:10,color:credLeft<10?"#F87171":th.t2}}>Left: {credLeft.toFixed(1)}</span></div>
-            <div style={{background:th.brd,borderRadius:4,height:3,overflow:"hidden"}}><div style={{background:crPct>85?"#F87171":crPct>70?th.warn:th.success,height:3,width:crPct+"%",borderRadius:4,transition:"width 0.3s"}}/></div>
+            {/* Progress bar Dream11-style */}
+            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
+              <span style={{fontSize:11,fontWeight:700,color:sel.length===11?th.success:th.warn}}>{sel.length}/11</span>
+              <div style={{flex:1,background:"rgba(255,255,255,0.12)",borderRadius:3,height:5,overflow:"hidden"}}>
+                <div style={{background:sel.length===11?th.success:th.warn,height:5,width:(sel.length/11*100)+"%",borderRadius:3,transition:"width 0.3s"}}/>
+              </div>
+              <span style={{fontSize:11,color:"#8B949E"}}>Budget: {credLeft.toFixed(1)} cr</span>
+            </div>
           </div>
           {/* Role tabs */}
-          <div style={{background:th.card,borderBottom:"1px solid "+th.sep,display:"flex",flexShrink:0,padding:"6px 12px",gap:5,overflowX:"auto"}}>
-            {["ALL","WK","BAT","AR","BWL"].map(r=>{const on=roleTab===r;const cnt=r==="ALL"?sel.length:(rc[r]||0);const ac=r==="ALL"?th.accent:RC[r];const[mn,mx]=ROLE_LIM[r]||[0,11];const warn=r!=="ALL"&&cnt>0&&(cnt<mn||cnt>mx);return <button key={r} onClick={()=>setRoleTab(r)} style={{background:on?ac+"18":"transparent",border:"1px solid "+(on?ac+"50":th.brd),borderRadius:20,padding:"4px 10px",fontSize:11,fontWeight:on?700:500,color:on?ac:warn?"#F87171":th.t2,cursor:"pointer",flexShrink:0}}>{r+(r!=="ALL"?" ("+cnt+")":"")}</button>;})}
-          </div>
-          {/* Sort + team filter */}
-          <div style={{background:th.card,borderBottom:"1px solid "+th.sep,padding:"5px 12px",display:"flex",justifyContent:"space-between",flexShrink:0}}>
-            <div style={{display:"flex",gap:4}}>
-              {[["cr","Top"],["cr_asc","Budget"],["name","A-Z"]].map(([v,l])=><button key={v} onClick={()=>setSortBy(v)} style={{background:sortBy===v?th.accentBg:"transparent",color:sortBy===v?th.accent:th.t2,border:"1px solid "+(sortBy===v?th.accent+"40":th.brd),borderRadius:16,padding:"3px 8px",fontSize:10,fontWeight:600,cursor:"pointer"}}>{l}</button>)}
-            </div>
-            <div style={{display:"flex",gap:4}}>
-              {["ALL",match.t1,match.t2].map(t=>{const on=teamTab===t;const ac=TC[t]||th.accent;return <button key={t} onClick={()=>setTeamTab(t)} style={{background:on?ac+"18":"transparent",color:on?ac:th.t2,border:"1px solid "+(on?ac+"40":th.brd),borderRadius:16,padding:"3px 8px",fontSize:10,fontWeight:600,cursor:"pointer"}}>{t==="ALL"?"Both":t}</button>;})}
-            </div>
-          </div>
-          {/* Player list */}
-          <div style={{flex:1,overflowY:"auto"}}>
-            {pool.map(player=>{
-              const inTeam=!!sel.find(p=>p.n===player.n);const tC=TC[player.team]||"#64748b";const rC=RC[player.r];
-              return <div key={player.n} onClick={()=>toggle(player)} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 14px",borderBottom:"1px solid "+th.sep,cursor:locked?"default":"pointer",background:inTeam?th.selBg:th.card,position:"relative",opacity:locked&&!inTeam?0.4:1}}>
-                <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:tC,borderRadius:"2px 0 0 2px"}}/>
-                <div style={{width:20,height:20,borderRadius:"50%",border:"2px solid "+(inTeam?th.selBrd:th.t3),background:inTeam?th.selBrd:"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginLeft:5}}>
-                  {inTeam&&<span style={{color:"#fff",fontSize:10,fontWeight:900}}>&#10003;</span>}
-                </div>
-                <div style={{width:32,height:32,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"35",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,flexShrink:0}}><RoleIcon role={player.r} size={14}/></div>
-                <div style={{flex:1,minWidth:0}}>
-                  <div style={{fontSize:12,fontWeight:600,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{player.n}{player.os?" 🌍":""}</div>
-                  <div style={{fontSize:10,color:th.t2,marginTop:1,display:"flex",gap:4}}><span style={{color:tC,fontWeight:600}}>{player.team}</span><span>·</span><span style={{color:rC,fontWeight:500}}>{player.r}</span></div>
-                </div>
-                <div style={{textAlign:"right",flexShrink:0}}><div style={{fontSize:13,fontWeight:700,color:inTeam?th.selBrd:th.t1}}>{player.c}</div><div style={{fontSize:9,color:th.t3}}>cr</div></div>
-              </div>;
+          <div style={{background:th.card,borderBottom:"1px solid "+th.sep,display:"flex",flexShrink:0,padding:"6px 10px",gap:4,overflowX:"auto"}}>
+            {["ALL","WK","BAT","AR","BWL"].map(r=>{
+              const on=roleTab===r;const cnt=r==="ALL"?sel.length:(rc[r]||0);
+              const ac=r==="ALL"?th.accent:RC[r];
+              const[mn,mx]=ROLE_LIM[r]||[0,11];
+              const warn=r!=="ALL"&&cnt>0&&(cnt<mn||cnt>mx);
+              return <button key={r} onClick={()=>setRoleTab(r)} style={{background:on?ac+"22":"transparent",border:"1px solid "+(on?ac+"70":th.brd),borderRadius:20,padding:"4px 10px",fontSize:11,fontWeight:on?700:500,color:on?ac:warn?"#F87171":th.t2,cursor:"pointer",flexShrink:0}}>
+                {r==="ALL"?"ALL":r}{r!=="ALL"&&` (${cnt})`}
+              </button>;
             })}
-            <div style={{height:130}}/>
+            <div style={{flex:1}}/>
+            {[["cr","Pts"],["cr_asc","Budget"],["name","A-Z"]].map(([v,l])=>(
+              <button key={v} onClick={()=>setSortBy(v)} style={{background:sortBy===v?th.accentBg:"transparent",color:sortBy===v?th.accent:th.t3,border:"none",borderRadius:12,padding:"3px 7px",fontSize:10,fontWeight:600,cursor:"pointer",flexShrink:0}}>{l}</button>
+            ))}
           </div>
-          {/* Bottom */}
+          {/* Two-column team header */}
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",background:"#0D1117",borderBottom:"1px solid "+th.sep,flexShrink:0}}>
+            <div style={{padding:"6px 10px",borderRight:"1px solid "+th.sep,display:"flex",alignItems:"center",gap:6}}>
+              <div style={{width:20,height:20,borderRadius:"50%",background:c1+"25",display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:800,color:c1,flexShrink:0}}>{match.t1.slice(0,2)}</div>
+              <span style={{fontSize:12,fontWeight:700,color:c1}}>{match.t1}</span>
+              <span style={{fontSize:10,color:th.t3,marginLeft:"auto"}}>{left.length} players</span>
+            </div>
+            <div style={{padding:"6px 10px",display:"flex",alignItems:"center",gap:6}}>
+              <div style={{width:20,height:20,borderRadius:"50%",background:c2+"25",display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:800,color:c2,flexShrink:0}}>{match.t2.slice(0,2)}</div>
+              <span style={{fontSize:12,fontWeight:700,color:c2}}>{match.t2}</span>
+              <span style={{fontSize:10,color:th.t3,marginLeft:"auto"}}>{right.length} players</span>
+            </div>
+          </div>
+          {/* Two-column player grid */}
+          <div style={{flex:1,overflowY:"auto"}}>
+            {Array.from({length:maxRows}).map((_,i)=>(
+              <div key={i} style={{display:"grid",gridTemplateColumns:"1fr 1fr",borderBottom:"1px solid "+th.sep}}>
+                <div style={{borderRight:"1px solid "+th.sep}}><PlayerCell player={left[i]} side="left"/></div>
+                <div><PlayerCell player={right[i]} side="right"/></div>
+              </div>
+            ))}
+            <div style={{height:140}}/>
+          </div>
+          {/* Bottom bar */}
+          {err&&<div style={{background:"rgba(248,113,113,0.08)",padding:"5px 14px",textAlign:"center",fontSize:11,color:"#F87171",fontWeight:600,flexShrink:0}}>{err}</div>}
           <div style={{flexShrink:0,padding:"8px 14px",background:th.card,borderTop:"1px solid "+th.sep,paddingBottom:"calc(60px + env(safe-area-inset-bottom))"}}>
-            {confirmClear?(<div style={{marginBottom:8,background:"rgba(248,113,113,0.06)",border:"1px solid rgba(248,113,113,0.15)",borderRadius:8,padding:"8px 12px",display:"flex",alignItems:"center",justifyContent:"space-between"}}><span style={{fontSize:12,color:"#fca5a5",fontWeight:600}}>Clear team?</span><div style={{display:"flex",gap:8}}><button onClick={()=>setConfirmClear(false)} style={s.btnOut(th.t2,{padding:"4px 10px",fontSize:11})}>No</button><button onClick={clearTeam} style={s.btn("#DC2626",{padding:"4px 10px",fontSize:11})}>Clear</button></div></div>)
-            :(sel.length>0&&!locked&&<div style={{display:"flex",gap:8,marginBottom:8}}><button onClick={()=>setConfirmClear(true)} style={s.btnOut("#F87171",{flex:1,padding:"7px"})}>Clear</button><button onClick={saveTeam} style={{...s.btnOut(saveMsg?th.success:th.accent,{flex:2,padding:"7px"}),borderColor:saveMsg?th.success+"40":th.accent+"40",color:saveMsg?th.success:th.accent}}>{saveMsg||"Save"}</button></div>)}
-            <div style={{display:"flex",gap:4,overflowX:"auto",marginBottom:8}}>
-              {sel.map(p=>{const tC=TC[p.team]||"#64748b";return <div key={p.n} onClick={e=>{e.stopPropagation();toggle(p);}} style={{flexShrink:0,width:28,height:28,borderRadius:"50%",background:tC+"25",border:"1.5px solid "+tC+"60",display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,cursor:"pointer"}}><RoleIcon role={p.r} size={13}/></div>;})}
-              {Array.from({length:11-sel.length}).map((_,i)=><div key={"e"+i} style={{flexShrink:0,width:28,height:28,borderRadius:"50%",border:"1.5px dashed "+th.brd,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,color:th.t3}}>+</div>)}
+            {confirmClear?(
+              <div style={{marginBottom:8,background:"rgba(248,113,113,0.06)",border:"1px solid rgba(248,113,113,0.15)",borderRadius:8,padding:"7px 12px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                <span style={{fontSize:12,color:"#fca5a5",fontWeight:600}}>Clear team?</span>
+                <div style={{display:"flex",gap:8}}>
+                  <button onClick={()=>setConfirmClear(false)} style={s.btnOut(th.t2,{padding:"4px 10px",fontSize:11})}>No</button>
+                  <button onClick={clearTeam} style={s.btn("#DC2626",{padding:"4px 10px",fontSize:11})}>Clear</button>
+                </div>
+              </div>
+            ):(sel.length>0&&!locked&&
+              <div style={{display:"flex",gap:6,marginBottom:8}}>
+                <button onClick={()=>setConfirmClear(true)} style={s.btnOut("#F87171",{flex:1,padding:"6px"})}>Clear</button>
+                <button onClick={saveTeam} style={{...s.btnOut(saveMsg?th.success:th.accent,{flex:2,padding:"6px"}),color:saveMsg?th.success:th.accent}}>{saveMsg||"Save"}</button>
+              </div>
+            )}
+            {/* Selected players strip */}
+            <div style={{display:"flex",gap:3,overflowX:"auto",marginBottom:7}}>
+              {sel.map(p=>{const tC=TC[p.team]||"#64748b";return(
+                <div key={p.n} onClick={e=>{e.stopPropagation();toggle(p);}} style={{flexShrink:0,width:26,height:26,borderRadius:"50%",background:tC+"30",border:"1.5px solid "+tC+"70",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,cursor:"pointer",position:"relative"}}>
+                  <RoleIcon role={p.r} size={12}/>
+                </div>
+              );})}
+              {Array.from({length:11-sel.length}).map((_,i)=>(
+                <div key={"e"+i} style={{flexShrink:0,width:26,height:26,borderRadius:"50%",border:"1.5px dashed "+th.brd,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,color:th.t3}}>·</div>
+              ))}
             </div>
             <button onClick={()=>{if(sel.length===11){setErr("");setPhase("cvc");}else setErr("Select "+(11-sel.length)+" more");}} style={s.btn(sel.length===11?th.accent:th.accent+"50",{width:"100%",padding:"11px",opacity:sel.length===11?1:0.6})}>
               {sel.length===11?"Pick Captain & Vice Captain →":"Need "+(11-sel.length)+" more"}
@@ -1146,13 +1253,14 @@ export default function App(){
               <button onClick={()=>setEditingName(false)} style={s.btn(th.accent,{padding:"8px 14px",fontSize:13})}>Done</button>
             </div>
           ):(
-            <div onClick={()=>setEditingName(true)} style={{display:"flex",alignItems:"center",gap:10,cursor:"pointer",group:true}}>
+            <div onClick={()=>setEditingName(true)} style={{display:"flex",alignItems:"center",gap:10,cursor:"pointer"}}>
               <div style={{flex:1}}>
-                <span style={{fontSize:22,fontWeight:800,color:th.t1,letterSpacing:"-0.5px"}}>{teamName||"My XI"}</span>
+                <span style={{fontSize:22,fontWeight:800,color:(!teamName||teamName==="My XI")?th.warn:th.t1,letterSpacing:"-0.5px"}}>{teamName||"My XI"}</span>
+                {(!teamName||teamName==="My XI")&&<div style={{fontSize:11,color:th.warn,marginTop:2,fontWeight:600}}>👆 Tap to set your team name</div>}
               </div>
-              <div style={{display:"flex",alignItems:"center",gap:6,background:th.accentBg,border:"1px solid "+th.accent+"30",borderRadius:8,padding:"6px 10px",flexShrink:0}}>
+              <div style={{display:"flex",alignItems:"center",gap:6,background:(!teamName||teamName==="My XI")?th.warnBg:th.accentBg,border:"1px solid "+((!teamName||teamName==="My XI")?th.warn+"40":th.accent+"30"),borderRadius:8,padding:"6px 10px",flexShrink:0}}>
                 <span style={{fontSize:12}}>✏️</span>
-                <span style={{fontSize:11,fontWeight:600,color:th.accent}}>Edit</span>
+                <span style={{fontSize:11,fontWeight:600,color:(!teamName||teamName==="My XI")?th.warn:th.accent}}>Edit</span>
               </div>
             </div>
           )}
@@ -1289,7 +1397,7 @@ export default function App(){
                       if(!match||match.m!==m.m){setErr("Select this match in the Team tab first and build your XI.");return;}
                       joinPublicLeague(m);
                     }}
-                    style={{...s.btn(teamReady?th.success:th.t3,{padding:"7px 12px",fontSize:11,flexShrink:0,opacity:teamReady?1:0.55})}}>
+                    style={{...s.btn(th.accent,{padding:"7px 12px",fontSize:11,flexShrink:0,opacity:teamReady?1:0.45})}}>
                     Join
                   </button>
                 )}

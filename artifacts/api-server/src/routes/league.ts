@@ -6,6 +6,7 @@ const router: IRouter = Router();
 
 const LEAGUES_FILE = path.join(process.cwd(), "leagues.json");
 const SEASON_FILE  = path.join(process.cwd(), "season_stats.json");
+const PREFS_FILE   = path.join(process.cwd(), "user_prefs.json");
 
 function readJson(file: string): Record<string, unknown> {
   try { return JSON.parse(fs.readFileSync(file, "utf8")); }
@@ -50,6 +51,28 @@ router.post("/league/:code", (req, res) => {
     all[code] = lg;
     writeJson(LEAGUES_FILE, all as Record<string, unknown>);
     res.json({ ok: true, teams: lg.teams?.length ?? 0 });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+// ── User prefs endpoints (teamName etc, keyed by ownerName+leagueCode) ───
+
+router.get("/prefs/:key", (req, res) => {
+  try {
+    const all = readJson(PREFS_FILE);
+    res.json(all[req.params.key] ?? null);
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.post("/prefs/:key", (req, res) => {
+  try {
+    const all = readJson(PREFS_FILE);
+    all[req.params.key] = req.body;
+    writeJson(PREFS_FILE, all);
+    res.json({ ok: true });
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });
   }
