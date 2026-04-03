@@ -229,7 +229,7 @@ CRITICAL RULES:
 - roDirect: run-outs where this fielder threw directly to break the stumps without another fielder touching.
 - roIndirect: run-outs where this player threw to another fielder who broke the stumps.`;
   for(let t=0;t<6;t++){
-    const res=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:2048,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
+    const res=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-haiku-4-5-20251001",max_tokens:1500,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
     if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error?.message||"API "+res.status);}
     const d=await res.json();ti+=d.usage?.input_tokens||0;to+=d.usage?.output_tokens||0;
     const txt=(d.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
@@ -1995,7 +1995,8 @@ export default function App(){
       const w=await fetch("/api/league/DIAG01",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(testLg)});
       const r=await fetch("/api/league/DIAG01");
       const d=await r.json();
-      add("League save → load","✓ "+d.code===testLg.code?"PASS":"FAIL",`Saved code DIAG01, loaded: ${d?.code}`);
+      const lgOk=d?.code===testLg.code;
+      add("League save → load",lgOk?"✓ PASS":"✗ FAIL",`Saved DIAG01, loaded: ${d?.code}`);
     }catch(e){add("League save → load","✗",e.message);}
 
     // 3. Scores save + load round-trip  
@@ -2054,13 +2055,15 @@ export default function App(){
     // 9. Web search tool available (needed for score fetching)
     try{
       const r=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:50,
+        body:JSON.stringify({model:"claude-haiku-4-5-20251001",max_tokens:50,
           messages:[{role:"user",content:"What is 1+1? Reply with just the number."}],
           tools:[{type:"web_search_20250305",name:"web_search"}]})});
       const d=await r.json();
-      const ok=!d?.error;
-      add("web_search tool",ok?"✓ ACCEPTED":d?.error?.type==="invalid_request_error"?"✗ REJECTED":"✓ OK",
-        d?.error?.message||"Tool accepted by API");
+      const isRateLimit=d?.error?.message?.toLowerCase().includes("rate limit");
+      const isOk=!d?.error;
+      add("web_search tool",
+        isRateLimit?"✗ RATE LIMIT":isOk?"✓ ACCEPTED":d?.error?.type==="invalid_request_error"?"✗ REJECTED":"✓ OK",
+        isRateLimit?"⚠ Hits 30k token/min limit with Sonnet — now using Haiku (5x higher limit)":(d?.error?.message||"Tool accepted by API"));
     }catch(e){add("web_search tool","✗",e.message);}
 
     // 10. Scoring engine sanity check
