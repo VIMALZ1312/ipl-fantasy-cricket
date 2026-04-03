@@ -199,11 +199,11 @@ async function fetchLive(match,names){
   const SYS="Search Cricbuzz for IPL 2026 scorecard: "+match.t1+" vs "+match.t2+" "+match.d+
     ". Return ONLY raw JSON (no markdown):\n"+
     '{"matchStatus":"Live|Complete|Innings Break|Not Started","score":"T1 X/Y(ov)|T2 X/Y(ov)","players":{"NAME":{"r":0,"b":0,"4s":0,"6s":0,"out":false,"sr":0.0,"ov":0.0,"w":0,"eco":0.0,"m":0,"lb":0,"ct":0,"st":0}}}\n'+
-    "Keys=EXACT names from My players list (never abbreviate). Include ALL players even if zeros. sr/eco read from scorecard columns, never calculate. ov decimal e.g.3.4. lb=LBW+bowled wickets.";
+    "Keys=EXACT names from My players list (never abbreviate). YOU MUST include every single player from My players list — all 11, even if they have all zeros. sr/eco read from scorecard columns, never calculate. ov decimal e.g.3.4. lb=LBW+bowled wickets. Missing players = wrong answer.";
   const msgs=[{role:"user",content:"My players: "+names.join(", ")}];
   let ti=0,to=0;
   for(let t=0;t<6;t++){
-    const res=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-haiku-4-5-20251001",max_tokens:600,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
+    const res=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-haiku-4-5-20251001",max_tokens:1200,system:SYS,messages:msgs,tools:[{type:"web_search_20250305",name:"web_search"}]})});
     if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error?.message||"API "+res.status);}
     const d=await res.json();ti+=d.usage?.input_tokens||0;to+=d.usage?.output_tokens||0;
     const txt=(d.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
@@ -2016,17 +2016,20 @@ export default function App(){
       }catch(e){add("pStats on server","✗",e.message);}
     }
 
-    // 8. Anthropic API reachable (tiny test call — no web_search, just a ping)
+    // 8. Anthropic API reachable — add delay so we don't hit rate limit running diagnostics
+    await new Promise(r=>setTimeout(r,1500));
     try{
       const r=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({model:"claude-haiku-4-5-20251001",max_tokens:10,messages:[{role:"user",content:"say OK"}]})});
       const d=await r.json();
-      const ok=d?.content?.[0]?.text?.toLowerCase().includes("ok")||d?.content?.length>0;
-      add("Anthropic API",ok?"✓ REACHABLE":d?.error?"✗ ERROR":"✓ RESPONDED",
-        d?.error?.message||d?.content?.[0]?.text||JSON.stringify(d).slice(0,60));
+      const isRL=d?.error?.message?.toLowerCase().includes("rate limit");
+      const ok=!d?.error&&d?.content?.length>0;
+      add("Anthropic API",
+        isRL?"⚠ RATE LIMIT (run again in 1 min)":ok?"✓ REACHABLE":"✗ "+( d?.error?.type||"ERROR"),
+        isRL?"Temporary — just ran a fetch. Wait 60s and retry diag.":(d?.error?.message||d?.content?.[0]?.text||"OK"));
     }catch(e){add("Anthropic API","✗","Fetch failed: "+e.message);}
 
-    // 9. Web search tool — just check tool schema is valid (don't fire a real search to avoid rate limit)
+    // 9. Web search tool — add delay, check schema only
     try{
       // Validate by checking a minimal request — tool_choice:none means it won't actually search
       const r=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},
