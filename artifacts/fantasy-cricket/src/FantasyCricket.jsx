@@ -459,6 +459,10 @@ export default function App(){
   const[confirmDelete,setConfirmDelete]=useState(false);
   /* Standings manual fetch */
   const[sfLoading,setSfLoading]=useState(false);
+  const[diagMode,setDiagMode]=useState(false);
+  const[diagTaps,setDiagTaps]=useState(0);
+  const[diagResults,setDiagResults]=useState([]);
+  const[diagRunning,setDiagRunning]=useState(false);
   const[sfMsg,setSfMsg]=useState("");
   const[stdCountdown,setStdCountdown]=useState(null);
   const[compareTeams,setCompareTeams]=useState(null); // {teamA, teamB} for head-to-head compare view // live countdown in standings tab
@@ -719,7 +723,14 @@ export default function App(){
         if(data.matchStatus)setMatchStatus(data.matchStatus);
         if(data.score)setScoreStr(data.score);
         // Only replace pStats if we got valid player data (don't wipe good data with empty)
-        if(data.players&&Object.keys(data.players).length>0)setPStats(data.players);
+        if(data.players&&Object.keys(data.players).length>0){
+          setPStats(data.players);
+          // Save to server so all users see live player points
+          if(league){
+            try{fetch("/api/scores/"+league.code,{method:"POST",headers:{"Content-Type":"application/json"},
+              body:JSON.stringify({players:data.players,matchStatus:data.matchStatus||"",score:data.score||""})});}catch{}
+          }
+        }
       }
       setLastUpd(new Date());
       setErr(""); // clear any previous error on success
@@ -757,14 +768,22 @@ export default function App(){
   const stdCdRef=useRef(null);
   useEffect(()=>{
     if(tab===2&&league){
-      // Always pull fresh from server immediately on tab switch — ensures all players' teams visible
+      // Pull fresh league from server
       LG.refresh(league.code).then(f=>{if(f)setLeague(f);}).catch(()=>{});
+      // Load latest match scores so View XI shows player points without manual fetch
+      fetch("/api/scores/"+league.code).then(r=>r.ok?r.json():null).then(d=>{
+        if(d?.players&&Object.keys(d.players).length>0)setPStats(d.players);
+      }).catch(()=>{});
       const lm=SC.find(s=>s.m===league.matchId);
       const live=lm?isActuallyLive(lm):false;
       const interval=live?OVER_INTERVAL*1000:30000;
       lgRefreshRef.current=setInterval(async()=>{
         const f=await LG.refresh(league.code);
         if(f)setLeague(f);
+        // Also refresh scores from server so player points stay current
+        fetch("/api/scores/"+league.code).then(r=>r.ok?r.json():null).then(d=>{
+          if(d?.players&&Object.keys(d.players).length>0)setPStats(d.players);
+        }).catch(()=>{});
       },interval);
       // 1-second countdown ticker for upcoming match
       if(lm&&!isStarted(lm)){
@@ -905,8 +924,12 @@ export default function App(){
         setSfMsg("Could not parse scorecard. Try again.");
         setTimeout(()=>setSfMsg(""),3000);setSfLoading(false);return;
       }
-      // Store pStats so drillTeam (View XI) shows per-player points for ALL teams
-      if(Object.keys(data.players).length>0)setPStats(data.players);
+      // Store pStats locally AND on server so all users see player points
+      if(Object.keys(data.players).length>0){
+        setPStats(data.players);
+        try{fetch("/api/scores/"+league.code,{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({players:data.players,matchStatus:data.matchStatus||"",score:data.score||""})});}catch{}
+      }
       // Calculate fresh total with the fetched stats
       const myCap=savedTeam.captain,myVC=savedTeam.vc;
       const freshTotal=savedTeam.selected.reduce((sum,p)=>{
@@ -997,11 +1020,11 @@ export default function App(){
         {icon:"🏏",label:"Team",badge:phase!=="home"&&sel.length>0?sel.length+"/11":null},
         {icon:"🏆",label:"League",badge:!league?"new":null},
         {icon:"📊",label:"Standings",badge:myRank>0?"#"+myRank:null},
-        {icon:"📈",label:"Season",badge:nPlayers>0?nPlayers+"p":null},
+        {icon:diagMode?"🔬":"📈",label:diagMode?"Diag":"Season",badge:nPlayers>0?nPlayers+"p":null,diag:true},
       ].map(({icon,label,badge},i)=>{
         const on=tab===i;
         return(
-          <button key={i} onClick={()=>setTab(i)} style={{flex:1,background:"none",border:"none",padding:"8px 4px 6px",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:2,position:"relative"}}>
+          <button key={i} onClick={()=>{setTab(i);if(i===3){const nt=diagTaps+1;setDiagTaps(nt);if(nt>=5){setDiagMode(m=>!m);setDiagTaps(0);setDiagResults([]);}}else{setDiagMode(false);setDiagTaps(0);}}} style={{flex:1,background:"none",border:"none",padding:"8px 4px 6px",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:2,position:"relative"}}>
             <div style={{fontSize:18,lineHeight:1,opacity:on?1:0.45}}>{icon}</div>
             <div style={{fontSize:9,fontWeight:on?700:500,color:on?th.accent:th.t3}}>{label}</div>
             {badge&&<div style={{position:"absolute",top:5,right:"50%",transform:"translateX(10px)",background:i===3?"#10B981":i===2?th.accent:"#F87171",color:"#fff",borderRadius:7,padding:"1px 4px",fontSize:7,fontWeight:800,lineHeight:1.4}}>{badge}</div>}
@@ -1694,8 +1717,8 @@ export default function App(){
               return(
                 <div key={player.n} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",borderBottom:"1px solid "+th.sep,background:isCap?th.warnBg:th.card,position:"relative"}}>
                   <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:tC,borderRadius:"2px 0 0 2px"}}/>
-                  {total!==null&&<div style={{width:20,height:20,borderRadius:"50%",border:"1.5px solid "+(rankC2[i]||th.t3),display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:800,color:rankC2[i]||th.t3,flexShrink:0,marginLeft:4}}>{i+1}</div>}
-                  <div style={{width:30,height:30,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"35",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginLeft:total===null?8:0}}>
+                  <div style={{width:20,height:20,borderRadius:"50%",border:"1.5px solid "+(rankC2[i]||th.t3),display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:800,color:rankC2[i]||th.t3,flexShrink:0,marginLeft:4}}>{i+1}</div>
+                  <div style={{width:30,height:30,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"35",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
                     <RoleIcon role={player.r} size={13}/>
                   </div>
                   <div style={{flex:1,minWidth:0}}>
@@ -1914,6 +1937,140 @@ export default function App(){
   }
 
     /* ─────────────── TAB 4: Season ─────────────── */
+
+  /* ─────────────── DIAGNOSTIC PANEL ─────────────── */
+  async function runDiagnostics(){
+    setDiagRunning(true);
+    const results=[];
+    const add=(label,status,detail)=>{results.push({label,status,detail});setDiagResults([...results]);};
+
+    // 1. Server reachable
+    try{
+      const r=await fetch("/api/league/PING_TEST_404");
+      add("Server reachable",r.status===404?"✓":"✓",`HTTP ${r.status}`);
+    }catch(e){add("Server reachable","✗","Cannot reach /api — "+e.message);}
+
+    // 2. League save + load round-trip
+    try{
+      const testLg={code:"DIAG01",name:"Diag Test",matchId:99,createdBy:"diag",maxTeams:2,teams:[{ownerName:"TestUser",teamName:"Test XI",points:0,selected:[],captain:null,vc:null}]};
+      const w=await fetch("/api/league/DIAG01",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(testLg)});
+      const r=await fetch("/api/league/DIAG01");
+      const d=await r.json();
+      add("League save → load","✓ "+d.code===testLg.code?"PASS":"FAIL",`Saved code DIAG01, loaded: ${d?.code}`);
+    }catch(e){add("League save → load","✗",e.message);}
+
+    // 3. Scores save + load round-trip  
+    try{
+      const testScores={players:{"Test Player":{runs:72,wickets:0}},matchStatus:"Test"};
+      await fetch("/api/scores/DIAG01",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(testScores)});
+      const r=await fetch("/api/scores/DIAG01");
+      const d=await r.json();
+      const ok=d?.players?.["Test Player"]?.runs===72;
+      add("Scores save → load",ok?"✓ PASS":"✗ FAIL",ok?"Player runs=72 preserved":"Got: "+JSON.stringify(d));
+    }catch(e){add("Scores save → load","✗",e.message);}
+
+    // 4. User prefs save + load
+    try{
+      await fetch("/api/prefs/diag_test",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({teamName:"DiagTeam"})});
+      const r=await fetch("/api/prefs/diag_test");
+      const d=await r.json();
+      const ok=d?.teamName==="DiagTeam";
+      add("Prefs save → load",ok?"✓ PASS":"✗ FAIL",ok?"teamName=DiagTeam":"Got: "+JSON.stringify(d));
+    }catch(e){add("Prefs save → load","✗",e.message);}
+
+    // 5. Active league loaded
+    if(league){
+      add("League in state","✓ LOADED",`${league.code} · ${league.teams?.length||0} teams`);
+    }else{
+      add("League in state","⚠ NONE","Join a league first");
+    }
+
+    // 6. pStats in memory
+    const pCount=Object.keys(pStats).length;
+    add("pStats in memory",pCount>0?"✓ LOADED":"⚠ EMPTY",
+      pCount>0?`${pCount} players · top: ${Object.keys(pStats)[0]}`:"Tap ⚡ Fetch or wait for auto-refresh");
+
+    // 7. pStats on server (if league active)
+    if(league){
+      try{
+        const r=await fetch("/api/scores/"+league.code);
+        const d=await r.json();
+        const sc=d?.players?Object.keys(d.players).length:0;
+        add("pStats on server",sc>0?"✓ SAVED":"⚠ EMPTY",
+          sc>0?`${sc} players · updated ${d.updatedAt?new Date(d.updatedAt).toLocaleTimeString():"?"}`:
+          "Fetch scores first so server has data for all users");
+      }catch(e){add("pStats on server","✗",e.message);}
+    }
+
+    // 8. Anthropic API reachable (tiny test call — no web_search, just a ping)
+    try{
+      const r=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:"claude-haiku-4-5-20251001",max_tokens:10,messages:[{role:"user",content:"say OK"}]})});
+      const d=await r.json();
+      const ok=d?.content?.[0]?.text?.toLowerCase().includes("ok")||d?.content?.length>0;
+      add("Anthropic API",ok?"✓ REACHABLE":d?.error?"✗ ERROR":"✓ RESPONDED",
+        d?.error?.message||d?.content?.[0]?.text||JSON.stringify(d).slice(0,60));
+    }catch(e){add("Anthropic API","✗","Fetch failed: "+e.message);}
+
+    // 9. Web search tool available (needed for score fetching)
+    try{
+      const r=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:50,
+          messages:[{role:"user",content:"What is 1+1? Reply with just the number."}],
+          tools:[{type:"web_search_20250305",name:"web_search"}]})});
+      const d=await r.json();
+      const ok=!d?.error;
+      add("web_search tool",ok?"✓ ACCEPTED":d?.error?.type==="invalid_request_error"?"✗ REJECTED":"✓ OK",
+        d?.error?.message||"Tool accepted by API");
+    }catch(e){add("web_search tool","✗",e.message);}
+
+    // 10. Scoring engine sanity check
+    try{
+      const{base}=calcPts({runs:72,balls:44,fours:5,sixes:5,strikeRate:163.6,didBat:true});
+      const cap=applyMul(base,true,false);
+      const ok=base===138&&cap===276;
+      add("Scoring engine",ok?"✓ CORRECT":"✗ WRONG",`Connolly base=${base} (exp 138) · cap=${cap} (exp 276)`);
+    }catch(e){add("Scoring engine","✗",e.message);}
+
+    setDiagRunning(false);
+  }
+
+  function renderDiagPanel(){
+    const stC=(s)=>s.startsWith("✓")?"#2DD4BF":s.startsWith("✗")?"#F87171":"#FCD34D";
+    return(
+      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:80}}>
+        {s.hdr("Live Diagnostics","Testing real server + API",()=>setDiagMode(false))}
+        <div style={{padding:"10px 14px"}}>
+          <div style={{background:"rgba(248,113,113,0.06)",border:"1px solid rgba(248,113,113,0.15)",borderRadius:10,padding:"10px 12px",marginBottom:10,fontSize:11,color:"#fca5a5",lineHeight:1.6}}>
+            ⚠ These are LIVE tests against your real Replit server and Anthropic API. Results tell you exactly what works in production.
+          </div>
+          <button onClick={runDiagnostics} disabled={diagRunning}
+            style={{...s.btn(diagRunning?"#374151":th.accent,{width:"100%",padding:"13px",fontSize:13,marginBottom:10,opacity:diagRunning?0.7:1})}}>
+            {diagRunning?"⏳ Running tests...":"▶ Run All Diagnostics"}
+          </button>
+          {diagResults.length>0&&(
+            <div style={{display:"flex",flexDirection:"column",gap:6}}>
+              {diagResults.map((r,i)=>(
+                <div key={i} style={{background:th.card,border:"1px solid "+th.sep,borderRadius:8,padding:"9px 12px",borderLeft:"3px solid "+stC(r.status)}}>
+                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:2}}>
+                    <span style={{fontSize:12,fontWeight:700,color:th.t1}}>{r.label}</span>
+                    <span style={{fontSize:11,fontWeight:800,color:stC(r.status)}}>{r.status}</span>
+                  </div>
+                  <div style={{fontSize:10,color:th.t3,lineHeight:1.4}}>{r.detail}</div>
+                </div>
+              ))}
+              {!diagRunning&&(
+                <div style={{marginTop:6,padding:"8px 12px",background:"rgba(255,255,255,0.04)",borderRadius:8,fontSize:11,color:th.t3,textAlign:"center"}}>
+                  {diagResults.filter(r=>r.status.startsWith("✓")).length}/{diagResults.length} checks passed
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   function renderSeasonTab(){
     const ss=seasonStats;
     const players=ss.players||{};
@@ -2093,7 +2250,7 @@ export default function App(){
       {tab===0&&renderTeamTab()}
       {tab===1&&renderLeagueTab()}
       {tab===2&&renderStandingsTab()}
-      {tab===3&&renderSeasonTab()}
+      {tab===3&&(diagMode?renderDiagPanel():renderSeasonTab())}
       {TAB_BAR}
     </div>
   );

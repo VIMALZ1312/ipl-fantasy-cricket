@@ -7,6 +7,7 @@ const router: IRouter = Router();
 const LEAGUES_FILE = path.join(process.cwd(), "leagues.json");
 const SEASON_FILE  = path.join(process.cwd(), "season_stats.json");
 const PREFS_FILE   = path.join(process.cwd(), "user_prefs.json");
+const SCORES_FILE  = path.join(process.cwd(), "match_scores.json");
 
 function readJson(file: string): Record<string, unknown> {
   try { return JSON.parse(fs.readFileSync(file, "utf8")); }
@@ -95,6 +96,33 @@ router.post("/season/:leagueCode", (req, res) => {
     all[req.params.leagueCode] = req.body;
     writeJson(SEASON_FILE, all);
     res.json({ ok: true });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+// ── Match scores — shared so all users see same player points ─────────────
+
+router.post("/scores/:leagueCode", (req, res) => {
+  try {
+    const all = readJson(SCORES_FILE);
+    all[req.params.leagueCode] = {
+      players:     req.body.players,
+      matchStatus: req.body.matchStatus,
+      score:       req.body.score,
+      updatedAt:   Date.now(),
+    };
+    writeJson(SCORES_FILE, all);
+    res.json({ ok: true });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.get("/scores/:leagueCode", (req, res) => {
+  try {
+    const all = readJson(SCORES_FILE);
+    res.json(all[req.params.leagueCode] ?? null);
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });
   }
