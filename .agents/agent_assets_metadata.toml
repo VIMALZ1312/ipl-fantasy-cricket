@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "e7YWzHK4ht2SA_Sw3-Pbh"
+uri = "file://fantasy_cricket_files.tar.gz"
+type = "unspecified"
+title = "Fantasy Cricket — Key Source Files"
