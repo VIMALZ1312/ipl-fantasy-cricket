@@ -27,7 +27,7 @@ router.get("/cricapi/score", async (req, res) => {
   try {
     if (!KEY) return res.status(500).json({ error: "CRICAPI_KEY not set" });
 
-    const { t1, t2 } = req.query as Record<string, string>;
+    const { t1, t2, mid } = req.query as Record<string, string>;
 
     // Step 1: get current matches list
     const mRes = await fetch(`${BASE}/currentMatches?apikey=${KEY}&offset=0`);
@@ -52,6 +52,12 @@ router.get("/cricapi/score", async (req, res) => {
           n.toLowerCase().includes("indian premier") &&
           (matchesTeam(n, t1) || matchesTeam(n, t2));
       });
+    }
+
+    // Fallback: if match not in currentMatches (already completed), use stored matchId
+    // to fetch scorecard directly — this recovers stats after the match ends
+    if (!found && mid) {
+      found = { id: mid, name: `${t1} vs ${t2}` };
     }
 
     if (!found) {

@@ -204,8 +204,11 @@ function matchName(apiName,ourName){
   const common=ow.filter(w=>w.length>3&&aw.has(w));
   return common.length>=2;
 }
-async function fetchLive(match,names){
-  const res=await fetch("/api/cricapi/score?t1="+match.t1+"&t2="+match.t2);
+async function fetchLive(match,names,storedMatchId){
+  // Include stored matchId so completed matches can be re-fetched by ID
+  let url="/api/cricapi/score?t1="+match.t1+"&t2="+match.t2;
+  if(storedMatchId)url+="&mid="+encodeURIComponent(storedMatchId);
+  const res=await fetch(url);
   if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error||"CricAPI "+res.status);}
   const data=await res.json();
 
@@ -225,6 +228,7 @@ async function fetchLive(match,names){
     matchStatus:data.matchStatus||"Not Started",
     score:data.score||"",
     players:mapped,
+    matchId:data.matchId||storedMatchId||null,
   };
   return{text:JSON.stringify(result),ti:0,to:0};
 }
@@ -447,6 +451,8 @@ export default function App(){
   const[seasonStats,setSeasonStats]=useState({players:{},knownMatches:{}});
   const[viewingPlayer,setViewingPlayer]=useState(null); // drill-down in season tab
   const[confirmDelete,setConfirmDelete]=useState(false);
+  /* CricAPI matchId (UUID) — stored so completed matches can still be re-fetched */
+  const matchIdRef=useRef(null);
   /* Standings manual fetch */
   const[sfLoading,setSfLoading]=useState(false);
   const[diagMode,setDiagMode]=useState(false);
@@ -706,19 +712,20 @@ export default function App(){
     if(!isRetry)setLoadMsg("Updating...");
     setLoading(true);
     try{
-      const{text,ti,to}=await fetchLive(match,sel.map(p=>p.n));
+      const{text,ti,to}=await fetchLive(match,sel.map(p=>p.n),matchIdRef.current);
       setTokens(t=>({in:t.in+ti,out:t.out+to}));setRefreshCt(c=>c+1);
       const data=parseJSON(text);
       if(data){
         if(data.matchStatus)setMatchStatus(data.matchStatus);
         if(data.score)setScoreStr(data.score);
+        if(data.matchId)matchIdRef.current=data.matchId;
         // Only replace pStats if we got valid player data (don't wipe good data with empty)
         if(data.players&&Object.keys(data.players).length>0){
           setPStats(data.players);
-          // Save to server so all users see live player points
+          // Save to server so all users see live player points (include matchId for future re-fetch)
           if(league){
             try{fetch("/api/scores/"+league.code,{method:"POST",headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({players:data.players,matchStatus:data.matchStatus||"",score:data.score||""})});}catch{}
+              body:JSON.stringify({players:data.players,matchStatus:data.matchStatus||"",score:data.score||"",matchId:data.matchId||matchIdRef.current||null})});}catch{}
           }
         }
       }
@@ -763,6 +770,7 @@ export default function App(){
       // Load latest match scores so View XI shows player points without manual fetch
       fetch("/api/scores/"+league.code).then(r=>r.ok?r.json():null).then(d=>{
         if(d?.players&&Object.keys(d.players).length>0)setPStats(d.players);
+        if(d?.matchId)matchIdRef.current=d.matchId;
       }).catch(()=>{});
       const lm=SC.find(s=>s.m===league.matchId);
       const live=lm?isActuallyLive(lm):false;
@@ -907,18 +915,19 @@ export default function App(){
     sfLastFetch.current=Date.now(); // start cooldown timer
     setSfLoading(true);setSfMsg("Fetching real-time scores...");
     try{
-      const{text,ti,to}=await fetchLive(lm,savedTeam.selected.map(p=>p.n));
+      const{text,ti,to}=await fetchLive(lm,savedTeam.selected.map(p=>p.n),matchIdRef.current);
       setTokens(t=>({in:t.in+ti,out:t.out+to}));
       const data=parseJSON(text);
       if(!data||!data.players){
         setSfMsg("Could not parse scorecard. Try again.");
         setTimeout(()=>setSfMsg(""),3000);setSfLoading(false);return;
       }
+      if(data.matchId)matchIdRef.current=data.matchId;
       // Store pStats locally AND on server so all users see player points
       if(Object.keys(data.players).length>0){
         setPStats(data.players);
         try{fetch("/api/scores/"+league.code,{method:"POST",headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({players:data.players,matchStatus:data.matchStatus||"",score:data.score||""})});}catch{}
+          body:JSON.stringify({players:data.players,matchStatus:data.matchStatus||"",score:data.score||"",matchId:data.matchId||matchIdRef.current||null})});}catch{}
       }
       // Calculate fresh total with the fetched stats
       const myCap=savedTeam.captain,myVC=savedTeam.vc;

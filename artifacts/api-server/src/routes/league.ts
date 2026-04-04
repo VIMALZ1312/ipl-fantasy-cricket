@@ -4,10 +4,14 @@ import path from "path";
 
 const router: IRouter = Router();
 
-const LEAGUES_FILE = path.join(process.cwd(), "leagues.json");
-const SEASON_FILE  = path.join(process.cwd(), "season_stats.json");
-const PREFS_FILE   = path.join(process.cwd(), "user_prefs.json");
-const SCORES_FILE  = path.join(process.cwd(), "match_scores.json");
+// Store data OUTSIDE the project directory so redeployments never wipe it
+const DATA_DIR = process.env.DATA_DIR || path.join(process.env.HOME || "/home/runner", ".ipl-data");
+try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch {}
+
+const LEAGUES_FILE = path.join(DATA_DIR, "leagues.json");
+const SEASON_FILE  = path.join(DATA_DIR, "season_stats.json");
+const PREFS_FILE   = path.join(DATA_DIR, "user_prefs.json");
+const SCORES_FILE  = path.join(DATA_DIR, "match_scores.json");
 
 function readJson(file: string): Record<string, unknown> {
   try { return JSON.parse(fs.readFileSync(file, "utf8")); }
@@ -110,6 +114,7 @@ router.post("/scores/:leagueCode", (req, res) => {
       players:     req.body.players,
       matchStatus: req.body.matchStatus,
       score:       req.body.score,
+      matchId:     req.body.matchId || (all[req.params.leagueCode] as any)?.matchId || null,
       updatedAt:   Date.now(),
     };
     writeJson(SCORES_FILE, all);
