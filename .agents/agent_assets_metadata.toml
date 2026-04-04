@@ -6,3 +6,9 @@ id = "e7YWzHK4ht2SA_Sw3-Pbh"
 uri = "file://fantasy_cricket_files.tar.gz"
 type = "unspecified"
 title = "Fantasy Cricket — Key Source Files"
+
+[[outputs]]
+id = "crs3YnU4lwgSm9YP0p6Dn"
+uri = "file://fantasy_cricket_latest.tar.gz"
+type = "unspecified"
+title = "Fantasy Cricket — Latest Deployed Files (7 files)"
