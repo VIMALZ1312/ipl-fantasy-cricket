@@ -34,10 +34,22 @@ const TEAM_MAP: Record<string, string[]> = {
   LSG: ["Lucknow Super Giants"],
 };
 
+// CricScore bracket codes sometimes differ from our codes (e.g. RCB → RCBW)
+// This map normalises them so [RCBW] still matches when user picks RCB
+const BRACKET_ALIAS: Record<string, string> = {
+  RCBW: "RCB",
+};
+
 function matchesTeam(name: string, code: string): boolean {
-  return (TEAM_MAP[code] || []).some(t =>
-    name.toLowerCase().includes(t.toLowerCase())
-  );
+  if ((TEAM_MAP[code] || []).some(t => name.toLowerCase().includes(t.toLowerCase()))) return true;
+  // Also accept bracket alias: "[RCBW]" matches code "RCB"
+  const bracketMatch = name.match(/\[(\w+)\]/);
+  if (bracketMatch) {
+    const raw = bracketMatch[1];
+    const resolved = BRACKET_ALIAS[raw] || raw;
+    if (resolved === code) return true;
+  }
+  return false;
 }
 
 router.get("/cricapi/score", async (req, res) => {
@@ -46,58 +58,99 @@ router.get("/cricapi/score", async (req, res) => {
 
     const { t1, t2, mid } = req.query as Record<string, string>;
 
-    // Step 1: get current matches list (cached 2 min — all users share one API call)
-    let mData = cacheGet("currentMatches", TTL_MATCHES);
-    if (!mData) {
-      const mRes = await fetch(`${BASE}/currentMatches?apikey=${KEY}&offset=0`);
-      mData = await mRes.json();
-      if (mData.status === "success") cacheSet("currentMatches", mData);
+    // ── Step 1a: cricScore feed — primary source for IPL ──────────────────────
+    // cricScore shows IPL as "Delhi Capitals [DC]" / "Mumbai Indians [MI]" etc.
+    // It covers live + recent results that currentMatches misses entirely.
+    let csData = cacheGet("cricScore", TTL_MATCHES);
+    if (!csData) {
+      const r = await fetch(`${BASE}/cricScore?apikey=${KEY}`);
+      csData = await r.json();
+      if (csData.status === "success") cacheSet("cricScore", csData);
     }
-    if (mData.status !== "success") {
-      const isRateLimit = mData.info?.hitsToday >= mData.info?.hitsLimit;
-      return res.status(502).json({
-        error: isRateLimit
-          ? "CricAPI daily limit reached (100/day). Resets at midnight UTC. Stored scores still work."
-          : "CricAPI error: " + mData.status,
-        rateLimit: isRateLimit,
-        info: mData.info,
+
+    let found: any = null;
+    let foundFromCricScore = false;
+
+    if (csData.status === "success") {
+      const csMatches: any[] = csData.data || [];
+      // All bracket codes that could represent a team (e.g. RCB → [RCB, RCBW])
+      const aliases = (code: string) => {
+        const extras = Object.entries(BRACKET_ALIAS)
+          .filter(([, v]) => v === code).map(([k]) => k);
+        return [code, ...extras].map(c => `[${c}]`);
+      };
+      const tags1 = aliases(t1), tags2 = aliases(t2);
+      found = csMatches.find((m: any) => {
+        const a = m.t1 || "", b = m.t2 || "";
+        return (tags1.some(t => a.includes(t)) && tags2.some(t => b.includes(t))) ||
+               (tags2.some(t => a.includes(t)) && tags1.some(t => b.includes(t)));
       });
+      // Fallback: match by full team name
+      if (!found) {
+        found = csMatches.find((m: any) => {
+          const a = m.t1 || "", b = m.t2 || "";
+          return (matchesTeam(a, t1) && matchesTeam(b, t2)) ||
+                 (matchesTeam(a, t2) && matchesTeam(b, t1));
+        });
+      }
+      if (found) foundFromCricScore = true;
     }
 
-    // Find the IPL match for these two teams
-    const matches: any[] = mData.data || [];
-    let found = matches.find((m: any) => {
-      const n = m.name || "";
-      return (matchesTeam(n, t1) && matchesTeam(n, t2)) ||
-             (matchesTeam(n, t2) && matchesTeam(n, t1));
-    });
-
-    // Fallback: any IPL T20 match today involving either team
+    // ── Step 1b: currentMatches — fallback for non-IPL leagues ────────────────
     if (!found) {
-      found = matches.find((m: any) => {
-        const n = m.name || "";
-        return m.matchType === "t20" &&
-          n.toLowerCase().includes("indian premier") &&
-          (matchesTeam(n, t1) || matchesTeam(n, t2));
-      });
+      let mData = cacheGet("currentMatches", TTL_MATCHES);
+      if (!mData) {
+        const mRes = await fetch(`${BASE}/currentMatches?apikey=${KEY}&offset=0`);
+        mData = await mRes.json();
+        if (mData.status === "success") cacheSet("currentMatches", mData);
+      }
+      if (mData.status === "success") {
+        const matches: any[] = mData.data || [];
+        found = matches.find((m: any) => {
+          const n = m.name || "";
+          return (matchesTeam(n, t1) && matchesTeam(n, t2)) ||
+                 (matchesTeam(n, t2) && matchesTeam(n, t1));
+        });
+        if (!found) {
+          found = matches.find((m: any) => {
+            const n = m.name || "";
+            return m.matchType === "t20" &&
+              n.toLowerCase().includes("indian premier") &&
+              (matchesTeam(n, t1) || matchesTeam(n, t2));
+          });
+        }
+      }
     }
 
-    // Fallback: if match not in currentMatches (already completed), use stored matchId
-    // to fetch scorecard directly — this recovers stats after the match ends
+    // ── Step 1c: stored matchId fallback (completed matches) ──────────────────
     if (!found && mid) {
       found = { id: mid, name: `${t1} vs ${t2}` };
     }
 
     if (!found) {
+      // Build a helpful list of today's IPL fixtures from cricScore
+      const iplAvail = (csData.data || [])
+        .filter((m: any) => (m.series || "").includes("Indian Premier"))
+        .map((m: any) => `${m.t1} vs ${m.t2} [${m.ms}]`)
+        .slice(0, 6);
       return res.json({
         matchStatus: "Not Started",
         score: "",
         players: {},
-        info: "Match not found in CricAPI current matches",
-        available: matches
-          .filter((m: any) => m.matchType === "t20")
-          .map((m: any) => m.name)
-          .slice(0, 8),
+        info: `No match found for ${t1} vs ${t2}`,
+        available: iplAvail,
+      });
+    }
+
+    // If it's a future fixture (not yet started), return early — no scorecard to fetch
+    if (found.ms === "fixture") {
+      return res.json({
+        matchStatus: "Not Started",
+        score: "",
+        players: {},
+        matchName: `${found.t1 || t1} vs ${found.t2 || t2}`,
+        matchId: found.id,
+        info: `Match scheduled for ${found.dateTimeGMT || "upcoming"}`,
       });
     }
 
@@ -122,12 +175,14 @@ router.get("/cricapi/score", async (req, res) => {
     const info = scData.data;
     const scorecard: any[] = info?.scorecard || [];
 
-    // Determine match status
+    // Determine match status — use cricScore ms field first (most reliable for IPL)
+    const ms: string = found.ms || "";  // "live" | "result" | "fixture" from cricScore
     const rawStatus: string = info?.status || found.status || "";
     let matchStatus = "Not Started";
-    if (/won/i.test(rawStatus) || /result/i.test(rawStatus)) matchStatus = "Complete";
-    else if (/live|progress/i.test(rawStatus) || info?.matchStarted) matchStatus = "Live";
+    if (ms === "result" || /won/i.test(rawStatus)) matchStatus = "Complete";
+    else if (ms === "live" || /live|progress/i.test(rawStatus) || info?.matchStarted) matchStatus = "Live";
     else if (/innings break/i.test(rawStatus)) matchStatus = "Innings Break";
+    else if (ms === "fixture") matchStatus = "Not Started";
     else if (scorecard.length > 0) matchStatus = "Live";
 
     // Build score string — use top-level info.score[] which has r/w/o
