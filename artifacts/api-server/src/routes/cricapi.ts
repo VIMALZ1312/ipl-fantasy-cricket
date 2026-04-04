@@ -128,13 +128,13 @@ router.get("/cricapi/score", async (req, res) => {
           }
         }
         // Catch credit for fielder (fielding)
-        if (dis === "catch" && b.catcher?.name) {
+        if (dis.includes("catch") && b.catcher?.name) {
           const fn: string = b.catcher.name;
           const fp = players[fn] || {};
           players[fn] = { ...fp, ct: (fp.ct || 0) + 1 };
         }
         // Stumping credit
-        if (dis === "stumped" && b.catcher?.name) {
+        if (dis.includes("stump") && b.catcher?.name) {
           const fn: string = b.catcher.name;
           const fp = players[fn] || {};
           players[fn] = { ...fp, st: (fp.st || 0) + 1 };
