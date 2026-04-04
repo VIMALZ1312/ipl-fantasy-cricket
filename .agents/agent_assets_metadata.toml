@@ -18,3 +18,9 @@ id = "1ebZa_6Ht5-BwWezGFE_v"
 uri = "file://ipl_fantasy_files.txt"
 type = "text"
 title = "IPL Fantasy — All Source Files"
+
+[[outputs]]
+id = "anyzHBXZ54sXln5eEjHqQ"
+uri = "file://ipl_fantasy_complete.txt"
+type = "text"
+title = "IPL Fantasy — Complete Source (10 files)"
