@@ -191,61 +191,42 @@ function calcPts(stats){
 function applyMul(base,isCap,isVC){return isCap?Math.round(base*2):isVC?Math.round(base*1.5):base;}
 
 /* ── API ── */
-// Two-call pattern for reliable extraction:
-// Call 1: web_search → get raw scorecard text (no JSON, just plain text)
-// Call 2: parse that plain text into structured JSON for each named player
+// CricAPI-based scorecard fetching — no AI token limits, direct structured JSON
+function normN(s){return(s||"").toLowerCase().replace(/[^a-z\s]/g,"").replace(/\s+/g," ").trim();}
+function lastName(s){const p=normN(s).split(" ");return p[p.length-1];}
+function matchName(apiName,ourName){
+  const a=normN(apiName),o=normN(ourName);
+  if(a===o)return true;
+  // Last name match
+  if(lastName(a)===lastName(o)&&lastName(a).length>3)return true;
+  // Both contain at least 2 common words
+  const aw=new Set(a.split(" ")),ow=o.split(" ");
+  const common=ow.filter(w=>w.length>3&&aw.has(w));
+  return common.length>=2;
+}
 async function fetchLive(match,names){
-  let ti=0,to=0;
+  const res=await fetch("/api/cricapi/score?t1="+match.t1+"&t2="+match.t2);
+  if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error||"CricAPI "+res.status);}
+  const data=await res.json();
 
-  // ── CALL 1: Get raw scorecard text ──────────────────────────────────
-  const SYS1="Search Cricbuzz for the IPL 2026 scorecard: "+match.t1+" vs "+match.t2+" "+match.d+
-    ". Return the COMPLETE batting and bowling scorecard as plain text. "+
-    "Include ALL batsmen from BOTH innings (even lower order), ALL bowling figures. "+
-    "Do not summarise — copy the full scorecard rows.";
-  const msgs1=[{role:"user",content:"Get scorecard for "+match.t1+" vs "+match.t2}];
-  let rawText="";
-  for(let t=0;t<6;t++){
-    const res=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({model:"claude-haiku-4-5-20251001",max_tokens:2000,system:SYS1,messages:msgs1,
-        tools:[{type:"web_search_20250305",name:"web_search"}]})});
-    if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error?.message||"API "+res.status);}
-    const d=await res.json();ti+=d.usage?.input_tokens||0;to+=d.usage?.output_tokens||0;
-    if(d.stop_reason!=="tool_use"){
-      rawText=(d.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
-      break;
-    }
-    msgs1.push({role:"assistant",content:d.content});
-    const toolUse=(d.content||[]).filter(b=>b.type==="tool_use");
-    const toolRes=(d.content||[]).filter(b=>b.type==="tool_result");
-    const tr=toolUse.map(b=>{
-      const found=toolRes.find(r=>r.tool_use_id===b.id);
-      return{type:"tool_result",tool_use_id:b.id,content:found?.content||""};
-    });
-    if(tr.length)msgs1.push({role:"user",content:tr});
-  }
-  if(!rawText)throw new Error("Could not fetch scorecard text.");
+  // data.players keys are CricAPI names — remap to our exact squad names
+  const apiPlayers=data.players||{};
+  const apiKeys=Object.keys(apiPlayers);
+  const mapped={};
+  names.forEach(ourName=>{
+    // Try exact match first, then fuzzy
+    const exact=apiPlayers[ourName];
+    if(exact!==undefined){mapped[ourName]=exact;return;}
+    const fuzzy=apiKeys.find(k=>matchName(k,ourName));
+    mapped[ourName]=fuzzy?apiPlayers[fuzzy]:{};
+  });
 
-  // ── CALL 2: Extract each player's stats from raw text ───────────────
-  const nameList=names.join(", ");
-  const SYS2="You are a cricket scorecard parser. Extract stats for each named player from the scorecard text. "+
-    "Return ONLY raw JSON (no markdown, no explanation):\n"+
-    '{"matchStatus":"Live|Complete|Innings Break|Not Started","score":"T1 X/Y(ov)|T2 X/Y(ov)","players":{"EXACT_NAME":{"r":0,"b":0,"4s":0,"6s":0,"out":false,"sr":0.0,"ov":0.0,"w":0,"eco":0.0,"m":0,"lb":0,"ct":0,"st":0}}}\n'+
-    "Rules: Keys = exact names from the list below. For each player: find their batting row (r=runs,b=balls,4s=fours,6s=sixes,out=true if W/c/b/lbw/ro,sr=strike rate) AND bowling row (ov=overs,w=wickets,eco=economy,m=maidens,lb=count of LBW+bowled dismissals they took). "+
-    "If player not found in scorecard, still include them with all zeros. Include ALL players from the list.";
-  const r2=await fetch("/api/messages",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({model:"claude-haiku-4-5-20251001",max_tokens:1500,system:SYS2,
-      messages:[{role:"user",content:"Scorecard text:\n"+rawText+"\n\nExtract stats for these players: "+nameList}]})});
-  if(!r2.ok){const e=await r2.json().catch(()=>({}));throw new Error(e.error?.message||"API "+r2.status);}
-  const d2=await r2.json();ti+=d2.usage?.input_tokens||0;to+=d2.usage?.output_tokens||0;
-  const txt=(d2.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
-
-  // Fill any still-missing players with {} → 4pts Playing XI baseline
-  const parsed=parseJSON(txt);
-  if(parsed?.players){
-    names.forEach(n=>{if(parsed.players[n]===undefined)parsed.players[n]={};});
-    return{text:JSON.stringify(parsed),ti,to};
-  }
-  return{text:txt,ti,to};
+  const result={
+    matchStatus:data.matchStatus||"Not Started",
+    score:data.score||"",
+    players:mapped,
+  };
+  return{text:JSON.stringify(result),ti:0,to:0};
 }
 function parseJSON(raw){
   if(!raw)return null;
