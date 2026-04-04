@@ -12,3 +12,9 @@ id = "crs3YnU4lwgSm9YP0p6Dn"
 uri = "file://fantasy_cricket_latest.tar.gz"
 type = "unspecified"
 title = "Fantasy Cricket — Latest Deployed Files (7 files)"
+
+[[outputs]]
+id = "1ebZa_6Ht5-BwWezGFE_v"
+uri = "file://ipl_fantasy_files.txt"
+type = "text"
+title = "IPL Fantasy — All Source Files"
