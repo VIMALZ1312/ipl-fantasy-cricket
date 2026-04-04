@@ -466,6 +466,7 @@ export default function App(){
   const[err,setErr]=useState("");
 
   const refreshRef=useRef(null),liveRef=useRef(null),cdRef=useRef(null),lockRef=useRef(null);
+  const rcdMaxRef=useRef(600);
   const sfLastFetch=useRef(0); // timestamp of last fetch — for 60s cooldown
   const hasBooted=useRef(false); // prevents persist hooks from overwriting storage before boot completes
 
@@ -697,8 +698,12 @@ export default function App(){
     if(alreadyStarted)setTimeout(()=>refreshRef.current&&refreshRef.current(),300);
   }
 
-  /* Live refresh — every over (~240s), retry on fail, never blanks existing data */
-  const OVER_INTERVAL=240; // 4 min per over
+  /* Dynamic refresh interval: 10 min for first 3h, 3 min for last 30 min of match */
+  function getRefreshInterval(m){
+    if(!m||!isStarted(m))return 600;
+    const elapsed=(Date.now()-startUTC(m).getTime())/1000;
+    return elapsed>=3*3600?180:600;
+  }
   const retryRef=useRef(0);
   const doRefresh=async(isRetry=false)=>{
     if(!match||!sel.length)return;
@@ -757,7 +762,7 @@ export default function App(){
       }
     }
     setLoading(false);setLoadMsg("");
-    if(!isRetry)setRCD(OVER_INTERVAL);
+    if(!isRetry){const iv=getRefreshInterval(match);rcdMaxRef.current=iv;setRCD(iv);}
   };
   refreshRef.current=doRefresh;
   /* Auto-refresh league standings every over when on standings tab, every 30s otherwise */
@@ -798,18 +803,23 @@ export default function App(){
 
   useEffect(()=>{
     if(phase!=="live"){clearInterval(liveRef.current);clearInterval(cdRef.current);return;}
-    // Only auto-refresh during live match window — stop when completed
-    liveRef.current=setInterval(()=>{
-      if(match&&isActuallyLive(match)){
-        refreshRef.current&&refreshRef.current();
-      } else if(match&&isCompleted(match)){
-        // Match over — stop auto-refresh, do one final fetch for final scores
-        clearInterval(liveRef.current);
-        if(matchStatus!=="Complete")refreshRef.current&&refreshRef.current();
-      }
-    },OVER_INTERVAL*1000);
+    // Single 1-second ticker — drives both countdown display and auto-refresh
     cdRef.current=setInterval(()=>{
-      setRCD(c=>c<=1?OVER_INTERVAL:c-1);
+      setRCD(c=>{
+        if(c<=1){
+          // Time to refresh — fire on next tick to avoid state-update-inside-state-update
+          if(match&&isActuallyLive(match)){
+            setTimeout(()=>refreshRef.current&&refreshRef.current(),0);
+          } else if(match&&isCompleted(match)){
+            clearInterval(cdRef.current);
+            setTimeout(()=>{if(matchStatus!=="Complete")refreshRef.current&&refreshRef.current();},0);
+          }
+          const iv=getRefreshInterval(match);
+          rcdMaxRef.current=iv;
+          return iv;
+        }
+        return c-1;
+      });
       if(match&&!isStarted(match)){
         setStartSecs(secsToStart(match));
         setLgMatchSecs(secsToStart(match));
@@ -1237,7 +1247,7 @@ export default function App(){
           {/* Refresh bar */}
           <div style={{background:th.card,padding:"6px 14px",display:"flex",alignItems:"center",gap:10,borderBottom:"1px solid "+th.sep}}>
             <div style={{flex:1}}>
-              <div style={{background:th.brd,borderRadius:2,height:2,marginBottom:3,overflow:"hidden"}}><div style={{background:th.accent,height:2,width:(rCD/600*100)+"%",transition:"width 1s linear"}}/></div>
+              <div style={{background:th.brd,borderRadius:2,height:2,marginBottom:3,overflow:"hidden"}}><div style={{background:th.accent,height:2,width:(rCD/rcdMaxRef.current*100)+"%",transition:"width 1s linear"}}/></div>
               <div style={{fontSize:10,color:th.t3}}>{matchStatus==="Not Started"?"Waiting for match to start":lastUpd?"Updated "+lastUpd.toLocaleTimeString()+" · next "+Math.floor(rCD/60)+":"+String(rCD%60).padStart(2,"0")+" · #"+refreshCt:"..."}</div>
             </div>
             <button onClick={()=>refreshRef.current&&refreshRef.current()} disabled={loading||matchStatus==="Not Started"} style={s.btnOut(matchStatus==="Not Started"?th.t3:th.accent,{padding:"4px 10px",fontSize:10,opacity:matchStatus==="Not Started"?0.35:1})}>Refresh</button>
