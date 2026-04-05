@@ -759,7 +759,18 @@ export default function App(){
   const crPct=credUsed/BUDGET*100;
   const rc=useMemo(()=>{const c={WK:0,BAT:0,AR:0,BWL:0};sel.forEach(p=>{if(c[p.r]!==undefined)c[p.r]++;});return c;},[sel]);
   const valErrs=useMemo(()=>{const e=[];if(sel.length!==11)e.push("Select "+(11-sel.length)+" more");if(!cap)e.push("Pick Captain");if(!vc)e.push("Pick VC");Object.entries(ROLE_LIM).forEach(([r,[mn,mx]])=>{const cnt=rc[r]||0;if(cnt<mn||cnt>mx)e.push(r+": "+cnt+" ("+mn+"-"+mx+")");});return e;},[sel,cap,vc,rc]);
-  function getPts(n){const{base,log}=calcPts(pStats[n]);const isCap=n===cap,isVC=n===vc;return{total:applyMul(base,isCap,isVC),base,log,isCap,isVC};}
+  // Fuzzy pStats lookup: exact match first, then last-name, then partial — handles
+  // CricAPI name drift ("Philip Salt" vs "Phil Salt", etc.)
+  const pStatsKeysGlobal=Object.keys(pStats);
+  function fuzzyPStats(name){
+    if(pStats[name]!==undefined)return pStats[name];
+    const lastName=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
+    const last=lastName(name);
+    const m=pStatsKeysGlobal.find(k=>lastName(k)===last);
+    if(m)return pStats[m];
+    return undefined;
+  }
+  function getPts(n){const{base,log}=calcPts(fuzzyPStats(n));const isCap=n===cap,isVC=n===vc;return{total:applyMul(base,isCap,isVC),base,log,isCap,isVC};}
   const teamTotal=useMemo(()=>sel.reduce((s,p)=>s+getPts(p.n).total,0),[sel,pStats,cap,vc]);
   const costUSD=useMemo(()=>((tokens.in*3+tokens.out*15)/1e6).toFixed(4),[tokens]);
 
@@ -887,8 +898,17 @@ export default function App(){
       // Push points to league — compute fresh from latest pStats, not stale teamTotal
       if(league&&myOwnerName){
         // Recalculate total fresh with the new pStats we just got
+        // Use fuzzy match: CricAPI may return "Philip Salt" when squad has "Phil Salt"
+        const newPlayers=data?.players||{};
+        const newKeys=Object.keys(newPlayers);
+        const lN2=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
+        const fuzzy2=n=>{
+          if(newPlayers[n]!==undefined)return newPlayers[n];
+          const m=newKeys.find(k=>lN2(k)===lN2(n));
+          return m?newPlayers[m]:undefined;
+        };
         const freshTotal=sel.reduce((sum,p)=>{
-          const{base}=calcPts(data?.players?.[p.n]||pStats[p.n]);
+          const{base}=calcPts(fuzzy2(p.n)||fuzzyPStats(p.n));
           return sum+applyMul(base,p.n===cap,p.n===vc);
         },0);
         const upd={...league,teams:league.teams.map(t=>t.ownerName===myOwnerName?{...t,points:freshTotal,lastUpdated:Date.now()}:t)};
@@ -1024,7 +1044,7 @@ export default function App(){
         setLgLoading(false);return;
       }
       joinSel=saved.selected;joinCap=saved.captain;joinVc=saved.vc;
-      joinTotal=saved.selected.reduce((s,p)=>{const{base}=calcPts(pStats[p.n]||{});return s+applyMul(base,p.n===joinCap,p.n===joinVc);},0);
+      joinTotal=saved.selected.reduce((s,p)=>{const{base}=calcPts(fuzzyPStats(p.n)||{});return s+applyMul(base,p.n===joinCap,p.n===joinVc);},0);
     } else {
       if(joinSel.length!==11||!joinCap||!joinVc){
         setLgErr("Build your 11-player team for this match first.");setLgLoading(false);return;
@@ -1074,12 +1094,13 @@ export default function App(){
      isAuto=true → called by the auto-refresh timer; skips the cooldown popup */
   async function fetchAndUpdateMyPoints(isAuto=false){
     if(!league)return;
-    // 60-second cooldown to avoid token errors on rapid re-fetch
+    // 60-second cooldown — only applies to MANUAL fetches (auto-fetches bypass it;
+    // they are already rate-limited by the interval timer)
     const now=Date.now();
     const secsSince=Math.floor((now-sfLastFetch.current)/1000);
-    if(sfLastFetch.current>0&&secsSince<60){
-      if(!isAuto){setSfMsg("Please try after "+(60-secsSince)+" seconds.");setTimeout(()=>setSfMsg(""),3000);}
-      return;
+    if(!isAuto&&sfLastFetch.current>0&&secsSince<60){
+      setSfMsg("Please try after "+(60-secsSince)+" seconds.");
+      setTimeout(()=>setSfMsg(""),3000);return;
     }
     const lm=SC.find(s=>s.m===league.matchId);
     if(!lm){setSfMsg("No match found for this league.");return;}
@@ -1956,7 +1977,7 @@ export default function App(){
       const hasPts=Object.keys(pStats).length>0;
       function getP(name,cap,vc){
         if(!hasPts)return null;
-        const{base}=calcPts(pStats[name]);
+        const{base}=calcPts(fuzzyPStats(name));
         return applyMul(base,name===cap,name===vc);
       }
       function PlayerRow({p,cap,vc,highlight}){
