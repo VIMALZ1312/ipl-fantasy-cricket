@@ -430,7 +430,7 @@ export default function App(){
   const[refreshCt,setRefreshCt]=useState(0);
   const[tokens,setTokens]=useState({in:0,out:0});
   const[lastUpd,setLastUpd]=useState(null);
-  const[rCD,setRCD]=useState(600);
+  const[rCD,setRCD]=useState(900);
   const[loading,setLoading]=useState(false);
   const[loadMsg,setLoadMsg]=useState("");
 
@@ -470,7 +470,8 @@ export default function App(){
   const[err,setErr]=useState("");
 
   const refreshRef=useRef(null),liveRef=useRef(null),cdRef=useRef(null),lockRef=useRef(null);
-  const rcdMaxRef=useRef(600);
+  const rcdMaxRef=useRef(900);
+  const currentOvRef=useRef(0); // current over count, updated on each score fetch — drives refresh interval
   const sfLastFetch=useRef(0); // timestamp of last fetch — for 60s cooldown
   const hasBooted=useRef(false); // prevents persist hooks from overwriting storage before boot completes
 
@@ -716,15 +717,26 @@ export default function App(){
     setErr("");saveTeam();
     const alreadyStarted=isStarted(match);
     const init={};sel.forEach(p=>{init[p.n]={didBat:false,runs:0,balls:0,fours:0,sixes:0,isOut:false,strikeRate:null,didBowl:false,oversBowled:0,wickets:0,economyRate:null,maidens:0,lbwBowled:0,catches:0,stumpings:0,roDirect:0,roIndirect:0};});
-    setPStats(init);setScoreStr("");setMatchStatus(alreadyStarted?"":"Not Started");setRCD(600);setRefreshCt(0);setPhase("live");
+    currentOvRef.current=0;
+    setPStats(init);setScoreStr("");setMatchStatus(alreadyStarted?"":"Not Started");setRCD(900);setRefreshCt(0);setPhase("live");
     if(alreadyStarted)setTimeout(()=>refreshRef.current&&refreshRef.current(),300);
   }
 
-  /* Dynamic refresh interval: 10 min for first 3h, 3 min for last 30 min of match */
-  function getRefreshInterval(m){
-    if(!m||!isStarted(m))return 600;
-    const elapsed=(Date.now()-startUTC(m).getTime())/1000;
-    return elapsed>=3*3600?180:600;
+  /* Over-based refresh schedule (matches CricAPI quota plan):
+     Overs 1–10  → 15 min (900s)  ~10 calls/innings
+     Overs 11–15 → 10 min (600s)  ~5 calls
+     Overs 16–20 →  3 min (180s)  ~10 calls
+     Total ~25 calls/innings, ~50 for both — cheap enough for 2000/day quota */
+  function parseCurrentOvers(score){
+    const m=[...(score||"").matchAll(/\((\d+\.?\d*)\s*(?:ov)?\)/g)];
+    if(!m.length)return 0;
+    return parseFloat(m[m.length-1][1])||0;
+  }
+  function getRefreshInterval(){
+    const ov=currentOvRef.current;
+    if(ov<=10)return 900;
+    if(ov<=15)return 600;
+    return 180;
   }
   const retryRef=useRef(0);
   const doRefresh=async(isRetry=false)=>{
@@ -744,7 +756,7 @@ export default function App(){
       const data=parseJSON(text);
       if(data){
         if(data.matchStatus)setMatchStatus(data.matchStatus);
-        if(data.score)setScoreStr(data.score);
+        if(data.score){setScoreStr(data.score);currentOvRef.current=parseCurrentOvers(data.score);}
         if(data.matchId)matchIdRef.current=data.matchId;
         // Only replace pStats if we got valid player data (don't wipe good data with empty)
         if(data.players&&Object.keys(data.players).length>0){
@@ -784,7 +796,7 @@ export default function App(){
       }
     }
     setLoading(false);setLoadMsg("");
-    if(!isRetry){const iv=getRefreshInterval(match);rcdMaxRef.current=iv;setRCD(iv);}
+    if(!isRetry){const iv=getRefreshInterval();rcdMaxRef.current=iv;setRCD(iv);}
   };
   refreshRef.current=doRefresh;
   /* Auto-refresh league standings every over when on standings tab, every 30s otherwise */
@@ -801,7 +813,7 @@ export default function App(){
       }).catch(()=>{});
       const lm=SC.find(s=>s.m===league.matchId);
       const live=lm?isActuallyLive(lm):false;
-      const interval=live?OVER_INTERVAL*1000:30000;
+      const interval=live?60*1000:30000;
       lgRefreshRef.current=setInterval(async()=>{
         const f=await LG.refresh(league.code);
         if(f)setLeague(f);
@@ -836,7 +848,7 @@ export default function App(){
             clearInterval(cdRef.current);
             setTimeout(()=>{if(matchStatus!=="Complete")refreshRef.current&&refreshRef.current();},0);
           }
-          const iv=getRefreshInterval(match);
+          const iv=getRefreshInterval();
           rcdMaxRef.current=iv;
           return iv;
         }
