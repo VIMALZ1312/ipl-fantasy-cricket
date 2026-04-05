@@ -467,6 +467,7 @@ export default function App(){
   const[stdCountdown,setStdCountdown]=useState(null);
   const[compareTeams,setCompareTeams]=useState(null); // {teamA, teamB} for head-to-head compare view // live countdown in standings tab
   const[compareSelected,setCompareSelected]=useState([]); // up to 2 ownerNames selected for comparison
+  const[allLocalLeagues,setAllLocalLeagues]=useState([]); // all leagues saved in localStorage for quick-switch
   const[archiveList,setArchiveList]=useState([]); // list of archived league snapshots
   const[archiveView,setArchiveView]=useState(null); // currently viewing an archived league
   /* Toast */
@@ -700,7 +701,8 @@ export default function App(){
     const ms=startUTC(lm).getTime();
     const now=Date.now();
     const inTossWindow=now>=ms-35*60*1000&&now<=ms+10*60*1000;
-    if(inTossWindow&&matchInfoFetchCount.current<2){
+    const matchLive=isActuallyLive(lm);
+    if((inTossWindow||matchLive)&&matchInfoFetchCount.current<2){
       matchTabFetchedRef.current=true;
       fetchMatchInfo(lm.t1,lm.t2,matchIdRef.current);
     }
@@ -708,6 +710,22 @@ export default function App(){
 
   /* Reset match-tab auto-fetch flag when match changes */
   useEffect(()=>{matchTabFetchedRef.current=false;},[league?.matchId]);
+
+  /* Scan localStorage for all saved leagues — used in League tab quick-switch */
+  useEffect(()=>{
+    try{
+      const found=[];
+      for(let i=0;i<localStorage.length;i++){
+        const k=localStorage.key(i);
+        if(k&&k.startsWith("ipl_lg_")){
+          try{const d=JSON.parse(localStorage.getItem(k));if(d&&d.code)found.push(d);}catch{}
+        }
+      }
+      // Sort by most teams first so the richer league shows first
+      found.sort((a,b)=>(b.teams?.length||0)-(a.teams?.length||0));
+      setAllLocalLeagues(found);
+    }catch{}
+  },[league?.code]);
 
   /* Credits */
   const credUsed=useMemo(()=>sel.reduce((s,p)=>s+p.c,0),[sel]);
@@ -1482,8 +1500,8 @@ export default function App(){
     const msec=startUTC(lm).getTime();
     const now2=Date.now();
     const inTossWindow=now2>=msec-35*60*1000&&now2<=msec+10*60*1000;
-    const canFetch=inTossWindow&&matchInfoFetchCount.current<2;
     const liveNow2=isActuallyLive(lm),done2=isCompleted(lm);
+    const canFetch=(inTossWindow||liveNow2)&&matchInfoFetchCount.current<2;
     const rankGradients3=["linear-gradient(135deg,#FFD700,#FFA500)","linear-gradient(135deg,#C0C0C0,#A0A0A0)","linear-gradient(135deg,#CD7F32,#A0522D)"];
     return(
       <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
@@ -1537,7 +1555,7 @@ export default function App(){
               style={{background:th.accent,color:"#fff",border:"none",borderRadius:8,padding:"6px 14px",fontSize:11,fontWeight:700,cursor:"pointer",opacity:matchInfoFetching?0.6:1}}>
               {matchInfoFetching?"Fetching...":"Fetch XI"}
             </button>}
-            {!inTossWindow&&!matchInfo&&<span style={{fontSize:10,color:th.t3,textAlign:"right",maxWidth:110,lineHeight:1.3}}>Available 35min before match</span>}
+            {!inTossWindow&&!liveNow2&&!matchInfo&&<span style={{fontSize:10,color:th.t3,textAlign:"right",maxWidth:110,lineHeight:1.3}}>Available 35min before match</span>}
             {matchInfoFetchCount.current>=2&&!matchInfo&&<span style={{fontSize:10,color:th.t3}}>Max fetches used</span>}
           </div>
           {matchInfo?(()=>{
@@ -1723,16 +1741,44 @@ export default function App(){
         {lgLoading&&<Overlay msg="Joining league..."/>}
         {s.hdr("Leagues","One tap to join any match league",null,s.nightBtn())}
 
-        {/* Current league badge */}
-        {league&&(
-          <div style={{margin:"10px 14px 0",...s.card({padding:"11px 14px",border:"1px solid "+th.accent+"30"})}}>
-            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-              <div>
-                <div style={{fontSize:12,fontWeight:700,color:th.t1}}>{league.name}</div>
-                <div style={{fontSize:10,color:th.t2,marginTop:1}}>{league.teams.length} teams · {myRank>0?"You: #"+myRank:"not ranked yet"}</div>
-              </div>
-              <button onClick={()=>setTab(3)} style={s.btn(th.accent,{padding:"5px 12px",fontSize:11})}>Standings</button>
-            </div>
+        {/* My Saved Leagues — quick switch between all leagues stored on this device */}
+        {allLocalLeagues.length>0&&(
+          <div style={{margin:"10px 14px 0"}}>
+            <div style={{fontSize:9,fontWeight:700,color:th.t3,textTransform:"uppercase",letterSpacing:"1px",marginBottom:6}}>MY LEAGUES ON THIS DEVICE</div>
+            {allLocalLeagues.map(lg=>{
+              const isActive=league?.code===lg.code;
+              const lgMatch=SC.find(s=>s.m===lg.matchId);
+              const liveTag=lgMatch&&isActuallyLive(lgMatch);
+              return(
+                <div key={lg.code} style={{...s.card({padding:"10px 14px",marginBottom:8,border:"1px solid "+(isActive?th.accent+"50":th.brd),background:isActive?th.accentBg:"transparent"})}}>
+                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
+                    <div style={{minWidth:0,flex:1}}>
+                      <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:2}}>
+                        {isActive&&<span style={{fontSize:9,background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontWeight:700}}>ACTIVE</span>}
+                        {liveTag&&<span style={{fontSize:9,background:th.successBg,color:th.success,borderRadius:3,padding:"1px 5px",fontWeight:700}}>LIVE</span>}
+                      </div>
+                      <div style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{lg.name||lg.code}</div>
+                      <div style={{fontSize:10,color:th.t2}}>{lgMatch?lgMatch.t1+" vs "+lgMatch.t2:lg.matchTitle||"Unknown match"} · {lg.teams?.length||0} teams</div>
+                      <div style={{fontSize:9,color:th.t3,fontFamily:"'DM Mono',monospace",marginTop:1}}>{lg.code}</div>
+                    </div>
+                    {isActive
+                      ?<button onClick={()=>setTab(3)} style={s.btn(th.accent,{padding:"6px 12px",fontSize:11,whiteSpace:"nowrap"})}>Standings</button>
+                      :<button
+                        onClick={async()=>{
+                          try{
+                            await ST.setVal("activeLeagueCode",lg.code);
+                            await LG.save(lg);
+                            const fresh=await LG.load(lg.code,true);
+                            setLeague(fresh||lg);
+                            if(fresh?.createdBy)setMyOwner(fresh.createdBy);
+                          }catch(e){setErr("Switch failed: "+e.message);}
+                        }}
+                        style={s.btn(th.accent,{padding:"6px 14px",fontSize:11,whiteSpace:"nowrap"})}>Switch →</button>
+                    }
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -1744,7 +1790,8 @@ export default function App(){
           const msSec=startUTC(lm).getTime();
           const now=Date.now();
           const inTossWindow=now>=msSec-35*60*1000&&now<=msSec+10*60*1000;
-          const showFetchBtn=inTossWindow&&!matchInfo&&matchInfoFetchCount.current<2;
+          const matchLive3=isActuallyLive(lm);
+          const showFetchBtn=(inTossWindow||matchLive3)&&!matchInfo&&matchInfoFetchCount.current<2;
           if(!matchInfo&&!showFetchBtn)return null;
           return(
             <div style={{margin:"8px 14px 4px",background:"linear-gradient(135deg,rgba(99,102,241,0.06),rgba(45,212,191,0.04))",borderRadius:14,border:"1px solid "+th.accent+"25",overflow:"hidden"}}>
