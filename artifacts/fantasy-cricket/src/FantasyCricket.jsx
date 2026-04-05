@@ -759,15 +759,17 @@ export default function App(){
   const crPct=credUsed/BUDGET*100;
   const rc=useMemo(()=>{const c={WK:0,BAT:0,AR:0,BWL:0};sel.forEach(p=>{if(c[p.r]!==undefined)c[p.r]++;});return c;},[sel]);
   const valErrs=useMemo(()=>{const e=[];if(sel.length!==11)e.push("Select "+(11-sel.length)+" more");if(!cap)e.push("Pick Captain");if(!vc)e.push("Pick VC");Object.entries(ROLE_LIM).forEach(([r,[mn,mx]])=>{const cnt=rc[r]||0;if(cnt<mn||cnt>mx)e.push(r+": "+cnt+" ("+mn+"-"+mx+")");});return e;},[sel,cap,vc,rc]);
-  // Fuzzy pStats lookup: exact match first, then last-name, then partial — handles
-  // CricAPI name drift ("Philip Salt" vs "Phil Salt", etc.)
+  // Fuzzy pStats lookup: exact match first, then last-name + first-initial match.
+  // Requires last name match AND same first initial to avoid
+  // "Swapnil Singh" → "Abhinandan Singh" false positives (S≠A).
   const pStatsKeysGlobal=Object.keys(pStats);
   function fuzzyPStats(name){
     if(pStats[name]!==undefined)return pStats[name];
-    const lastName=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
-    const last=lastName(name);
-    const m=pStatsKeysGlobal.find(k=>lastName(k)===last);
-    if(m)return pStats[m];
+    const lN3=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
+    const fI=n=>n.trim()[0]?.toLowerCase()||"";
+    const last=lN3(name),fi=fI(name);
+    const matches=pStatsKeysGlobal.filter(k=>lN3(k)===last&&fI(k)===fi);
+    if(matches.length===1)return pStats[matches[0]];
     return undefined;
   }
   function getPts(n){const{base,log}=calcPts(fuzzyPStats(n));const isCap=n===cap,isVC=n===vc;return{total:applyMul(base,isCap,isVC),base,log,isCap,isVC};}
@@ -902,10 +904,12 @@ export default function App(){
         const newPlayers=data?.players||{};
         const newKeys=Object.keys(newPlayers);
         const lN2=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
+        const fI2=n=>n.trim()[0]?.toLowerCase()||"";
         const fuzzy2=n=>{
           if(newPlayers[n]!==undefined)return newPlayers[n];
-          const m=newKeys.find(k=>lN2(k)===lN2(n));
-          return m?newPlayers[m]:undefined;
+          // Last name + first initial (prevents Swapnil Singh→Abhinandan Singh)
+          const ms2=newKeys.filter(k=>lN2(k)===lN2(n)&&fI2(k)===fI2(n));
+          return ms2.length===1?newPlayers[ms2[0]]:undefined;
         };
         const freshTotal=sel.reduce((sum,p)=>{
           const{base}=calcPts(fuzzy2(p.n)||fuzzyPStats(p.n));
@@ -1181,10 +1185,12 @@ export default function App(){
         if(theirSel.length===11){
           const allKeys=Object.keys(data.players);
           const lN=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
+          const fI=n=>n.trim()[0]?.toLowerCase()||"";
           const fuzz=name=>{
             if(data.players[name])return data.players[name];
-            const m=allKeys.find(k=>lN(k)===lN(name));
-            return m?data.players[m]:{};
+            // Last name + first initial must match (prevents Swapnil Singh→Abhinandan Singh)
+            const ms=allKeys.filter(k=>lN(k)===lN(name)&&fI(k)===fI(name));
+            return ms.length===1?data.players[ms[0]]:{};
           };
           const theirTotal=theirSel.reduce((sum,p)=>{
             const{base}=calcPts(fuzz(p.n));
@@ -2075,16 +2081,13 @@ export default function App(){
       const pStatsKeys=Object.keys(pStats);
       const normName=n=>n.toLowerCase().replace(/[^a-z]/g,"");
       const lastName=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
+      const firstInit=n=>n.trim()[0]?.toLowerCase()||"";
       function fuzzyFindStats(playerName){
         if(pStats[playerName]!==undefined)return pStats[playerName];
-        // Try last-name match
-        const last=lastName(playerName);
-        const match=pStatsKeys.find(k=>lastName(k)===last);
-        if(match)return pStats[match];
-        // Try any word in playerName matches any word in key
-        const words=normName(playerName);
-        const match2=pStatsKeys.find(k=>normName(k).includes(words.slice(0,6))||words.includes(normName(k).slice(0,6)));
-        if(match2)return pStats[match2];
+        // Match on last name + first initial (prevents Swapnil Singh→Abhinandan Singh)
+        const last=lastName(playerName),fi=firstInit(playerName);
+        const matches=pStatsKeys.filter(k=>lastName(k)===last&&firstInit(k)===fi);
+        if(matches.length===1)return pStats[matches[0]];
         // Not found → return empty object so calcPts gives 4pts (Playing XI baseline), never '-'
         return {};
       }
