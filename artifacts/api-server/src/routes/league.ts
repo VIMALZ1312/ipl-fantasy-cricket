@@ -1,35 +1,54 @@
 import { Router, type IRouter } from "express";
-import fs from "fs";
-import path from "path";
+import { Pool } from "pg";
 
 const router: IRouter = Router();
 
-// Store data inside the workspace root — Replit persists this across container restarts.
-// /home/runner/workspace is the Replit-managed persistent volume (unlike ~ which is wiped on recycle).
-// DATA_DIR env var lets production deployments point elsewhere if needed.
-const DATA_DIR = process.env.DATA_DIR || "/home/runner/workspace/.ipl-data";
-try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch {}
+// ── PostgreSQL connection pool ──────────────────────────────────────────────
+// DATABASE_URL is injected by Replit for both dev and production automatically.
+// This pool persists across restarts/redeploys — data survives forever.
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_URL?.includes("localhost") ? false : { rejectUnauthorized: false },
+  max: 5,
+});
 
-const LEAGUES_FILE = path.join(DATA_DIR, "leagues.json");
-const SEASON_FILE  = path.join(DATA_DIR, "season_stats.json");
-const PREFS_FILE   = path.join(DATA_DIR, "user_prefs.json");
-const SCORES_FILE  = path.join(DATA_DIR, "match_scores.json");
+// ── Bootstrap: create table once if it doesn't exist ───────────────────────
+const ready: Promise<void> = pool
+  .query(`
+    CREATE TABLE IF NOT EXISTS ipl_store (
+      key        TEXT PRIMARY KEY,
+      data       JSONB        NOT NULL,
+      updated_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+    )
+  `)
+  .then(() => { /* table ready */ })
+  .catch((err) => { console.error("ipl_store table init failed:", err.message); });
 
-function readJson(file: string): Record<string, unknown> {
-  try { return JSON.parse(fs.readFileSync(file, "utf8")); }
-  catch { return {}; }
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+async function dbGet(key: string): Promise<Record<string, unknown> | null> {
+  await ready;
+  const res = await pool.query("SELECT data FROM ipl_store WHERE key = $1", [key]);
+  return (res.rows[0]?.data as Record<string, unknown>) ?? null;
 }
-function writeJson(file: string, data: Record<string, unknown>) {
-  try { fs.writeFileSync(file, JSON.stringify(data)); } catch {}
+
+async function dbSet(key: string, data: unknown): Promise<void> {
+  await ready;
+  await pool.query(
+    `INSERT INTO ipl_store (key, data, updated_at)
+     VALUES ($1, $2::jsonb, NOW())
+     ON CONFLICT (key) DO UPDATE
+       SET data = EXCLUDED.data, updated_at = NOW()`,
+    [key, JSON.stringify(data)]
+  );
 }
 
-// ── League endpoints ──────────────────────────────────────────────────────
+// ── League endpoints ─────────────────────────────────────────────────────────
 
-router.get("/league/:code", (req, res) => {
+router.get("/league/:code", async (req, res) => {
   try {
     const code = req.params.code.toUpperCase().trim();
-    const all  = readJson(LEAGUES_FILE);
-    const lg   = all[code];
+    const lg   = await dbGet(`league:${code}`);
     if (!lg) { res.status(404).json({ error: "League not found" }); return; }
     res.json(lg);
   } catch (e: unknown) {
@@ -37,14 +56,13 @@ router.get("/league/:code", (req, res) => {
   }
 });
 
-router.post("/league/:code", (req, res) => {
+router.post("/league/:code", async (req, res) => {
   try {
     const code = req.params.code.toUpperCase().trim();
     const lg   = req.body as { code?: string; teams?: { ownerName: string }[] };
     if (!lg || !lg.code) { res.status(400).json({ error: "Invalid league data" }); return; }
 
-    const all      = readJson(LEAGUES_FILE) as Record<string, typeof lg>;
-    const existing = all[code] as typeof lg | undefined;
+    const existing = await dbGet(`league:${code}`) as typeof lg | null;
 
     if (existing?.teams) {
       const merged = [...existing.teams];
@@ -55,81 +73,76 @@ router.post("/league/:code", (req, res) => {
       lg.teams = merged;
     }
 
-    all[code] = lg;
-    writeJson(LEAGUES_FILE, all as Record<string, unknown>);
+    await dbSet(`league:${code}`, lg);
     res.json({ ok: true, teams: lg.teams?.length ?? 0 });
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });
   }
 });
 
-// ── User prefs endpoints (teamName etc, keyed by ownerName+leagueCode) ───
+// ── User prefs endpoints ─────────────────────────────────────────────────────
 
-router.get("/prefs/:key", (req, res) => {
+router.get("/prefs/:key", async (req, res) => {
   try {
-    const all = readJson(PREFS_FILE);
-    res.json(all[req.params.key] ?? null);
+    const val = await dbGet(`prefs:${req.params.key}`);
+    res.json(val ?? null);
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });
   }
 });
 
-router.post("/prefs/:key", (req, res) => {
+router.post("/prefs/:key", async (req, res) => {
   try {
-    const all = readJson(PREFS_FILE);
-    all[req.params.key] = req.body;
-    writeJson(PREFS_FILE, all);
+    await dbSet(`prefs:${req.params.key}`, req.body);
     res.json({ ok: true });
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });
   }
 });
 
-// ── Season stats endpoints ────────────────────────────────────────────────
+// ── Season stats endpoints ───────────────────────────────────────────────────
 
-router.get("/season/:leagueCode", (req, res) => {
+router.get("/season/:leagueCode", async (req, res) => {
   try {
-    const all = readJson(SEASON_FILE);
-    res.json(all[req.params.leagueCode] ?? { players: {}, knownMatches: {} });
+    const val = await dbGet(`season:${req.params.leagueCode}`);
+    res.json(val ?? { players: {}, knownMatches: {} });
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });
   }
 });
 
-router.post("/season/:leagueCode", (req, res) => {
+router.post("/season/:leagueCode", async (req, res) => {
   try {
-    const all = readJson(SEASON_FILE);
-    all[req.params.leagueCode] = req.body;
-    writeJson(SEASON_FILE, all);
+    await dbSet(`season:${req.params.leagueCode}`, req.body);
     res.json({ ok: true });
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });
   }
 });
 
-// ── Match scores — shared so all users see same player points ─────────────
+// ── Match scores — shared so all users see same player points ────────────────
 
-router.post("/scores/:leagueCode", (req, res) => {
+router.post("/scores/:leagueCode", async (req, res) => {
   try {
-    const all = readJson(SCORES_FILE);
-    all[req.params.leagueCode] = {
+    const key      = `score:${req.params.leagueCode}`;
+    const existing = await dbGet(key) as { matchId?: string } | null;
+    await dbSet(key, {
       players:     req.body.players,
       matchStatus: req.body.matchStatus,
       score:       req.body.score,
-      matchId:     req.body.matchId || (all[req.params.leagueCode] as any)?.matchId || null,
+      matchId:     req.body.matchId || existing?.matchId || null,
       updatedAt:   Date.now(),
-    };
-    writeJson(SCORES_FILE, all);
+    });
     res.json({ ok: true });
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });
   }
 });
 
-router.get("/scores/:leagueCode", (req, res) => {
+router.get("/scores/:leagueCode", async (req, res) => {
   try {
-    const all = readJson(SCORES_FILE);
-    res.json(all[req.params.leagueCode] ?? null);
+    const val = await dbGet(`score:${req.params.leagueCode}`);
+    res.json(val ?? null);
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });
   }
