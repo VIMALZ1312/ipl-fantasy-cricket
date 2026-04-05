@@ -730,7 +730,7 @@ export default function App(){
     if(!lm||matchInfo||matchInfoFetching||matchTabFetchedRef.current)return;
     const ms=startUTC(lm).getTime();
     const now=Date.now();
-    const inTossWindow=now>=ms-35*60*1000&&now<=ms+10*60*1000;
+    const inTossWindow=now>=ms-30*60*1000&&now<=ms+10*60*1000;
     const matchLive=isActuallyLive(lm);
     if((inTossWindow||matchLive)&&matchInfoFetchCount.current<2){
       matchTabFetchedRef.current=true;
@@ -1567,7 +1567,7 @@ export default function App(){
     const c1=TC[lm.t1]||"#64748b",c2=TC[lm.t2]||"#64748b";
     const msec=startUTC(lm).getTime();
     const now2=Date.now();
-    const inTossWindow=now2>=msec-35*60*1000&&now2<=msec+10*60*1000;
+    const inTossWindow=now2>=msec-30*60*1000&&now2<=msec+10*60*1000;
     const liveNow2=isActuallyLive(lm),done2=isCompleted(lm);
     const canFetch=(inTossWindow||liveNow2)&&matchInfoFetchCount.current<2;
     const rankGradients3=["linear-gradient(135deg,#FFD700,#FFA500)","linear-gradient(135deg,#C0C0C0,#A0A0A0)","linear-gradient(135deg,#CD7F32,#A0522D)"];
@@ -1609,11 +1609,11 @@ export default function App(){
             <div style={{fontFamily:"'DM Mono',monospace",fontSize:15,fontWeight:800,color:"#FCD34D"}}>{fmtStart(lm)}</div>
           </div>}
         </div>
-        {/* Toss & Playing XI card — only shown when match is actually LIVE */}
-        {liveNow2&&(()=>{
+        {/* Toss & Playing XI card — shown 30min before match start and while LIVE */}
+        {(inTossWindow||liveNow2)&&(()=>{
           const xiAvailable=matchInfo&&Object.keys(matchInfo.players||{}).length>0;
-          const canRefetch=liveNow2&&matchInfo&&!xiAvailable&&matchInfoFetchCount.current<4;
-          const showFetchBtn=liveNow2&&(!matchInfo||canRefetch)&&matchInfoFetchCount.current<4;
+          const canRefetch=(inTossWindow||liveNow2)&&matchInfo&&!xiAvailable&&matchInfoFetchCount.current<4;
+          const showFetchBtn=(inTossWindow||liveNow2)&&(!matchInfo||canRefetch)&&matchInfoFetchCount.current<4;
           return(
           <div style={{margin:"12px 14px 8px",background:"linear-gradient(135deg,rgba(99,102,241,0.06),rgba(45,212,191,0.04))",borderRadius:14,border:"1px solid "+th.accent+"25",overflow:"hidden"}}>
             <div style={{padding:"10px 14px 8px",borderBottom:"1px solid "+th.sep,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
@@ -1628,7 +1628,7 @@ export default function App(){
                 style={{background:th.accent,color:"#fff",border:"none",borderRadius:8,padding:"6px 14px",fontSize:11,fontWeight:700,cursor:"pointer",opacity:matchInfoFetching?0.6:1}}>
                 {matchInfoFetching?"Fetching...":(matchInfo&&!xiAvailable?"Refresh XI":"Fetch XI")}
               </button>}
-              {!inTossWindow&&!liveNow2&&!matchInfo&&<span style={{fontSize:10,color:th.t3,textAlign:"right",maxWidth:110,lineHeight:1.3}}>Available 35min before match</span>}
+              {!inTossWindow&&!liveNow2&&!matchInfo&&<span style={{fontSize:10,color:th.t3,textAlign:"right",maxWidth:110,lineHeight:1.3}}>Available 30min before match</span>}
               {matchInfoFetchCount.current>=4&&!xiAvailable&&<span style={{fontSize:10,color:th.t3}}>Max fetches used</span>}
             </div>
             {matchInfo?(()=>{
@@ -1687,15 +1687,15 @@ export default function App(){
               <div style={{padding:"28px 14px",textAlign:"center"}}>
                 <div style={{fontSize:32,marginBottom:10}}>🪙</div>
                 <div style={{fontSize:12,color:th.t2,lineHeight:1.6}}>
-                  {inTossWindow?"Tap 'Fetch XI' to load toss result and playing XIs.":done2?"Match completed · toss info not cached.":"Toss info available ~35min before "+dispT(lm)+" IST."}
+                  {inTossWindow?"Tap 'Fetch XI' to load toss result and playing XIs.":done2?"Match completed · toss info not cached.":"Toss info available ~30min before "+dispT(lm)+" IST."}
                 </div>
               </div>
             )}
           </div>
           );
         })()}
-        {/* My picks vs Playing XI overlap — only when XI is loaded from scorecard and match is LIVE */}
-        {liveNow2&&matchInfo&&Object.keys(matchInfo.players||{}).length>0&&sel.length===11&&(
+        {/* My picks vs Playing XI overlap — shown when XI is loaded, during toss window or live */}
+        {(inTossWindow||liveNow2)&&matchInfo&&Object.keys(matchInfo.players||{}).length>0&&sel.length===11&&(
           <div style={{margin:"0 14px 12px",...s.card({padding:"11px 13px"})}}>
             <div style={{fontSize:10,color:th.t3,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:8}}>Your XI vs Playing XI</div>
             <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
