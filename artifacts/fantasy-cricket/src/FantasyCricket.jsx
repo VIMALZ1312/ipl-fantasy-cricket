@@ -451,6 +451,10 @@ export default function App(){
   const[seasonStats,setSeasonStats]=useState({players:{},knownMatches:{}});
   const[viewingPlayer,setViewingPlayer]=useState(null); // drill-down in season tab
   const[confirmDelete,setConfirmDelete]=useState(false);
+  /* Match info — toss + playing XI, fetched max 2x in toss window */
+  const[matchInfo,setMatchInfo]=useState(null);
+  const[matchInfoFetching,setMatchInfoFetching]=useState(false);
+  const matchInfoFetchCount=useRef(0);
   /* CricAPI matchId (UUID) — stored so completed matches can still be re-fetched */
   const matchIdRef=useRef(null);
   /* Standings manual fetch */
@@ -599,6 +603,24 @@ export default function App(){
     await saveSeasonStats(raw,lc);
     setSeasonStats(computeSeasonStats(raw));
     if(viewingPlayer===name)setViewingPlayer(null);
+  }
+
+  /* Fetch toss + playing XI from CricAPI match_info — max 2 calls per match */
+  async function fetchMatchInfo(t1,t2,mid){
+    if(matchInfoFetchCount.current>=2||matchInfoFetching)return;
+    setMatchInfoFetching(true);
+    try{
+      let url="/api/cricapi/matchinfo?t1="+t1+"&t2="+t2;
+      if(mid)url+="&mid="+encodeURIComponent(mid);
+      const r=await fetch(url);
+      if(!r.ok)return;
+      const d=await r.json();
+      if(d&&(d.tossWinner||d.players)){
+        setMatchInfo(d);
+        matchInfoFetchCount.current++;
+      }
+    }catch{}
+    finally{setMatchInfoFetching(false);}
   }
 
   /* ── Persist teamName: localStorage + server so it survives any device/reload ── */
@@ -1424,6 +1446,68 @@ export default function App(){
             </div>
           </div>
         )}
+
+        {/* ── Match Info — toss + playing XI (fetched in toss window) ── */}
+        {league&&(()=>{
+          const lm=SC.find(s=>s.m===league.matchId);
+          if(!lm)return null;
+          // Toss window: 35min before match start to 10min after
+          const msSec=startUTC(lm).getTime();
+          const now=Date.now();
+          const inTossWindow=now>=msSec-35*60*1000&&now<=msSec+10*60*1000;
+          const showFetchBtn=inTossWindow&&!matchInfo&&matchInfoFetchCount.current<2;
+          if(!matchInfo&&!showFetchBtn)return null;
+          return(
+            <div style={{margin:"8px 14px 4px",background:"linear-gradient(135deg,rgba(99,102,241,0.06),rgba(45,212,191,0.04))",borderRadius:14,border:"1px solid "+th.accent+"25",overflow:"hidden"}}>
+              <div style={{padding:"10px 14px 8px",borderBottom:"1px solid "+th.sep,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                <div style={{display:"flex",alignItems:"center",gap:8}}>
+                  <span style={{fontSize:14}}>🪙</span>
+                  <div>
+                    <div style={{fontSize:12,fontWeight:700,color:th.t1}}>Toss & Playing XI</div>
+                    <div style={{fontSize:10,color:th.t3}}>{lm.t1} vs {lm.t2} · {lm.d}</div>
+                  </div>
+                </div>
+                {showFetchBtn&&<button onClick={()=>fetchMatchInfo(lm.t1,lm.t2,matchIdRef.current)} disabled={matchInfoFetching}
+                  style={{background:th.accent,color:"#fff",border:"none",borderRadius:8,padding:"5px 12px",fontSize:11,fontWeight:700,cursor:"pointer",opacity:matchInfoFetching?0.6:1}}>
+                  {matchInfoFetching?"Fetching...":"Fetch Toss"}
+                </button>}
+                {matchInfoFetchCount.current>=2&&!matchInfo&&<span style={{fontSize:10,color:th.t3}}>Max fetches used</span>}
+              </div>
+              {matchInfo&&(()=>{
+                const tw=matchInfo.tossWinner||"";
+                const tc=matchInfo.tossChoice||"";
+                const teamKeys=Object.keys(matchInfo.players||{});
+                return(
+                  <div style={{padding:"10px 14px"}}>
+                    {tw&&<div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10,padding:"8px 12px",background:th.warnBg,borderRadius:10,border:"1px solid "+th.warn+"25"}}>
+                      <span style={{fontSize:16}}>🪙</span>
+                      <div>
+                        <div style={{fontSize:12,fontWeight:700,color:th.warn}}>{tw.split(" ").slice(-2).join(" ")} won the toss</div>
+                        <div style={{fontSize:11,color:th.t2}}>Chose to <span style={{fontWeight:700,color:th.t1}}>{tc}</span> first</div>
+                      </div>
+                    </div>}
+                    {teamKeys.slice(0,2).map(teamName=>{
+                      const players=matchInfo.players[teamName]||[];
+                      const tCode=Object.keys(TC).find(k=>teamName.toLowerCase().includes(k.toLowerCase()))||null;
+                      const tC=tCode?TC[tCode]:"#64748b";
+                      return(
+                        <div key={teamName} style={{marginBottom:8}}>
+                          <div style={{fontSize:10,fontWeight:700,color:tC,textTransform:"uppercase",letterSpacing:"1px",marginBottom:5}}>{teamName.split(" ").slice(-2).join(" ")} Playing XI</div>
+                          <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
+                            {players.slice(0,11).map(p=>(
+                              <span key={p.id||p.name} style={{background:th.card2,border:"1px solid "+th.brd,borderRadius:6,padding:"3px 8px",fontSize:10,color:th.t1,fontWeight:500}}>{(p.name||"").split(" ").slice(-1)[0]}</span>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <div style={{fontSize:9,color:th.t3,marginTop:4}}>Fetched {matchInfoFetchCount.current}/2 times · cached until next session</div>
+                  </div>
+                );
+              })()}
+            </div>
+          );
+        })()}
 
         {/* Upcoming / live matches — one-click join */}
         <div style={{padding:"10px 14px 4px"}}><span style={{fontSize:11,color:th.t3,fontWeight:600}}>TAP TO JOIN MATCH LEAGUE</span></div>

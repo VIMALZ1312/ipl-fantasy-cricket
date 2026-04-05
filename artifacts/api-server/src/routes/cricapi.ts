@@ -270,4 +270,75 @@ router.get("/cricapi/score", async (req, res) => {
   }
 });
 
+// ── GET /cricapi/matchinfo — toss result + playing XI ────────────────────────
+// Called at most 2x per match (enforced client-side).
+// Returns: { tossWinner, tossChoice, players: { teamName: [{id,name}] } }
+router.get("/cricapi/matchinfo", async (req, res) => {
+  try {
+    if (!KEY) return res.status(500).json({ error: "CRICAPI_KEY not set" });
+    const { t1, t2, mid } = req.query as Record<string, string>;
+
+    // Step 1: find the match ID — try cricScore first, then stored mid
+    let matchId: string | null = mid || null;
+
+    if (!matchId) {
+      let csData = cacheGet("cricScore", TTL_MATCHES);
+      if (!csData) {
+        const r = await fetch(`${BASE}/cricScore?apikey=${KEY}`);
+        csData = await r.json();
+        if (csData.status === "success") cacheSet("cricScore", csData);
+      }
+      if (csData.status === "success") {
+        const aliases = (code: string) => {
+          const extras = Object.entries(BRACKET_ALIAS)
+            .filter(([, v]) => v === code).map(([k]) => k);
+          return [code, ...extras].map(c => `[${c}]`);
+        };
+        const tags1 = aliases(t1), tags2 = aliases(t2);
+        const found = (csData.data || []).find((m: any) => {
+          const a = m.t1 || "", b = m.t2 || "";
+          return (tags1.some((t: string) => a.includes(t)) && tags2.some((t: string) => b.includes(t))) ||
+                 (tags2.some((t: string) => a.includes(t)) && tags1.some((t: string) => b.includes(t))) ||
+                 (matchesTeam(a, t1) && matchesTeam(b, t2)) ||
+                 (matchesTeam(a, t2) && matchesTeam(b, t1));
+        });
+        if (found?.id) matchId = found.id;
+      }
+    }
+
+    if (!matchId) {
+      return res.status(404).json({ error: `Match ${t1} vs ${t2} not found in live feed` });
+    }
+
+    // Step 2: fetch match_info (cached 5 min — toss is announced once)
+    const cacheKey = `matchinfo:${matchId}`;
+    let infoData = cacheGet(cacheKey, TTL_SCORECARD);
+    if (!infoData) {
+      const r = await fetch(`${BASE}/match_info?apikey=${KEY}&id=${matchId}`);
+      infoData = await r.json();
+      if (infoData.status === "success") cacheSet(cacheKey, infoData);
+    }
+
+    if (infoData.status !== "success") {
+      return res.status(502).json({ error: "match_info error: " + infoData.status });
+    }
+
+    const d = infoData.data || {};
+    const tossWinner: string = d.tossWinner || "";
+    const tossChoice: string = d.tossChoice || "";
+
+    // Playing XI — keyed by team name, value is array of { id, name }
+    const players: Record<string, any[]> = {};
+    for (const p of (d.players || [])) {
+      const team: string = p.teamName || p.team || "Unknown";
+      if (!players[team]) players[team] = [];
+      players[team].push({ id: p.id, name: p.name });
+    }
+
+    return res.json({ name: d.name || "", tossWinner, tossChoice, players, matchId });
+  } catch (e: any) {
+    return res.status(500).json({ error: e.message });
+  }
+});
+
 export default router;
