@@ -500,6 +500,7 @@ export default function App(){
   const[allLocalLeagues,setAllLocalLeagues]=useState([]); // all leagues saved in localStorage for quick-switch
   const[archiveList,setArchiveList]=useState([]); // list of archived league snapshots
   const[archiveView,setArchiveView]=useState(null); // currently viewing an archived league
+  const[expandedLeagues,setExpandedLeagues]=useState(()=>new Set());
   /* Toast */
   const[err,setErr]=useState("");
 
@@ -755,6 +756,16 @@ export default function App(){
     },800);
     return()=>clearTimeout(autoSaveTimer.current);
   },[sel,cap,vc,teamName,match?.m,loggedInUser]);
+
+  /* Auto-expand active league in Standings when it changes */
+  useEffect(()=>{
+    if(league?.code){
+      setExpandedLeagues(prev=>{
+        if(prev.has(league.code))return prev;
+        const next=new Set(prev);next.add(league.code);return next;
+      });
+    }
+  },[league?.code]);
 
   /* Fetch all leagues from server for the quick-switch panel — runs when active league changes */
   useEffect(()=>{
@@ -1598,12 +1609,11 @@ export default function App(){
             <div style={{fontFamily:"'DM Mono',monospace",fontSize:15,fontWeight:800,color:"#FCD34D"}}>{fmtStart(lm)}</div>
           </div>}
         </div>
-        {/* Toss & Playing XI card */}
-        {(()=>{
+        {/* Toss & Playing XI card — only shown when match is actually LIVE */}
+        {liveNow2&&(()=>{
           const xiAvailable=matchInfo&&Object.keys(matchInfo.players||{}).length>0;
-          // Allow re-fetch if we have toss but no XI yet (match may have just started)
-          const canRefetch=canFetch&&matchInfo&&!xiAvailable&&matchInfoFetchCount.current<4;
-          const showFetchBtn=canFetch&&(!matchInfo||canRefetch)&&matchInfoFetchCount.current<4;
+          const canRefetch=liveNow2&&matchInfo&&!xiAvailable&&matchInfoFetchCount.current<4;
+          const showFetchBtn=liveNow2&&(!matchInfo||canRefetch)&&matchInfoFetchCount.current<4;
           return(
           <div style={{margin:"12px 14px 8px",background:"linear-gradient(135deg,rgba(99,102,241,0.06),rgba(45,212,191,0.04))",borderRadius:14,border:"1px solid "+th.accent+"25",overflow:"hidden"}}>
             <div style={{padding:"10px 14px 8px",borderBottom:"1px solid "+th.sep,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
@@ -1684,8 +1694,8 @@ export default function App(){
           </div>
           );
         })()}
-        {/* My picks vs Playing XI overlap — only when XI is loaded from scorecard */}
-        {matchInfo&&Object.keys(matchInfo.players||{}).length>0&&sel.length===11&&(
+        {/* My picks vs Playing XI overlap — only when XI is loaded from scorecard and match is LIVE */}
+        {liveNow2&&matchInfo&&Object.keys(matchInfo.players||{}).length>0&&sel.length===11&&(
           <div style={{margin:"0 14px 12px",...s.card({padding:"11px 13px"})}}>
             <div style={{fontSize:10,color:th.t3,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:8}}>Your XI vs Playing XI</div>
             <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
@@ -1871,69 +1881,6 @@ export default function App(){
             })}
           </div>
         )}
-
-        {/* ── Match Info — toss + playing XI (fetched in toss window) ── */}
-        {league&&(()=>{
-          const lm=SC.find(s=>s.m===league.matchId);
-          if(!lm)return null;
-          // Toss window: 35min before match start to 10min after
-          const msSec=startUTC(lm).getTime();
-          const now=Date.now();
-          const inTossWindow=now>=msSec-35*60*1000&&now<=msSec+10*60*1000;
-          const matchLive3=isActuallyLive(lm);
-          const showFetchBtn=(inTossWindow||matchLive3)&&!matchInfo&&matchInfoFetchCount.current<2;
-          if(!matchInfo&&!showFetchBtn)return null;
-          return(
-            <div style={{margin:"8px 14px 4px",background:"linear-gradient(135deg,rgba(99,102,241,0.06),rgba(45,212,191,0.04))",borderRadius:14,border:"1px solid "+th.accent+"25",overflow:"hidden"}}>
-              <div style={{padding:"10px 14px 8px",borderBottom:"1px solid "+th.sep,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-                <div style={{display:"flex",alignItems:"center",gap:8}}>
-                  <span style={{fontSize:14}}>🪙</span>
-                  <div>
-                    <div style={{fontSize:12,fontWeight:700,color:th.t1}}>Toss & Playing XI</div>
-                    <div style={{fontSize:10,color:th.t3}}>{lm.t1} vs {lm.t2} · {lm.d}</div>
-                  </div>
-                </div>
-                {showFetchBtn&&<button onClick={()=>fetchMatchInfo(lm.t1,lm.t2,matchIdRef.current)} disabled={matchInfoFetching}
-                  style={{background:th.accent,color:"#fff",border:"none",borderRadius:8,padding:"5px 12px",fontSize:11,fontWeight:700,cursor:"pointer",opacity:matchInfoFetching?0.6:1}}>
-                  {matchInfoFetching?"Fetching...":"Fetch Toss"}
-                </button>}
-                {matchInfoFetchCount.current>=2&&!matchInfo&&<span style={{fontSize:10,color:th.t3}}>Max fetches used</span>}
-              </div>
-              {matchInfo&&(()=>{
-                const tw=matchInfo.tossWinner||"";
-                const tc=matchInfo.tossChoice||"";
-                const teamKeys=Object.keys(matchInfo.players||{});
-                return(
-                  <div style={{padding:"10px 14px"}}>
-                    {tw&&<div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10,padding:"8px 12px",background:th.warnBg,borderRadius:10,border:"1px solid "+th.warn+"25"}}>
-                      <span style={{fontSize:16}}>🪙</span>
-                      <div>
-                        <div style={{fontSize:12,fontWeight:700,color:th.warn}}>{tw.split(" ").slice(-2).join(" ")} won the toss</div>
-                        <div style={{fontSize:11,color:th.t2}}>Chose to <span style={{fontWeight:700,color:th.t1}}>{tc}</span> first</div>
-                      </div>
-                    </div>}
-                    {teamKeys.slice(0,2).map(teamName=>{
-                      const players=matchInfo.players[teamName]||[];
-                      const tCode=Object.keys(TC).find(k=>teamName.toLowerCase().includes(k.toLowerCase()))||null;
-                      const tC=tCode?TC[tCode]:"#64748b";
-                      return(
-                        <div key={teamName} style={{marginBottom:8}}>
-                          <div style={{fontSize:10,fontWeight:700,color:tC,textTransform:"uppercase",letterSpacing:"1px",marginBottom:5}}>{teamName.split(" ").slice(-2).join(" ")} Playing XI</div>
-                          <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
-                            {players.slice(0,11).map(p=>(
-                              <span key={p.id||p.name} style={{background:th.card2,border:"1px solid "+th.brd,borderRadius:6,padding:"3px 8px",fontSize:10,color:th.t1,fontWeight:500}}>{(p.name||"").split(" ").slice(-1)[0]}</span>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })}
-                    <div style={{fontSize:9,color:th.t3,marginTop:4}}>Fetched {matchInfoFetchCount.current}/2 times · cached until next session</div>
-                  </div>
-                );
-              })()}
-            </div>
-          );
-        })()}
 
         {/* Upcoming / live matches — one-click join */}
         <div style={{padding:"10px 14px 4px"}}><span style={{fontSize:11,color:th.t3,fontWeight:600}}>TAP TO JOIN MATCH LEAGUE</span></div>
@@ -2340,231 +2287,257 @@ export default function App(){
       );
     }
 
-    /* Determine featured match for standings */
-    const featuredMatch=getFeaturedMatch();
-    const featuredCode=featuredMatch?pubLeagueCode(featuredMatch.m):null;
-    const showLeague=league||(featuredCode?null:null); // use loaded league
-    const matchStarted=featuredMatch?isStarted(featuredMatch):false;
-
-    /* No featured match + no league */
-    if(!league&&!featuredMatch)return(
-      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72,display:"flex",flexDirection:"column"}}>
-        {s.hdr("Standings","League Leaderboard",null,s.nightBtn())}
-        <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"32px 24px",textAlign:"center"}}>
-          <div style={{fontSize:48,marginBottom:16}}>📊</div>
-          <div style={{fontSize:16,fontWeight:700,color:th.t1,marginBottom:8}}>Season not started</div>
-          <div style={{fontSize:13,color:th.t2,marginBottom:20}}>Build a team and join a league in the League tab.</div>
-          <button onClick={()=>setTab(1)} style={s.btn(th.accent,{padding:"11px 24px"})}>Go to Leagues</button>
+    /* ── All-leagues standings with collapse/expand ── */
+    if(allLocalLeagues.length===0&&!league){
+      return(
+        <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72,display:"flex",flexDirection:"column"}}>
+          {s.hdr("Standings","All Leagues",null,s.nightBtn())}
+          <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"32px 24px",textAlign:"center"}}>
+            <div style={{fontSize:48,marginBottom:16}}>📊</div>
+            <div style={{fontSize:16,fontWeight:700,color:th.t1,marginBottom:8}}>No leagues yet</div>
+            <div style={{fontSize:13,color:th.t2,marginBottom:20}}>Build a team and join a league in the League tab.</div>
+            <button onClick={()=>setTab(1)} style={s.btn(th.accent,{padding:"11px 24px"})}>Go to Leagues</button>
+          </div>
         </div>
-      </div>
-    );
+      );
+    }
 
-    /* No personal league yet — nudge */
-    if(!league)return(
-      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72,display:"flex",flexDirection:"column"}}>
-        {s.hdr("Standings","League Leaderboard",null,s.nightBtn())}
-        {featuredMatch&&<div style={{padding:"16px 14px",textAlign:"center"}}>
-          <div style={{fontSize:13,color:th.t2,marginBottom:4}}>{featuredMatch.t1} vs {featuredMatch.t2} · {featuredMatch.d}</div>
-          <div style={{fontSize:28,fontWeight:900,color:th.warn}}>{isActuallyLive(featuredMatch)?"LIVE NOW":isCompleted(featuredMatch)?"Done · "+featuredMatch.d:fmtStart(featuredMatch)}</div>
-          <div style={{fontSize:12,color:th.t2,marginTop:6,marginBottom:16}}>Join the public league to see standings here.</div>
-          <button onClick={()=>setTab(1)} style={s.btn(th.accent,{padding:"11px 24px"})}>Join Match League</button>
-        </div>}
-      </div>
-    );
+    // Merge allLocalLeagues with the active league (active league has full team data incl. selected[])
+    const mergedLeagues=(()=>{
+      const byCode=new Map((allLocalLeagues||[]).map(l=>[l.code,l]));
+      if(league&&!byCode.has(league.code)){byCode.set(league.code,league);}
+      return [...byCode.values()];
+    })();
 
-    /* Standings board */
-    const leagueRanked2=[...league.teams].sort((a,b)=>b.points-a.points);
-    const myRank2=leagueRanked2.findIndex(t=>t.ownerName===myOwnerName)+1;
-    const spotsLeft=Math.max(0,league.maxTeams-league.teams.length);
+    // Sort: live first → upcoming/today → done most recent
+    const sortedStandings=[...mergedLeagues].sort((a,b)=>{
+      const aM=SC.find(s=>s.m===a.matchId),bM=SC.find(s=>s.m===b.matchId);
+      const aLive=aM?isActuallyLive(aM):false,bLive=bM?isActuallyLive(bM):false;
+      if(aLive!==bLive)return aLive?-1:1;
+      const aDone=aM?isCompleted(aM):false,bDone=bM?isCompleted(bM):false;
+      if(!aDone&&bDone)return -1;if(aDone&&!bDone)return 1;
+      return (b.createdAt||0)-(a.createdAt||0);
+    });
+
+    const rankG=["linear-gradient(135deg,#FFD700,#FFA500)","linear-gradient(135deg,#C0C0C0,#A0A0A0)","linear-gradient(135deg,#CD7F32,#A0522D)"];
     const rankC=["#FCD34D","#9CA3AF","#CD7F32"];
-    const lMatch=SC.find(s=>s.m===league.matchId);
-    const lStarted=lMatch?isStarted(lMatch):false;
+
     return(
-      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
+      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:80}}>
         {lgLoading&&<Overlay msg="Refreshing..."/>}
-        <div style={{background:"#0D1117",padding:"12px 14px"}}>
-          <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}>
-            <div style={{flex:1}}>
-              <div style={{fontSize:14,fontWeight:700,color:"#E6EDF3"}}>{league.name}</div>
-              <div style={{fontSize:10,color:"#8B949E"}}>{league.matchTitle}</div>
-            </div>
-            {myRank2>0&&<div style={{background:"rgba(252,211,77,0.1)",borderRadius:8,padding:"5px 10px",textAlign:"center"}}>
-              <div style={{fontSize:18,fontWeight:900,color:rankC[myRank2-1]||"#8B949E",lineHeight:1}}>#{myRank2}</div>
-              <div style={{fontSize:9,color:"#484F58"}}>My rank</div>
-            </div>}
-          </div>
-          <div style={{background:"rgba(255,255,255,0.04)",border:"1px solid rgba(255,255,255,0.07)",borderRadius:10,padding:"8px 12px",display:"flex",alignItems:"center",gap:10}}>
-            <div style={{flex:1}}>
-              <div style={{fontSize:9,color:"#484F58",textTransform:"uppercase",letterSpacing:"1px",marginBottom:2}}>League Code</div>
-              <div style={{fontFamily:"'DM Mono',monospace",fontSize:16,fontWeight:800,color:"#E6EDF3",letterSpacing:"3px"}}>{league.code}</div>
-            </div>
-            <button onClick={()=>copyText(getShareLink(league),"lkb")} style={{background:copied==="lkb"?"rgba(45,212,191,0.15)":"rgba(255,255,255,0.07)",border:"none",borderRadius:6,padding:"5px 10px",color:copied==="lkb"?"#2DD4BF":"#8B949E",fontSize:10,fontWeight:600,cursor:"pointer"}}>{copied==="lkb"?"Copied!":"Share Link"}</button>
-            <button onClick={refreshLeague} style={{background:"rgba(255,255,255,0.07)",border:"none",borderRadius:6,padding:"5px 8px",color:"#8B949E",fontSize:12,cursor:"pointer"}}>↻</button>
-            {league.createdBy===myOwnerName&&(
-              confirmDelete?(
-                <div style={{display:"flex",gap:4}}>
-                  <button onClick={async()=>{try{await localStorage.delete("lg_"+league.code,true);}catch{}try{await localStorage.delete("lg_"+league.code);}catch{}delete LR[league.code];setLeague(null);await ST.setVal("activeLeagueCode",null);setConfirmDelete(false);setTab(1);}} style={{background:"rgba(248,113,113,0.2)",border:"none",borderRadius:6,padding:"4px 8px",color:"#F87171",fontSize:9,fontWeight:700,cursor:"pointer"}}>Delete</button>
-                  <button onClick={()=>setConfirmDelete(false)} style={{background:"rgba(255,255,255,0.07)",border:"none",borderRadius:6,padding:"4px 8px",color:"#8B949E",fontSize:9,cursor:"pointer"}}>Cancel</button>
+        {s.hdr("Standings","All Leagues",null,s.nightBtn())}
+
+        {sortedStandings.map(lg=>{
+          const isActive=league?.code===lg.code;
+          const fullLg=isActive?league:null;
+          const lgMatch=SC.find(s=>s.m===lg.matchId);
+          const isLive=lgMatch?isActuallyLive(lgMatch):false;
+          const isDone=lgMatch?isCompleted(lgMatch):false;
+          const isExpanded=expandedLeagues.has(lg.code);
+          const teams=[...(fullLg?.teams||lg.teams||[])].sort((a,b)=>b.points-a.points);
+          const myRankInThis=teams.findIndex(t=>t.ownerName===myOwnerName)+1;
+          const lStarted=lgMatch?isStarted(lgMatch):false;
+          const spotsLeft=fullLg?Math.max(0,fullLg.maxTeams-fullLg.teams.length):0;
+          const toggleExpand=(e)=>{e.stopPropagation();setExpandedLeagues(prev=>{const n=new Set(prev);n.has(lg.code)?n.delete(lg.code):n.add(lg.code);return n;});};
+
+          return(
+            <div key={lg.code} style={{margin:"0 14px 10px"}}>
+              {/* ─── Card header (always visible) ─── */}
+              <div onClick={toggleExpand} style={{...s.card({padding:"12px 14px",cursor:"pointer",
+                border:"1.5px solid "+(isLive?"rgba(45,212,191,0.35)":isActive?th.accent+"50":isDone?"rgba(139,92,246,0.2)":th.brd),
+                background:isLive?"rgba(45,212,191,0.04)":isActive?th.accentBg:"transparent",
+                borderRadius:isExpanded?"12px 12px 0 0":12})}}>
+                <div style={{display:"flex",alignItems:"center",gap:10}}>
+                  <div style={{flex:1,minWidth:0}}>
+                    <div style={{display:"flex",alignItems:"center",gap:4,flexWrap:"wrap",marginBottom:3}}>
+                      {isActive&&<span style={{fontSize:8,background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontWeight:700}}>ACTIVE</span>}
+                      {isLive&&<span style={{fontSize:8,background:th.successBg,color:th.success,borderRadius:3,padding:"1px 5px",fontWeight:700}}>🟢 LIVE</span>}
+                      {isDone&&<span style={{fontSize:8,background:"rgba(139,92,246,0.15)",color:"#A78BFA",borderRadius:3,padding:"1px 5px",fontWeight:700}}>DONE</span>}
+                      {!isLive&&!isDone&&lgMatch&&<span style={{fontSize:8,background:th.card2,color:th.t3,borderRadius:3,padding:"1px 5px",fontWeight:600}}>UPCOMING</span>}
+                    </div>
+                    <div style={{fontSize:13,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{lg.name||lg.code}</div>
+                    <div style={{fontSize:10,color:th.t2,marginTop:1}}>
+                      {lgMatch?lgMatch.t1+" vs "+lgMatch.t2:lg.matchTitle||lg.code}
+                      {" · "}{teams.length} teams
+                      {myRankInThis>0&&<span style={{color:th.accent,fontWeight:600}}> · #{myRankInThis} rank</span>}
+                    </div>
+                    {teams[0]?.points>0&&<div style={{fontSize:9,color:"#FCD34D",marginTop:2}}>🏆 {teams[0].teamName||teams[0].ownerName} · {teams[0].points}pts</div>}
+                  </div>
+                  <div style={{display:"flex",alignItems:"center",gap:6,flexShrink:0}}>
+                    {isActive&&isLive&&<button onClick={e=>{e.stopPropagation();refreshLeague();}} style={{background:"rgba(45,212,191,0.1)",border:"1px solid rgba(45,212,191,0.25)",borderRadius:6,padding:"3px 8px",color:th.success,fontSize:12,cursor:"pointer",fontWeight:700}}>↻</button>}
+                    <span style={{fontSize:13,color:th.t3,userSelect:"none"}}>{isExpanded?"▲":"▼"}</span>
+                  </div>
                 </div>
-              ):(
-                <button onClick={()=>setConfirmDelete(true)} style={{background:"transparent",border:"none",borderRadius:6,padding:"5px 6px",color:"rgba(248,113,113,0.5)",fontSize:14,cursor:"pointer"}}>🗑</button>
-              )
-            )}
-          </div>
-        </div>
-        {/* Status strip + countdown */}
-        <div style={{background:th.card,borderBottom:"1px solid "+th.sep}}>
-          <div style={{padding:"7px 14px",display:"flex"}}>
-            {[[league.teams.length,"Teams"],[lStarted?isCompleted(lMatch)?"Done":"Locked":"Open","Status"],[lMatch?dispT(lMatch):"","Kickoff"],[lMatch?lMatch.d:"","Date"]].map(([v,l])=>(
-              <div key={l} style={{flex:1,textAlign:"center"}}>
-                <div style={{fontSize:12,fontWeight:700,color:l==="Status"&&lStarted&&!isCompleted(lMatch)?"#F87171":l==="Status"&&isCompleted(lMatch)?"#A78BFA":l==="Status"?th.success:th.t1}}>{v}</div>
-                <div style={{fontSize:9,color:th.t3,marginTop:1}}>{l}</div>
+              </div>
+
+              {/* ─── Expanded content ─── */}
+              {isExpanded&&(
+                <div style={{border:"1.5px solid "+(isLive?"rgba(45,212,191,0.35)":isActive?th.accent+"50":isDone?"rgba(139,92,246,0.2)":th.brd),borderTop:"1px solid "+th.sep,borderRadius:"0 0 12px 12px",overflow:"hidden"}}>
+                  {/* Status strip — only for active league */}
+                  {isActive&&fullLg&&lgMatch&&(
+                    <div style={{background:th.card,padding:"6px 14px",display:"flex",gap:0,borderBottom:"1px solid "+th.sep}}>
+                      {[[fullLg.teams.length,"Teams"],[lStarted?isDone?"Done":"Locked":"Open","Status"],[lgMatch?dispT(lgMatch):"","Kickoff"],[lgMatch?lgMatch.d:"","Date"]].map(([v,l])=>(
+                        <div key={l} style={{flex:1,textAlign:"center"}}>
+                          <div style={{fontSize:11,fontWeight:700,color:l==="Status"&&lStarted&&!isDone?"#F87171":l==="Status"&&isDone?"#A78BFA":l==="Status"?th.success:th.t1}}>{v}</div>
+                          <div style={{fontSize:8,color:th.t3}}>{l}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {/* Countdown — only for active upcoming */}
+                  {isActive&&lgMatch&&!lStarted&&stdCountdown!==null&&stdCountdown>0&&(
+                    <div style={{background:"rgba(252,211,77,0.06)",borderBottom:"1px solid rgba(252,211,77,0.12)",padding:"7px 14px",display:"flex",alignItems:"center",gap:10}}>
+                      <div style={{flex:1}}>
+                        <div style={{fontSize:9,color:th.warn,fontWeight:700,textTransform:"uppercase",letterSpacing:"1px",marginBottom:2}}>Starts in</div>
+                        <div style={{fontFamily:"'DM Mono',monospace",fontSize:18,fontWeight:800,color:th.warn,letterSpacing:"2px",lineHeight:1}}>
+                          {stdCountdown>3600
+                            ?Math.floor(stdCountdown/3600)+"h "+String(Math.floor((stdCountdown%3600)/60)).padStart(2,"0")+"m"
+                            :String(Math.floor(stdCountdown/60)).padStart(2,"0")+":"+String(stdCountdown%60).padStart(2,"0")}
+                        </div>
+                      </div>
+                      <div style={{textAlign:"right"}}>
+                        <div style={{fontSize:10,color:th.t2}}>{lgMatch.t1} vs {lgMatch.t2}</div>
+                      </div>
+                    </div>
+                  )}
+                  {/* Live status strip */}
+                  {lgMatch&&isLive&&(
+                    <div style={{background:"rgba(45,212,191,0.06)",borderBottom:"1px solid rgba(45,212,191,0.12)",padding:"6px 14px",display:"flex",alignItems:"center",gap:8}}>
+                      <div style={{width:6,height:6,borderRadius:"50%",background:th.success,boxShadow:"0 0 6px "+th.success}}/>
+                      <div style={{fontSize:10,color:th.success,fontWeight:600}}>Live · standings refresh as scores come in</div>
+                    </div>
+                  )}
+                  {/* Match done strip */}
+                  {lgMatch&&isDone&&(
+                    <div style={{background:"rgba(139,92,246,0.06)",borderBottom:"1px solid rgba(139,92,246,0.12)",padding:"6px 14px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                      <div style={{fontSize:10,color:"#A78BFA",fontWeight:600}}>Match complete · final points</div>
+                      {isActive&&<button onClick={fetchAndUpdateMyPoints} disabled={sfLoading} style={{background:"rgba(139,92,246,0.15)",border:"1px solid rgba(139,92,246,0.25)",borderRadius:6,padding:"3px 10px",color:"#A78BFA",fontSize:10,cursor:"pointer",fontWeight:700}}>{sfLoading?"⏳":"⚡ Score"}</button>}
+                    </div>
+                  )}
+                  {/* sfMsg — only for active */}
+                  {isActive&&sfMsg&&<div style={{margin:"6px 14px 0",padding:"6px 10px",background:sfMsg.startsWith("✓")?th.successBg:"rgba(248,113,113,0.07)",border:"1px solid "+(sfMsg.startsWith("✓")?th.success+"30":"rgba(248,113,113,0.2)"),borderRadius:7,fontSize:10,color:sfMsg.startsWith("✓")?th.success:"#F87171",fontWeight:600,textAlign:"center"}}>{sfMsg}</div>}
+                  {/* Compare bar — only for active */}
+                  {isActive&&compareSelected.length===2&&(
+                    <div style={{padding:"6px 14px"}}>
+                      <button onClick={()=>{
+                        const leagueRankedX=[...(fullLg?.teams||[])].sort((a,b)=>b.points-a.points);
+                        const[aName,bName]=compareSelected;
+                        const teamA=leagueRankedX.find(t=>t.ownerName===aName);
+                        const teamB=leagueRankedX.find(t=>t.ownerName===bName);
+                        if(teamA&&teamB){setCompareTeams({teamA,teamB});setCompareSelected([]);}
+                      }} style={s.btn("#7C3AED",{width:"100%",padding:"8px",fontSize:11})}>
+                        ⚔ Compare: {compareSelected[0]} vs {compareSelected[1]}
+                      </button>
+                    </div>
+                  )}
+                  {isActive&&compareSelected.length>0&&<div style={{padding:"2px 14px 4px",display:"flex",justifyContent:"flex-end"}}>
+                    <button onClick={()=>setCompareSelected([])} style={{background:"transparent",border:"none",color:th.t3,fontSize:10,cursor:"pointer"}}>☐ Clear ({compareSelected.length}/2)</button>
+                  </div>}
+                  {/* Leaderboard */}
+                  <div style={{padding:"6px 14px 8px"}}>
+                    {teams.map((team,i)=>{
+                      const isMe=team.ownerName===myOwnerName;
+                      const rc2=rankC[i]||th.t3;
+                      const isWinner=i===0&&isDone&&team.points>0;
+                      const isSelected=isActive&&compareSelected.includes(team.ownerName);
+                      return(
+                        <div key={team.ownerName+i}
+                          onClick={()=>{if(isActive&&(lStarted||isMe))setDrillTeam(team);}}
+                          style={{display:"flex",alignItems:"center",gap:8,padding:"8px 10px",marginBottom:4,
+                            background:isMe?th.accentBg:th.card,borderRadius:10,
+                            border:"1.5px solid "+(isSelected?"#A78BFA":isMe?th.accent+"50":isWinner?"rgba(255,215,0,0.25)":th.brd),
+                            cursor:isActive&&(lStarted||isMe)?"pointer":"default",position:"relative",overflow:"hidden"}}>
+                          {i<3&&<div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:rankG[i],opacity:0.9}}/>}
+                          <div style={{width:22,height:22,borderRadius:"50%",flexShrink:0,background:i<3?rankG[i]:th.card2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:800,color:i<3?"#1a1a1a":th.t3,marginLeft:4}}>
+                            {isWinner?"🏆":i+1}
+                          </div>
+                          <div style={{width:24,height:24,borderRadius:"50%",flexShrink:0,background:rc2+"25",border:"1.5px solid "+rc2+"50",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:rc2}}>
+                            {(team.ownerName||"?").charAt(0).toUpperCase()}
+                          </div>
+                          <div style={{flex:1,minWidth:0}}>
+                            <div style={{fontSize:11,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+                              {team.teamName||team.ownerName}
+                              {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"0 4px",fontSize:7,fontWeight:800,marginLeft:5}}>YOU</span>}
+                            </div>
+                            <div style={{fontSize:9,color:th.t3}}>
+                              {team.ownerName}{team.captain?<span> · <span style={{color:th.warn}}>C: {team.captain?.split(" ").pop()}</span></span>:null}
+                            </div>
+                          </div>
+                          <div style={{textAlign:"right",flexShrink:0}}>
+                            <div style={{fontSize:18,fontWeight:900,color:isWinner?"#FFD700":isMe?th.accent:th.success,lineHeight:1}}>{team.points}</div>
+                            <div style={{fontSize:8,color:th.t3}}>pts</div>
+                          </div>
+                          {isActive&&(team.selected||[]).length>0&&lStarted&&(
+                            <button onClick={e=>{e.stopPropagation();setDrillTeam(team);}}
+                              style={{background:th.accent+"20",color:th.accent,border:"1px solid "+th.accent+"30",borderRadius:5,padding:"3px 7px",fontSize:9,cursor:"pointer",fontWeight:700,flexShrink:0}}>XI</button>
+                          )}
+                          {isActive&&(team.selected||[]).length>0&&!lStarted&&<span style={{fontSize:8,color:th.t3,flexShrink:0}}>🔒</span>}
+                          {isActive&&<button
+                            onClick={e=>{e.stopPropagation();setCompareSelected(prev=>prev.includes(team.ownerName)?prev.filter(n=>n!==team.ownerName):prev.length<2?[...prev,team.ownerName]:prev);}}
+                            style={{width:18,height:18,borderRadius:4,border:"1.5px solid "+(isSelected?th.accent:th.t3+"50"),background:isSelected?th.accent:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,color:"#fff",fontSize:10,fontWeight:700,padding:0}}>
+                            {isSelected?"✓":""}
+                          </button>}
+                        </div>
+                      );
+                    })}
+                    {isActive&&spotsLeft>0&&fullLg?.maxTeams<500&&Array.from({length:Math.min(2,spotsLeft)}).map((_,i)=>(
+                      <div key={"e"+i} style={{padding:"8px 10px",marginBottom:4,borderRadius:10,border:"1.5px dashed "+th.brd,opacity:0.3,display:"flex",alignItems:"center",gap:8}}>
+                        <div style={{width:22,height:22,borderRadius:"50%",background:th.card2,flexShrink:0}}/>
+                        <div style={{fontSize:10,color:th.t3,fontStyle:"italic"}}>Waiting for player...</div>
+                      </div>
+                    ))}
+                  </div>
+                  {/* Footer — only for active live league */}
+                  {isActive&&fullLg&&(isLive||lStarted)&&(
+                    <div style={{padding:"8px 14px 12px",background:th.card,borderTop:"1px solid "+th.sep}}>
+                      <button onClick={fetchAndUpdateMyPoints} disabled={sfLoading}
+                        style={{...s.btn(sfLoading?"#374151":th.success,{width:"100%",padding:"10px",fontSize:12,marginBottom:6,opacity:sfLoading?0.7:1})}}>
+                        {sfLoading?"🔄 Fetching scores...":"⚡ Fetch My Points Now"}
+                      </button>
+                      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+                        <button onClick={()=>copyText(getShareLink(fullLg),"lf2")} style={{...s.btnOut(copied==="lf2"?th.success:th.accent,{padding:"7px",fontSize:10}),color:copied==="lf2"?th.success:th.accent}}>{copied==="lf2"?"✓ Copied!":"Share Link"}</button>
+                        {myOwnerName&&<button onClick={()=>{try{const base=window.location.href.split("?")[0];copyText(base+"?join="+fullLg.code+"&owner="+encodeURIComponent(myOwnerName),"pwa");}catch{}}}
+                          style={{...s.btnOut(copied==="pwa"?"#10B981":th.t3,{padding:"7px",fontSize:10}),color:copied==="pwa"?"#10B981":th.t3}}>{copied==="pwa"?"✓ Copied!":"📱 Home Screen"}</button>}
+                      </div>
+                    </div>
+                  )}
+                  {/* League code strip for active */}
+                  {isActive&&fullLg&&(
+                    <div style={{padding:"6px 14px 10px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
+                      <span style={{fontFamily:"'DM Mono',monospace",fontSize:14,fontWeight:800,color:th.t2,letterSpacing:"3px"}}>{fullLg.code}</span>
+                      <button onClick={()=>copyText(getShareLink(fullLg),"lkb")} style={{background:th.card2,border:"none",borderRadius:6,padding:"4px 10px",color:copied==="lkb"?th.success:th.t3,fontSize:10,fontWeight:600,cursor:"pointer"}}>{copied==="lkb"?"Copied!":"Share"}</button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {/* Archive list — past manually-archived leagues */}
+        {archiveList.length>0&&(
+          <div style={{margin:"4px 14px 0"}}>
+            <div style={{fontSize:9,fontWeight:700,color:th.t3,textTransform:"uppercase",letterSpacing:"1px",marginBottom:6}}>ARCHIVED RESULTS</div>
+            {[...archiveList].sort((a,b)=>b.archivedAt-a.archivedAt).map(arc=>(
+              <div key={arc.leagueCode} onClick={()=>setArchiveView(arc)}
+                style={{...s.card({marginBottom:8,padding:"10px 14px",cursor:"pointer",border:"1px solid "+th.brd})}}>
+                <div style={{display:"flex",alignItems:"center",gap:10}}>
+                  <span style={{fontSize:18,flexShrink:0}}>📦</span>
+                  <div style={{flex:1,minWidth:0}}>
+                    <div style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{arc.name}</div>
+                    <div style={{fontSize:10,color:th.t2,marginTop:1}}>{arc.matchTitle}</div>
+                    <div style={{fontSize:9,color:th.t3,marginTop:1}}>{new Date(arc.archivedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</div>
+                  </div>
+                  {arc.teams?.[0]&&<div style={{textAlign:"right",flexShrink:0}}>
+                    <div style={{fontSize:9,fontWeight:700,color:"#FCD34D"}}>🏆 {arc.teams[0].ownerName}</div>
+                    <div style={{fontSize:14,fontWeight:800,color:th.success}}>{arc.teams[0].points}</div>
+                  </div>}
+                  <span style={{color:th.t3,fontSize:14,flexShrink:0}}>›</span>
+                </div>
               </div>
             ))}
           </div>
-          {/* Countdown banner — only when match hasn't started */}
-          {lMatch&&!lStarted&&stdCountdown!==null&&stdCountdown>0&&(
-            <div style={{background:"rgba(252,211,77,0.07)",borderTop:"1px solid rgba(252,211,77,0.12)",padding:"8px 14px",display:"flex",alignItems:"center",gap:10}}>
-              <div style={{flex:1}}>
-                <div style={{fontSize:9,color:th.warn,fontWeight:700,textTransform:"uppercase",letterSpacing:"1px",marginBottom:3}}>Next match starts in</div>
-                <div style={{fontFamily:"'DM Mono',monospace",fontSize:22,fontWeight:800,color:th.warn,letterSpacing:"2px",lineHeight:1}}>
-                  {stdCountdown>3600
-                    ? Math.floor(stdCountdown/3600)+"h "+String(Math.floor((stdCountdown%3600)/60)).padStart(2,"0")+"m "+String(stdCountdown%60).padStart(2,"0")+"s"
-                    : String(Math.floor(stdCountdown/60)).padStart(2,"0")+":"+String(stdCountdown%60).padStart(2,"0")}
-                </div>
-              </div>
-              <div style={{textAlign:"right"}}>
-                <div style={{fontSize:11,color:th.t2,fontWeight:600}}>{lMatch.t1} vs {lMatch.t2}</div>
-                <div style={{fontSize:10,color:th.t3}}>{dispT(lMatch)} IST · {lMatch.d}</div>
-              </div>
-            </div>
-          )}
-          {/* Match completed banner */}
-          {lMatch&&isCompleted(lMatch)&&(
-            <div style={{background:"rgba(139,92,246,0.07)",borderTop:"1px solid rgba(139,92,246,0.12)",padding:"7px 14px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-              <div style={{fontSize:11,color:"#A78BFA",fontWeight:600}}>Match complete · Tap ⚡ below for final points</div>
-              <span style={{fontSize:10,color:"#A78BFA"}}>Done</span>
-            </div>
-          )}
-          {/* Live banner */}
-          {lMatch&&isActuallyLive(lMatch)&&(
-            <div style={{background:"rgba(45,212,191,0.07)",borderTop:"1px solid rgba(45,212,191,0.12)",padding:"7px 14px",display:"flex",alignItems:"center",gap:8}}>
-              <div style={{width:7,height:7,borderRadius:"50%",background:th.success,boxShadow:"0 0 8px "+th.success,flexShrink:0}}/>
-              <div style={{fontSize:11,color:th.success,fontWeight:600}}>Match live · scores updating every over</div>
-            </div>
-          )}
-        </div>
-        {/* Leaderboard — compact 2-column grid with compare checkboxes */}
-        <div style={{padding:"6px 14px 4px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-          <span style={{fontSize:9,fontWeight:700,color:th.t3,letterSpacing:"1.5px",textTransform:"uppercase"}}>Leaderboard</span>
-          {compareSelected.length>0&&(
-            <button onClick={()=>setCompareSelected([])} style={{background:"transparent",border:"none",color:th.t3,fontSize:10,cursor:"pointer",padding:"2px 6px"}}>
-              ☐ Clear ({compareSelected.length}/2)
-            </button>
-          )}
-        </div>
-        {compareSelected.length===2&&(
-          <div style={{padding:"0 14px 6px"}}>
-            <button onClick={()=>{
-              const [aName,bName]=compareSelected;
-              const teamA=leagueRanked2.find(t=>t.ownerName===aName);
-              const teamB=leagueRanked2.find(t=>t.ownerName===bName);
-              if(teamA&&teamB){setCompareTeams({teamA,teamB});setCompareSelected([]);}
-            }} style={s.btn("#7C3AED",{width:"100%",padding:"9px",fontSize:12})}>
-              ⚔ Compare: {compareSelected[0]} vs {compareSelected[1]}
-            </button>
-          </div>
         )}
-        <div style={{padding:"0 14px 8px"}}>
-          {leagueRanked2.map((team,i)=>{
-            const isMe=team.ownerName===myOwnerName;
-            const rc2=rankC[i]||th.t3;
-            const isWinner=i===0&&isCompleted(lMatch)&&team.points>0;
-            const rankGradients2=["linear-gradient(135deg,#FFD700,#FFA500)","linear-gradient(135deg,#C0C0C0,#A0A0A0)","linear-gradient(135deg,#CD7F32,#A0522D)"];
-            const isSelected=compareSelected.includes(team.ownerName);
-            return(
-              <div key={team.ownerName+i}
-                onClick={()=>{if(lStarted||isMe)setDrillTeam(team);}}
-                style={{
-                  display:"flex",alignItems:"center",gap:10,
-                  padding:"9px 11px",marginBottom:5,
-                  background:isMe?th.accentBg:th.card,
-                  borderRadius:10,
-                  border:"1.5px solid "+(isSelected?"#A78BFA":isMe?th.accent+"50":isWinner?"rgba(255,215,0,0.25)":th.brd),
-                  cursor:(lStarted||isMe)?"pointer":"default",
-                  position:"relative",overflow:"hidden"
-                }}>
-                {/* Left rank bar for top-3 */}
-                {i<3&&<div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:rankGradients2[i],opacity:0.9}}/>}
-                {/* Rank badge */}
-                <div style={{width:24,height:24,borderRadius:"50%",flexShrink:0,background:i<3?rankGradients2[i]:th.card2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:i<3?"#1a1a1a":th.t3,marginLeft:4}}>
-                  {isWinner?"🏆":i+1}
-                </div>
-                {/* Avatar */}
-                <div style={{width:28,height:28,borderRadius:"50%",flexShrink:0,background:rc2+"25",border:"1.5px solid "+rc2+"50",display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:800,color:rc2}}>
-                  {team.ownerName.charAt(0).toUpperCase()}
-                </div>
-                {/* Name + owner */}
-                <div style={{flex:1,minWidth:0}}>
-                  <div style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
-                    {team.teamName}
-                    {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"0 4px",fontSize:7,fontWeight:800,marginLeft:5}}>YOU</span>}
-                  </div>
-                  <div style={{fontSize:9,color:th.t3,marginTop:1}}>
-                    {team.ownerName} · <span style={{color:th.warn}}>C: {team.captain?.split(" ").pop()||"-"}</span>
-                  </div>
-                </div>
-                {/* Points */}
-                <div style={{textAlign:"right",flexShrink:0}}>
-                  <div style={{fontSize:20,fontWeight:900,color:isWinner?"#FFD700":isMe?th.accent:th.success,lineHeight:1}}>{team.points}</div>
-                  <div style={{fontSize:8,color:th.t3,marginTop:1}}>pts</div>
-                </div>
-                {/* XI button */}
-                {(team.selected||[]).length>0&&lStarted&&(
-                  <button onClick={e=>{e.stopPropagation();setDrillTeam(team);}}
-                    style={{background:th.accent+"20",color:th.accent,border:"1px solid "+th.accent+"30",borderRadius:5,padding:"3px 7px",fontSize:9,cursor:"pointer",fontWeight:700,flexShrink:0}}>
-                    XI
-                  </button>
-                )}
-                {(team.selected||[]).length>0&&!lStarted&&(
-                  <span style={{fontSize:8,color:th.t3,flexShrink:0}}>🔒</span>
-                )}
-                {/* Compare checkbox */}
-                <button
-                  onClick={e=>{e.stopPropagation();setCompareSelected(prev=>prev.includes(team.ownerName)?prev.filter(n=>n!==team.ownerName):prev.length<2?[...prev,team.ownerName]:prev);}}
-                  style={{width:20,height:20,borderRadius:4,border:"1.5px solid "+(isSelected?th.accent:th.t3+"60"),background:isSelected?th.accent:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,color:"#fff",fontSize:11,fontWeight:700,padding:0}}>
-                  {isSelected?"✓":""}
-                </button>
-              </div>
-            );
-          })}
-          {spotsLeft>0&&league.maxTeams<500&&Array.from({length:Math.min(2,spotsLeft)}).map((_,i)=>(
-            <div key={"e"+i} style={{padding:"9px 11px",marginBottom:5,borderRadius:10,border:"1.5px dashed "+th.brd,opacity:0.35,display:"flex",alignItems:"center",gap:8}}>
-              <div style={{width:24,height:24,borderRadius:"50%",background:th.card2,flexShrink:0}}/>
-              <div style={{fontSize:10,color:th.t3,fontStyle:"italic"}}>Waiting for player...</div>
-            </div>
-          ))}
-        </div>
-        {/* Footer — always show fetch button + share */}
-        <div style={{padding:"10px 14px 14px",background:th.card,borderTop:"1px solid "+th.sep}}>
-          {sfMsg&&<div style={{marginBottom:8,padding:"7px 12px",background:sfMsg.startsWith("✓")?th.successBg:"rgba(248,113,113,0.07)",border:"1px solid "+(sfMsg.startsWith("✓")?th.success+"30":"rgba(248,113,113,0.2)"),borderRadius:8,fontSize:11,color:sfMsg.startsWith("✓")?th.success:"#F87171",fontWeight:600,textAlign:"center"}}>{sfMsg}</div>}
-          <button
-            onClick={fetchAndUpdateMyPoints}
-            disabled={sfLoading}
-            style={{...s.btn(sfLoading?"#374151":th.success,{width:"100%",padding:"12px",fontSize:13,marginBottom:8,opacity:sfLoading?0.7:1})}}>
-            {sfLoading?"🔄 Fetching real-time scores...":"⚡ Fetch My Points Now"}
-          </button>
-          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:6}}>
-            <button onClick={()=>copyText(getShareLink(league),"lf2")} style={{...s.btnOut(copied==="lf2"?th.success:th.accent,{padding:"8px",fontSize:11}),color:copied==="lf2"?th.success:th.accent}}>{copied==="lf2"?"✓ Copied!":"Share Invite Link"}</button>
-            {myOwnerName&&<button onClick={()=>{
-              try{const base=window.location.href.split("?")[0];const link=base+"?join="+league.code+"&owner="+encodeURIComponent(myOwnerName);copyText(link,"pwa");}catch{}
-            }} style={{...s.btnOut(copied==="pwa"?"#10B981":th.t3,{padding:"8px",fontSize:11}),color:copied==="pwa"?"#10B981":th.t3}}>{copied==="pwa"?"✓ Copied!":"📱 My Home Screen Link"}</button>}
-          </div>
-          <div style={{fontSize:10,color:th.t3,textAlign:"center"}}>
-            Fetches real-time scores · works during and after match
-            {myOwnerName&&<span> · Use "My Home Screen Link" when adding to your phone's home screen</span>}
-          </div>
-        </div>
       </div>
     );
   }
