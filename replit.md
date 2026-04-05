@@ -101,7 +101,9 @@ Dream11-style IPL Fantasy Cricket 2026 app for a private friend group. Single-fi
 - **PostgreSQL tables**: `ipl_store` (key/data/updated_at), `ipl_users` (username/password_hash/created_at), `ipl_sessions` (sid/sess/expire). Key patterns: `league:{code}`, `team:{username}:{matchId}`, `prefs:{username}`, `season:{leagueCode}`, `archivelist:{ownerName}`, `score:{matchId}`.
 - **Tabs**: Team(0), League(1), Match(2), Standings(3), Season(4). Tap Season tab 5× to unlock Diagnostics.
 - **CricAPI integration**: `CRICAPI_KEY` env secret. `cricScore` endpoint for IPL matches. Server-side cache: 2min for matches, 5min for scorecards.
-- **My Leagues quick-switch**: Season tab shows signed-in user bar with Sign Out button. League tab scans for all `ipl_lg_*` localStorage keys to show quick-switch.
+- **My Leagues quick-switch**: Season tab shows signed-in user bar with Sign Out button. League tab fetches `GET /api/leagues/all` for a server-side list of all leagues (cross-device, not localStorage-bound). Falls back to scanning localStorage `ipl_lg_*` keys if server returns empty. Switch button restores `myOwnerName` by matching the current teamName or username against league team entries.
+- **`myOwnerName` boot fix**: At boot, if no league entry matches the auth username, the boot code falls back to matching by `prefs.teamName` / localStorage `ipl_teamName`. This handles pre-auth users whose `ownerName` was their team name (e.g. "Dragonshire") rather than their login username.
+- **`GET /api/leagues/all`**: Returns slim summary of all leagues in `ipl_store` (`league:*` keys). Shape: `{code, name, matchTitle, matchId, teams:[{ownerName,teamName,points}], createdAt}`.
 
 ### `scripts` (`@workspace/scripts`)
 

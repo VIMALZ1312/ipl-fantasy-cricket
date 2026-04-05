@@ -177,4 +177,30 @@ router.get("/archives/:ownerKey", async (req, res) => {
   }
 });
 
+// ── GET /leagues/all — list all leagues from ipl_store ──────────────────────
+// Returns a lightweight summary of all leagues (code, name, matchTitle, teams list).
+// Used by the client to show a server-side My Leagues quick-switch.
+router.get("/leagues/all", async (req, res) => {
+  try {
+    await ready;
+    const rows = await pool.query(
+      "SELECT key, data FROM ipl_store WHERE key LIKE 'league:%' ORDER BY updated_at DESC LIMIT 50"
+    );
+    const leagues = rows.rows.map((r: any) => {
+      const d = r.data as Record<string, any>;
+      return {
+        code: d.code || r.key.replace("league:", ""),
+        name: d.name || d.matchTitle || d.code,
+        matchTitle: d.matchTitle || "",
+        matchId: d.matchId || null,
+        teams: (d.teams || []).map((t: any) => ({ ownerName: t.ownerName, teamName: t.teamName, points: t.points ?? 0 })),
+        createdAt: d.createdAt || 0,
+      };
+    });
+    res.json(leagues);
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
 export default router;

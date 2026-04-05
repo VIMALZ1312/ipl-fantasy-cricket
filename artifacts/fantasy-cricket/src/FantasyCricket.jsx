@@ -553,9 +553,23 @@ export default function App(){
         if(lg){
           setLeague(lg);
           // Restore teamName from: league entry → server prefs → localStorage → default
-          const entry=lg.teams?.find(t=>t.ownerName===username);
-          if(entry?.teamName&&entry.teamName!=="My XI"){
-            setTeamName(entry.teamName);
+          // First try matching by username (new auth flow)
+          let entry=lg.teams?.find(t=>t.ownerName===username);
+          // Fallback: match by saved teamName or prefs teamName (pre-auth users)
+          if(!entry){
+            const savedTN=prefs?.teamName||localStorage.getItem("ipl_teamName")||"";
+            if(savedTN&&savedTN!=="My XI"){
+              entry=lg.teams?.find(t=>t.ownerName===savedTN||t.teamName===savedTN);
+            }
+          }
+          if(entry){
+            // Restore the owner name so league identity is correct
+            if(entry.ownerName&&entry.ownerName!==username){
+              setMyOwnerName(entry.ownerName);
+            }
+            if(entry.teamName&&entry.teamName!=="My XI"){
+              setTeamName(entry.teamName);
+            }
           } else if(prefs?.teamName&&prefs.teamName!=="My XI"){
             setTeamName(prefs.teamName);
           }
@@ -742,20 +756,32 @@ export default function App(){
     return()=>clearTimeout(autoSaveTimer.current);
   },[sel,cap,vc,teamName,match?.m,loggedInUser]);
 
-  /* Scan localStorage for all saved leagues — used in League tab quick-switch */
+  /* Fetch all leagues from server for the quick-switch panel — runs when active league changes */
   useEffect(()=>{
-    try{
-      const found=[];
-      for(let i=0;i<localStorage.length;i++){
-        const k=localStorage.key(i);
-        if(k&&k.startsWith("ipl_lg_")){
-          try{const d=JSON.parse(localStorage.getItem(k));if(d&&d.code)found.push(d);}catch{}
+    (async()=>{
+      try{
+        const r=await api("/api/leagues/all");
+        if(r.ok){
+          const srvLeagues=await r.json();
+          if(Array.isArray(srvLeagues)&&srvLeagues.length>0){
+            setAllLocalLeagues(srvLeagues);
+            return;
+          }
         }
-      }
-      // Sort by most teams first so the richer league shows first
-      found.sort((a,b)=>(b.teams?.length||0)-(a.teams?.length||0));
-      setAllLocalLeagues(found);
-    }catch{}
+      }catch{}
+      // Fallback: scan localStorage for cached leagues
+      try{
+        const found=[];
+        for(let i=0;i<localStorage.length;i++){
+          const k=localStorage.key(i);
+          if(k&&k.startsWith("ipl_lg_")){
+            try{const d=JSON.parse(localStorage.getItem(k));if(d&&d.code)found.push(d);}catch{}
+          }
+        }
+        found.sort((a,b)=>(b.teams?.length||0)-(a.teams?.length||0));
+        setAllLocalLeagues(found);
+      }catch{}
+    })();
   },[league?.code]);
 
   /* Credits */
@@ -1798,14 +1824,16 @@ export default function App(){
         {lgLoading&&<Overlay msg="Joining league..."/>}
         {s.hdr("Leagues","One tap to join any match league",null,s.nightBtn())}
 
-        {/* My Saved Leagues — quick switch between all leagues stored on this device */}
+        {/* My Leagues — all leagues from server (works across devices) */}
         {allLocalLeagues.length>0&&(
           <div style={{margin:"10px 14px 0"}}>
-            <div style={{fontSize:9,fontWeight:700,color:th.t3,textTransform:"uppercase",letterSpacing:"1px",marginBottom:6}}>MY LEAGUES ON THIS DEVICE</div>
+            <div style={{fontSize:9,fontWeight:700,color:th.t3,textTransform:"uppercase",letterSpacing:"1px",marginBottom:6}}>ALL LEAGUES</div>
             {allLocalLeagues.map(lg=>{
               const isActive=league?.code===lg.code;
               const lgMatch=SC.find(s=>s.m===lg.matchId);
               const liveTag=lgMatch&&isActuallyLive(lgMatch);
+              const topPts=lg.teams?.length?Math.max(...lg.teams.map(t=>t.points||0)):0;
+              const leader=lg.teams?.find(t=>(t.points||0)===topPts);
               return(
                 <div key={lg.code} style={{...s.card({padding:"10px 14px",marginBottom:8,border:"1px solid "+(isActive?th.accent+"50":th.brd),background:isActive?th.accentBg:"transparent"})}}>
                   <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
@@ -1816,6 +1844,7 @@ export default function App(){
                       </div>
                       <div style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{lg.name||lg.code}</div>
                       <div style={{fontSize:10,color:th.t2}}>{lgMatch?lgMatch.t1+" vs "+lgMatch.t2:lg.matchTitle||"Unknown match"} · {lg.teams?.length||0} teams</div>
+                      {leader&&topPts>0&&<div style={{fontSize:9,color:th.t3,marginTop:1}}>🏆 {leader.teamName||leader.ownerName} {topPts}pts</div>}
                       <div style={{fontSize:9,color:th.t3,fontFamily:"'DM Mono',monospace",marginTop:1}}>{lg.code}</div>
                     </div>
                     {isActive
@@ -1823,12 +1852,16 @@ export default function App(){
                       :<button
                         onClick={async()=>{
                           try{
-                            await ST.setVal("activeLeagueCode",lg.code);
-                            await LG.save(lg);
                             const fresh=await LG.load(lg.code,true);
-                            setLeague(fresh||lg);
-                            if(fresh?.createdBy)setMyOwner(fresh.createdBy);
-                          }catch(e){setErr("Switch failed: "+e.message);}
+                            const loaded=fresh||lg;
+                            await ST.setVal("activeLeagueCode",lg.code);
+                            setLeague(loaded);
+                            // Restore myOwnerName from the league entry matching current teamName
+                            const tn=teamName||"";
+                            const myEntry=loaded.teams?.find(t=>t.ownerName===loggedInUser||t.ownerName===tn||t.teamName===tn);
+                            if(myEntry?.ownerName)setMyOwnerName(myEntry.ownerName);
+                            setTab(3);
+                          }catch(e){console.error("Switch failed:",e);}
                         }}
                         style={s.btn(th.accent,{padding:"6px 14px",fontSize:11,whiteSpace:"nowrap"})}>Switch →</button>
                     }
