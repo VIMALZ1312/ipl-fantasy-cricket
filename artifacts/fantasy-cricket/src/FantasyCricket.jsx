@@ -255,37 +255,62 @@ function lsSet(k,v){try{localStorage.setItem(k,v);}catch{}}
 function lsGet(k){try{return localStorage.getItem(k);}catch{return null;}}
 function lsDel(k){try{localStorage.removeItem(k);}catch{}}
 function lsKeys(prefix){try{return Object.keys(localStorage).filter(k=>k.startsWith(prefix));}catch{return[];}}
+/* ── Server-first storage — all data persisted in PostgreSQL ──────────── */
+const api=(url,opts={})=>fetch(url,{credentials:"include",...opts,headers:{"Content-Type":"application/json",...(opts.headers||{})}});
 const ST={
+  /* Team selection per match — source of truth: server DB */
   async save(id,data){
-    const v=JSON.stringify(data);
-    lsSet("ipl_fc_"+id,v);
-    try{await localStorage.set("fc_"+id,v);}catch{}
+    try{await api("/api/user/team/"+id,{method:"POST",body:JSON.stringify(data)});}catch{}
+    lsSet("ipl_fc_"+id,JSON.stringify(data)); // local cache
   },
   async load(id){
-    const r=lsGet("ipl_fc_"+id);
-    if(r)try{return JSON.parse(r);}catch{}
-    try{const r2=await localStorage.get("fc_"+id);if(r2?.value)return JSON.parse(r2.value);}catch{}
+    try{
+      const r=await api("/api/user/team/"+id);
+      if(r.ok){const d=await r.json();lsSet("ipl_fc_"+id,JSON.stringify(d));return d;}
+    }catch{}
+    const r=lsGet("ipl_fc_"+id);if(r)try{return JSON.parse(r);}catch{}
     return null;
   },
   async del(id){
+    try{await api("/api/user/team/"+id,{method:"DELETE"});}catch{}
     lsDel("ipl_fc_"+id);
-    try{await localStorage.delete("fc_"+id);}catch{}
   },
+  /* Preferences key/value — source of truth: server DB */
   async setVal(key,val){
+    try{await api("/api/user/prefs",{method:"POST",body:JSON.stringify({[key]:val})});}catch{}
     lsSet("ipl_app_"+key,JSON.stringify({v:val}));
-    try{await localStorage.set("app_"+key,JSON.stringify({v:val}));}catch{}
   },
   async getVal(key,fallback=null){
-    const r=lsGet("ipl_app_"+key);
-    if(r)try{return JSON.parse(r).v;}catch{}
-    try{const r2=await localStorage.get("app_"+key);if(r2?.value)return JSON.parse(r2.value).v;}catch{}
+    const r=lsGet("ipl_app_"+key);if(r)try{return JSON.parse(r).v;}catch{}
     return fallback;
   },
+  /* Load ALL prefs at once from server — call on boot after auth */
+  async loadAllPrefs(){
+    try{
+      const r=await api("/api/user/prefs");
+      if(r.ok){
+        const d=await r.json();
+        // Cache each key in localStorage for offline use
+        for(const[k,v]of Object.entries(d))lsSet("ipl_app_"+k,JSON.stringify({v}));
+        return d;
+      }
+    }catch{}
+    return null;
+  },
+  /* Migrate existing localStorage team data to server (one-time on login) */
+  async migrateLocal(){
+    const ids=lsKeys("ipl_fc_").map(k=>+k.replace("ipl_fc_","")).filter(n=>n>0);
+    for(const id of ids){
+      const d=lsGet("ipl_fc_"+id);
+      if(d)try{await api("/api/user/team/"+id,{method:"POST",body:d});}catch{}
+    }
+  },
   async listMatchIds(){
-    const local=lsKeys("ipl_fc_").map(k=>+k.replace("ipl_fc_","")).filter(n=>n>0);
-    if(local.length)return local;
-    try{const r=await localStorage.list("fc_");return(r?.keys||[]).map(k=>+k.replace("fc_","")).filter(n=>n>0);}catch{}
-    return[];
+    try{
+      const r=await api("/api/user/teams");
+      if(r.ok){const d=await r.json();if(d.matchIds?.length)return d.matchIds;}
+    }catch{}
+    return lsKeys("ipl_fc_").map(k=>+k.replace("ipl_fc_","")).filter(n=>n>0);
   },
 };
 
@@ -344,7 +369,7 @@ const LG={
   async save(lg){
     const v=JSON.stringify(lg);
     // 1. Server-side — cross-device, everyone sees the same data
-    try{await fetch("/api/league/"+lg.code,{method:"POST",headers:{"Content-Type":"application/json"},body:v});}catch{}
+    try{await api("/api/league/"+lg.code,{method:"POST",body:v});}catch{}
     // 2. localStorage — device fallback so app works offline too
     lsSet("ipl_lg_"+lg.code,v);
     // 3. localStorage — Claude artifact env fallback
@@ -360,7 +385,7 @@ const LG={
     }
     // 1. Server-side (always fresh, always cross-device)
     try{
-      const r=await fetch("/api/league/"+k);
+      const r=await api("/api/league/"+k);
       if(r.ok){const d=await r.json();if(d&&d.code){lsSet("ipl_lg_"+k,JSON.stringify(d));LR[k]=d;return d;}}
     }catch{}
     // 2. localStorage fallback
@@ -434,6 +459,11 @@ export default function App(){
   const[loading,setLoading]=useState(false);
   const[loadMsg,setLoadMsg]=useState("");
 
+  /* Auth */
+  const[loggedInUser,setLoggedInUser]=useState(null); // null=checking, ""=not logged in, "NAME"=logged in
+  const[authChecking,setAuthChecking]=useState(true);
+  const[loginForm,setLoginForm]=useState({username:"",password:"",mode:"login",err:"",loading:false});
+
   /* League state (shared across tabs 1+2+3) */
   const[league,setLeague]=useState(null);
   const[myOwnerName,setMyOwnerName]=useState("");
@@ -483,106 +513,91 @@ export default function App(){
   /* ── Boot loader: restore all persisted state on startup ── */
   useEffect(()=>{
     async function boot(){
-      // 1. teamName — try server if localStorage has nothing (cross-device restore)
-      // The lazy useState initializer already read localStorage synchronously.
-      // If it only got "My XI" (default), try the server using the owner name.
-      // 2. Restore saved match IDs
+      // ── Step 0: Check authentication ──────────────────────────────────
+      let username="";
+      try{
+        const meRes=await api("/api/auth/me");
+        if(meRes.ok){
+          const me=await meRes.json();
+          username=me.username||"";
+          setLoggedInUser(username);
+          setMyOwnerName(username);
+        } else {
+          // Not logged in — show login screen, stop boot
+          setLoggedInUser("");
+          setAuthChecking(false);
+          return;
+        }
+      }catch{
+        setLoggedInUser("");
+        setAuthChecking(false);
+        return;
+      }
+      setAuthChecking(false);
+
+      // ── Step 1: Migrate any existing localStorage team data to server ──
+      // (silent, one-time — idempotent since server upserts)
+      ST.migrateLocal().catch(()=>{});
+
+      // ── Step 2: Load all server prefs (activeLeagueCode, teamName, theme) ─
+      const prefs=await ST.loadAllPrefs();
+      const lgCode=prefs?.activeLeagueCode||await ST.getVal("activeLeagueCode")||null;
+
+      // ── Step 3: Restore saved match IDs ─────────────────────────────────
       const ids=await ST.listMatchIds();
       if(ids.length)setSavedIds(ids);
 
-      // 3. Restore active league + owner name FIRST (needed to restore teamName)
-      const lgCode=await ST.getVal("activeLeagueCode");
-      const lgOwner=await ST.getVal("activeOwnerName");
+      // ── Step 4: Restore active league ───────────────────────────────────
       if(lgCode){
         const lg=await LG.load(lgCode);
         if(lg){
           setLeague(lg);
-          if(lgOwner){
-            setMyOwnerName(lgOwner);
-            // Restore teamName: league entry → server prefs → localStorage → default
-            const lsName=localStorage.getItem("ipl_teamName");
-            const entry=lg.teams?.find(t=>t.ownerName===lgOwner);
-            if(entry?.teamName&&entry.teamName!=="My XI"){
-              // League entry is most reliable — always synced to server
-              setTeamName(entry.teamName);
-              try{localStorage.setItem("ipl_teamName",entry.teamName);}catch{}
-            } else if(!lsName||lsName==="My XI"){
-              // Fall back to server prefs
-              try{
-                const pr=await fetch("/api/prefs/teamName_"+encodeURIComponent(lgOwner));
-                if(pr.ok){const pd=await pr.json();if(pd?.teamName&&pd.teamName!=="My XI"){
-                  setTeamName(pd.teamName);
-                  try{localStorage.setItem("ipl_teamName",pd.teamName);}catch{}
-                }}
-              }catch{}
-            }
+          // Restore teamName from: league entry → server prefs → localStorage → default
+          const entry=lg.teams?.find(t=>t.ownerName===username);
+          if(entry?.teamName&&entry.teamName!=="My XI"){
+            setTeamName(entry.teamName);
+          } else if(prefs?.teamName&&prefs.teamName!=="My XI"){
+            setTeamName(prefs.teamName);
           }
         }
       }
 
-      // 4. Scan saved match teams for teamName (last-resort restore when everything else is empty)
+      // ── Step 5: Restore teamName from saved teams if still default ───────
       if(!teamName||teamName==="My XI"){
         const allIds=await ST.listMatchIds();
         for(const id of allIds){
           const t=await ST.load(id);
-          if(t?.teamName&&t.teamName!=="My XI"){
-            setTeamName(t.teamName);
-            try{localStorage.setItem("ipl_teamName",t.teamName);}catch{}
-            break;
-          }
+          if(t?.teamName&&t.teamName!=="My XI"){setTeamName(t.teamName);break;}
         }
       }
 
-      // 5. Load season stats
+      // ── Step 6: Load season stats ────────────────────────────────────────
       const rawStats=await loadSeasonStats(lgCode||null);
       setSeasonStats(computeSeasonStats(rawStats));
 
-      // 6. URL-based invite code + PWA cross-device restore
+      // ── Step 7: URL-based invite link handling ───────────────────────────
       // Safety rule: NEVER overwrite an existing active league from a URL param alone.
       // Only act when:
-      //   A) ?join + ?owner present AND no saved league (PWA/fresh install restore)
       //   B) ?join + ?lg present (explicit share-link invite) AND code differs from saved code
       try{
         const p=new URLSearchParams(window.location.search);
-        const jc=p.get("join"),lgParam=p.get("lg"),ownerParam=p.get("owner");
+        const jc=p.get("join"),lgParam=p.get("lg");
         if(jc&&/^[A-Z0-9]{6}$/i.test(jc)){
           const code=jc.toUpperCase();
-          const savedCode=await ST.getVal("activeLeagueCode");
-          const savedOwner=await ST.getVal("activeOwnerName");
-          const alreadyMember=savedCode===code&&savedOwner;
-          // Case A: PWA restore — URL has owner identity, no local state at all
-          if(ownerParam&&!savedCode&&!savedOwner){
-            const lg=await LG.load(code);
-            if(lg){
-              const entry=lg.teams?.find(t=>t.ownerName===ownerParam);
-              if(entry){
-                setLeague(lg);
-                setMyOwnerName(ownerParam);
-                if(entry.teamName&&entry.teamName!=="My XI"){
-                  setTeamName(entry.teamName);
-                  try{localStorage.setItem("ipl_teamName",entry.teamName);}catch{}
-                }
-                if(entry.selected?.length){setSel(entry.selected);setCap(entry.captain||null);setVC(entry.vc||null);}
-                await ST.setVal("activeLeagueCode",code);
-                await ST.setVal("activeOwnerName",ownerParam);
-              }
-            }
-          } else if(alreadyMember){
-            // User is already in this league — just restore, do NOT wipe their state
+          const alreadyMember=lgCode===code;
+          if(alreadyMember){
             setAutoJoinCode("");
-          } else if(lgParam&&savedCode!==code){
-            // Case B: explicit share-link invite to a different league
+          } else if(lgParam&&lgCode!==code){
+            // Explicit share-link invite to a different league
             setAutoJoinCode(code);
             const d=lgDecode(lgParam);
             if(d&&d.code){
               LR[d.code]=d;LG.save(d);
               setSel([]);setCap(null);setVC(null);
               if(d.matchId){await ST.del(d.matchId);}
-              if(savedCode!==code){setLeague(null);setMyOwnerName("");}
+              if(lgCode!==code){setLeague(null);}
             }
           }
-          // Any other case (e.g. stale ?join without ?lg, different code but user has active league):
-          // do nothing — preserve existing league state
         }
       }catch{}
     }
@@ -710,6 +725,22 @@ export default function App(){
 
   /* Reset match-tab auto-fetch flag when match changes */
   useEffect(()=>{matchTabFetchedRef.current=false;},[league?.matchId]);
+
+  /* Pre-fill league form owner with logged-in username */
+  useEffect(()=>{
+    if(loggedInUser)setLgForm(f=>({...f,owner:f.owner||loggedInUser}));
+  },[loggedInUser]);
+
+  /* Auto-save team to server whenever selection changes — debounced 800ms */
+  const autoSaveTimer=useRef(null);
+  useEffect(()=>{
+    if(!hasBooted.current||!match||!loggedInUser)return;
+    clearTimeout(autoSaveTimer.current);
+    autoSaveTimer.current=setTimeout(()=>{
+      ST.save(match.m,{sel,cap,vc,teamName});
+    },800);
+    return()=>clearTimeout(autoSaveTimer.current);
+  },[sel,cap,vc,teamName,match?.m,loggedInUser]);
 
   /* Scan localStorage for all saved leagues — used in League tab quick-switch */
   useEffect(()=>{
@@ -2717,6 +2748,21 @@ export default function App(){
       <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
         {s.hdr("IPL 2026 Season","Cumulative standings · all matches",null,s.nightBtn())}
 
+        {/* Signed-in account bar */}
+        <div style={{margin:"8px 14px 4px",padding:"9px 13px",background:th.card2,borderRadius:10,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+          <div>
+            <div style={{fontSize:9,color:th.t3,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px"}}>Signed in as</div>
+            <div style={{fontSize:13,fontWeight:800,color:th.t1,letterSpacing:"0.5px"}}>{loggedInUser}</div>
+          </div>
+          <button onClick={async()=>{
+            try{await api("/api/auth/logout",{method:"POST"});}catch{}
+            setLoggedInUser("");
+            setMyOwnerName("");
+            setLeague(null);
+            setLoginForm({username:"",password:"",mode:"login",err:"",loading:false});
+          }} style={{background:"rgba(248,113,113,0.12)",border:"1px solid rgba(248,113,113,0.25)",borderRadius:8,padding:"5px 12px",color:"#F87171",fontSize:11,fontWeight:700,cursor:"pointer"}}>Sign Out</button>
+        </div>
+
         {ranked.length===0&&(
           <div style={{padding:"48px 24px",textAlign:"center"}}>
             <div style={{fontSize:40,marginBottom:12}}>📈</div>
@@ -2809,6 +2855,94 @@ export default function App(){
             })}
           </>}
         </>}
+      </div>
+    );
+  }
+
+  /* ── AUTH CHECKING / LOGIN SCREEN ── */
+  if(authChecking){
+    return(
+      <div style={{...FONT,minHeight:"100vh",background:th.bg,display:"flex",alignItems:"center",justifyContent:"center"}}>
+        <style>{GFONT}</style>
+        <div style={{textAlign:"center",color:th.t2}}>
+          <div style={{fontSize:28,marginBottom:8}}>🏏</div>
+          <div style={{fontSize:13,color:th.t3}}>Loading...</div>
+        </div>
+      </div>
+    );
+  }
+
+  if(!loggedInUser){
+    const isReg=loginForm.mode==="register";
+    async function doAuth(){
+      const u=loginForm.username.trim().toUpperCase();
+      const p=loginForm.password.trim();
+      if(!u||!p){setLoginForm(f=>({...f,err:"Please fill in both fields"}));return;}
+      if(isReg&&u.length<2){setLoginForm(f=>({...f,err:"Name must be at least 2 characters"}));return;}
+      setLoginForm(f=>({...f,loading:true,err:""}));
+      const url=isReg?"/api/auth/register":"/api/auth/login";
+      try{
+        const r=await api(url,{method:"POST",body:JSON.stringify({username:u,password:p})});
+        const d=await r.json();
+        if(!r.ok){setLoginForm(f=>({...f,loading:false,err:d.error||"Failed"}));return;}
+        setLoggedInUser(d.username);
+        setMyOwnerName(d.username);
+        setAuthChecking(false);
+        // Trigger full boot after login
+        hasBooted.current=false;
+        const prefs=await ST.loadAllPrefs();
+        const lgCode=prefs?.activeLeagueCode||null;
+        if(lgCode){const lg=await LG.load(lgCode);if(lg){setLeague(lg);}}
+        const ids=await ST.listMatchIds();
+        if(ids.length)setSavedIds(ids);
+        // Migrate any old localStorage data
+        ST.migrateLocal().catch(()=>{});
+        hasBooted.current=true;
+      }catch(e){setLoginForm(f=>({...f,loading:false,err:"Network error — try again"}));}
+    }
+    return(
+      <div style={{...FONT,minHeight:"100vh",background:th.bg,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"0 24px"}}>
+        <style>{GFONT}</style>
+        <div style={{width:"100%",maxWidth:380}}>
+          <div style={{textAlign:"center",marginBottom:28}}>
+            <div style={{fontSize:40}}>🏏</div>
+            <div style={{fontSize:22,fontWeight:900,color:th.t1,marginTop:8}}>IPL Fantasy 2026</div>
+            <div style={{fontSize:12,color:th.t3,marginTop:4}}>Private league for the squad</div>
+          </div>
+          <div style={{background:th.card,borderRadius:16,padding:"24px 20px",border:"1px solid "+th.brd}}>
+            <div style={{display:"flex",background:th.card2,borderRadius:10,padding:2,marginBottom:20}}>
+              {["login","register"].map(m=>(
+                <button key={m} onClick={()=>setLoginForm(f=>({...f,mode:m,err:""}))}
+                  style={{flex:1,padding:"8px",border:"none",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",
+                    background:loginForm.mode===m?th.accent:"transparent",color:loginForm.mode===m?"#fff":th.t2,transition:"all 0.15s"}}>
+                  {m==="login"?"Sign In":"Register"}
+                </button>
+              ))}
+            </div>
+            {loginForm.err&&<div style={{background:"rgba(248,113,113,0.1)",border:"1px solid rgba(248,113,113,0.3)",borderRadius:8,padding:"8px 12px",color:"#F87171",fontSize:12,marginBottom:14}}>{loginForm.err}</div>}
+            <div style={{marginBottom:12}}>
+              <div style={{fontSize:10,fontWeight:700,color:th.t3,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:5}}>Your Name</div>
+              <input value={loginForm.username} onChange={e=>setLoginForm(f=>({...f,username:e.target.value.toUpperCase()}))}
+                onKeyDown={e=>e.key==="Enter"&&doAuth()}
+                placeholder="e.g. VIMAL"
+                style={{width:"100%",background:th.card2,border:"1px solid "+th.brd,borderRadius:10,padding:"11px 13px",color:th.t1,fontSize:14,fontWeight:700,boxSizing:"border-box",outline:"none",letterSpacing:"1px"}}/>
+            </div>
+            <div style={{marginBottom:20}}>
+              <div style={{fontSize:10,fontWeight:700,color:th.t3,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:5}}>Password</div>
+              <input type="password" value={loginForm.password} onChange={e=>setLoginForm(f=>({...f,password:e.target.value}))}
+                onKeyDown={e=>e.key==="Enter"&&doAuth()}
+                placeholder="Enter password"
+                style={{width:"100%",background:th.card2,border:"1px solid "+th.brd,borderRadius:10,padding:"11px 13px",color:th.t1,fontSize:13,boxSizing:"border-box",outline:"none"}}/>
+            </div>
+            <button onClick={doAuth} disabled={loginForm.loading}
+              style={{width:"100%",background:th.accent,color:"#fff",border:"none",borderRadius:12,padding:"13px",fontSize:14,fontWeight:800,cursor:loginForm.loading?"not-allowed":"pointer",opacity:loginForm.loading?0.7:1}}>
+              {loginForm.loading?"Please wait...":(isReg?"Create Account →":"Sign In →")}
+            </button>
+            {isReg&&<div style={{fontSize:10,color:th.t3,marginTop:12,textAlign:"center",lineHeight:1.5}}>
+              This creates your account for the squad's fantasy league. Use a name your friends will recognise.
+            </div>}
+          </div>
+        </div>
       </div>
     );
   }

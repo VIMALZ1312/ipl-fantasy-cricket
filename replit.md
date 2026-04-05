@@ -91,6 +91,18 @@ Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used b
 
 Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
 
+### `artifacts/fantasy-cricket` (`@workspace/fantasy-cricket`)
+
+Dream11-style IPL Fantasy Cricket 2026 app for a private friend group. Single-file React + Vite app (`src/FantasyCricket.jsx`).
+
+- **Auth**: Username/password login via `bcryptjs`. Sessions via `express-session` + `connect-pg-simple` (sessions stored in `ipl_sessions` PostgreSQL table). Boot calls `/api/auth/me`; unauthenticated → shows login screen; authenticated → shows full app.
+- **Storage**: All data server-side via the API server. `localStorage` is cache-only. `ST` object wraps all API calls. Team data auto-saves via debounced useEffect (800ms).
+- **Key API routes**: `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/logout`, `GET /api/auth/me`, `GET|POST /api/user/team/:matchId`, `GET|POST /api/user/prefs`.
+- **PostgreSQL tables**: `ipl_store` (key/data/updated_at), `ipl_users` (username/password_hash/created_at), `ipl_sessions` (sid/sess/expire). Key patterns: `league:{code}`, `team:{username}:{matchId}`, `prefs:{username}`, `season:{leagueCode}`, `archivelist:{ownerName}`, `score:{matchId}`.
+- **Tabs**: Team(0), League(1), Match(2), Standings(3), Season(4). Tap Season tab 5× to unlock Diagnostics.
+- **CricAPI integration**: `CRICAPI_KEY` env secret. `cricScore` endpoint for IPL matches. Server-side cache: 2min for matches, 5min for scorecards.
+- **My Leagues quick-switch**: Season tab shows signed-in user bar with Sign Out button. League tab scans for all `ipl_lg_*` localStorage keys to show quick-switch.
+
 ### `scripts` (`@workspace/scripts`)
 
 Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
