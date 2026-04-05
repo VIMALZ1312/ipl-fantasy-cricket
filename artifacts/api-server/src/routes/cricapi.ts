@@ -391,6 +391,15 @@ router.get("/cricapi/matchinfo", async (req, res) => {
               players[bowlingTeam].push({ id: bw.bowler?.id || "", name });
             }
           }
+          // Catchers / stumpers are fielders on the bowling team — add them too
+          for (const b of (inn.batting || [])) {
+            const cName: string = b.catcher?.name || "";
+            if (cName && !bowlSeen.has(cName)) {
+              bowlSeen.add(cName);
+              if (!players[bowlingTeam]) players[bowlingTeam] = [];
+              players[bowlingTeam].push({ id: b.catcher?.id || "", name: cName });
+            }
+          }
         }
       }
       if (Object.keys(players).length > 0) xiFromScorecard = true;

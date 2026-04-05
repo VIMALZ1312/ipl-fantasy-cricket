@@ -1660,7 +1660,7 @@ export default function App(){
                           <div style={{fontSize:10,fontWeight:700,color:tC2,textTransform:"uppercase",letterSpacing:"1px"}}>
                             {tName.split(" ").slice(-2).join(" ")}
                           </div>
-                          <div style={{fontSize:9,color:th.t3}}>{players2.length} players</div>
+                          <div style={{fontSize:9,color:players2.length<11&&liveNow2?th.warn:th.t3}}>{players2.length}/11{players2.length<11&&liveNow2?" · live, updating":""}</div>
                         </div>
                         <div style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:"3px 6px"}}>
                           {players2.map((p,idx)=>{
@@ -1679,7 +1679,9 @@ export default function App(){
                     );
                   })}
                   {teamKeys2.length>0&&matchInfo.xiFromScorecard&&(
-                    <div style={{marginTop:8,fontSize:9,color:th.t3,textAlign:"center"}}>Sourced from live scorecard · green = in your XI</div>
+                    <div style={{marginTop:8,fontSize:9,color:th.t3,textAlign:"center"}}>
+                      {liveNow2?"Live scorecard · count increases as match progresses · ":"Sourced from scorecard · "}green = in your XI
+                    </div>
                   )}
                 </div>
               );
@@ -1833,54 +1835,6 @@ export default function App(){
       <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
         {lgLoading&&<Overlay msg="Joining league..."/>}
         {s.hdr("Leagues","One tap to join any match league",null,s.nightBtn())}
-
-        {/* My Leagues — all leagues from server (works across devices) */}
-        {allLocalLeagues.length>0&&(
-          <div style={{margin:"10px 14px 0"}}>
-            <div style={{fontSize:9,fontWeight:700,color:th.t3,textTransform:"uppercase",letterSpacing:"1px",marginBottom:6}}>ALL LEAGUES</div>
-            {allLocalLeagues.map(lg=>{
-              const isActive=league?.code===lg.code;
-              const lgMatch=SC.find(s=>s.m===lg.matchId);
-              const liveTag=lgMatch&&isActuallyLive(lgMatch);
-              const topPts=lg.teams?.length?Math.max(...lg.teams.map(t=>t.points||0)):0;
-              const leader=lg.teams?.find(t=>(t.points||0)===topPts);
-              return(
-                <div key={lg.code} style={{...s.card({padding:"10px 14px",marginBottom:8,border:"1px solid "+(isActive?th.accent+"50":th.brd),background:isActive?th.accentBg:"transparent"})}}>
-                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
-                    <div style={{minWidth:0,flex:1}}>
-                      <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:2}}>
-                        {isActive&&<span style={{fontSize:9,background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontWeight:700}}>ACTIVE</span>}
-                        {liveTag&&<span style={{fontSize:9,background:th.successBg,color:th.success,borderRadius:3,padding:"1px 5px",fontWeight:700}}>LIVE</span>}
-                      </div>
-                      <div style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{lg.name||lg.code}</div>
-                      <div style={{fontSize:10,color:th.t2}}>{lgMatch?lgMatch.t1+" vs "+lgMatch.t2:lg.matchTitle||"Unknown match"} · {lg.teams?.length||0} teams</div>
-                      {leader&&topPts>0&&<div style={{fontSize:9,color:th.t3,marginTop:1}}>🏆 {leader.teamName||leader.ownerName} {topPts}pts</div>}
-                      <div style={{fontSize:9,color:th.t3,fontFamily:"'DM Mono',monospace",marginTop:1}}>{lg.code}</div>
-                    </div>
-                    {isActive
-                      ?<button onClick={()=>setTab(3)} style={s.btn(th.accent,{padding:"6px 12px",fontSize:11,whiteSpace:"nowrap"})}>Standings</button>
-                      :<button
-                        onClick={async()=>{
-                          try{
-                            const fresh=await LG.load(lg.code,true);
-                            const loaded=fresh||lg;
-                            await ST.setVal("activeLeagueCode",lg.code);
-                            setLeague(loaded);
-                            // Restore myOwnerName from the league entry matching current teamName
-                            const tn=teamName||"";
-                            const myEntry=loaded.teams?.find(t=>t.ownerName===loggedInUser||t.ownerName===tn||t.teamName===tn);
-                            if(myEntry?.ownerName)setMyOwnerName(myEntry.ownerName);
-                            setTab(3);
-                          }catch(e){console.error("Switch failed:",e);}
-                        }}
-                        style={s.btn(th.accent,{padding:"6px 14px",fontSize:11,whiteSpace:"nowrap"})}>Switch →</button>
-                    }
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
 
         {/* Upcoming / live matches — one-click join */}
         <div style={{padding:"10px 14px 4px"}}><span style={{fontSize:11,color:th.t3,fontWeight:600}}>TAP TO JOIN MATCH LEAGUE</span></div>
@@ -2409,9 +2363,8 @@ export default function App(){
                   )}
                   {/* Match done strip */}
                   {lgMatch&&isDone&&(
-                    <div style={{background:"rgba(139,92,246,0.06)",borderBottom:"1px solid rgba(139,92,246,0.12)",padding:"6px 14px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                    <div style={{background:"rgba(139,92,246,0.06)",borderBottom:"1px solid rgba(139,92,246,0.12)",padding:"6px 14px"}}>
                       <div style={{fontSize:10,color:"#A78BFA",fontWeight:600}}>Match complete · final points</div>
-                      {isActive&&<button onClick={fetchAndUpdateMyPoints} disabled={sfLoading} style={{background:"rgba(139,92,246,0.15)",border:"1px solid rgba(139,92,246,0.25)",borderRadius:6,padding:"3px 10px",color:"#A78BFA",fontSize:10,cursor:"pointer",fontWeight:700}}>{sfLoading?"⏳":"⚡ Score"}</button>}
                     </div>
                   )}
                   {/* sfMsg — only for active */}
@@ -2487,8 +2440,8 @@ export default function App(){
                       </div>
                     ))}
                   </div>
-                  {/* Footer — only for active live league */}
-                  {isActive&&fullLg&&(isLive||lStarted)&&(
+                  {/* Footer — only for active LIVE league */}
+                  {isActive&&fullLg&&isLive&&(
                     <div style={{padding:"8px 14px 12px",background:th.card,borderTop:"1px solid "+th.sep}}>
                       <button onClick={fetchAndUpdateMyPoints} disabled={sfLoading}
                         style={{...s.btn(sfLoading?"#374151":th.success,{width:"100%",padding:"10px",fontSize:12,marginBottom:6,opacity:sfLoading?0.7:1})}}>
