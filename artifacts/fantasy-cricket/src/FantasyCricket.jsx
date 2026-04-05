@@ -537,8 +537,10 @@ export default function App(){
       setSeasonStats(computeSeasonStats(rawStats));
 
       // 6. URL-based invite code + PWA cross-device restore
-      // If URL has ?join=CODE&owner=NAME and localStorage is empty → auto-restore (handles PWA home screen)
-      // Otherwise, only join if user hasn't already joined — prevents wiping state on every refresh
+      // Safety rule: NEVER overwrite an existing active league from a URL param alone.
+      // Only act when:
+      //   A) ?join + ?owner present AND no saved league (PWA/fresh install restore)
+      //   B) ?join + ?lg present (explicit share-link invite) AND code differs from saved code
       try{
         const p=new URLSearchParams(window.location.search);
         const jc=p.get("join"),lgParam=p.get("lg"),ownerParam=p.get("owner");
@@ -547,8 +549,8 @@ export default function App(){
           const savedCode=await ST.getVal("activeLeagueCode");
           const savedOwner=await ST.getVal("activeOwnerName");
           const alreadyMember=savedCode===code&&savedOwner;
-          // PWA / clean-state restore: URL carries owner identity, localStorage is empty
-          if(ownerParam&&!savedOwner&&!alreadyMember){
+          // Case A: PWA restore — URL has owner identity, no local state at all
+          if(ownerParam&&!savedCode&&!savedOwner){
             const lg=await LG.load(code);
             if(lg){
               const entry=lg.teams?.find(t=>t.ownerName===ownerParam);
@@ -567,21 +569,19 @@ export default function App(){
           } else if(alreadyMember){
             // User is already in this league — just restore, do NOT wipe their state
             setAutoJoinCode("");
-          } else {
-            // First time seeing this invite — treat as a new join
+          } else if(lgParam&&savedCode!==code){
+            // Case B: explicit share-link invite to a different league
             setAutoJoinCode(code);
-            if(lgParam){
-              const d=lgDecode(lgParam);
-              if(d&&d.code){
-                LR[d.code]=d;LG.save(d);
-                // Clear team selection so new user builds their own XI
-                setSel([]);setCap(null);setVC(null);
-                if(d.matchId){await ST.del(d.matchId);}
-                // Only clear league state if they weren't already the creator
-                if(savedCode!==code){setLeague(null);setMyOwnerName("");}
-              }
+            const d=lgDecode(lgParam);
+            if(d&&d.code){
+              LR[d.code]=d;LG.save(d);
+              setSel([]);setCap(null);setVC(null);
+              if(d.matchId){await ST.del(d.matchId);}
+              if(savedCode!==code){setLeague(null);setMyOwnerName("");}
             }
           }
+          // Any other case (e.g. stale ?join without ?lg, different code but user has active league):
+          // do nothing — preserve existing league state
         }
       }catch{}
     }
@@ -674,16 +674,6 @@ export default function App(){
       setLeague(updated);
     }
   },[teamName]);
-  /* ── Keep URL updated with ?join=CODE&owner=NAME so PWA home screen icon carries identity ── */
-  useEffect(()=>{
-    if(!myOwnerName||!league?.code)return;
-    try{
-      const u=new URL(window.location.href);
-      u.searchParams.set("join",league.code);
-      u.searchParams.set("owner",myOwnerName);
-      window.history.replaceState({},"",u.toString());
-    }catch{}
-  },[myOwnerName,league?.code]);
   useEffect(()=>{
     if(league)ST.setVal("activeLeagueCode",league.code);setDrillTeam(null);
   },[league]);
@@ -703,7 +693,9 @@ export default function App(){
   /* Auto-fetch toss info when Match tab (tab 2) is opened in toss window */
   useEffect(()=>{
     if(tab!==2)return;
-    const lm=league?SC.find(s=>s.m===league.matchId):getFeaturedMatch();
+    // Mirror the same match-selection logic as renderMatchTab
+    const lgMatch=league?.matchId?SC.find(s=>s.m===league.matchId):null;
+    const lm=(lgMatch&&(isActuallyLive(lgMatch)||lgMatch.d===getTodayStr()))?lgMatch:getFeaturedMatch();
     if(!lm||matchInfo||matchInfoFetching||matchTabFetchedRef.current)return;
     const ms=startUTC(lm).getTime();
     const now=Date.now();
@@ -1461,10 +1453,19 @@ export default function App(){
 
   /* ─────────────── TAB 2: Match Centre ─────────────── */
   function renderMatchTab(){
-    // Always show the current live/featured match — never the potentially-stale league.matchId
-    const lm=getFeaturedMatch();
+    // Choose the match to display:
+    // • Use the league's match when it is today's match or currently live (the normal case)
+    // • Fall back to getFeaturedMatch() only if the league's match is from a past day
+    //   (prevents showing stale old-match data when user hasn't created a new league yet)
+    const lm=(()=>{
+      if(league?.matchId){
+        const lgMatch=SC.find(s=>s.m===league.matchId);
+        if(lgMatch&&(isActuallyLive(lgMatch)||lgMatch.d===getTodayStr()))return lgMatch;
+      }
+      return getFeaturedMatch();
+    })();
     const allLive=SC.filter(s=>isActuallyLive(s));
-    // If 2 matches are live at once, show a second compact banner
+    // Second live match banner — shown only when a DIFFERENT match is also live simultaneously
     const lm2=allLive.length>=2?allLive.find(s=>s.m!==lm?.m):null;
     if(!lm)return(
       <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
@@ -2416,8 +2417,16 @@ export default function App(){
             style={{...s.btn(sfLoading?"#374151":th.success,{width:"100%",padding:"12px",fontSize:13,marginBottom:8,opacity:sfLoading?0.7:1})}}>
             {sfLoading?"🔄 Fetching real-time scores...":"⚡ Fetch My Points Now"}
           </button>
-          <button onClick={()=>copyText(getShareLink(league),"lf2")} style={{...s.btnOut(copied==="lf2"?th.success:th.accent,{width:"100%",padding:"8px",fontSize:11}),color:copied==="lf2"?th.success:th.accent}}>{copied==="lf2"?"✓ Link Copied!":"Share League Link"}</button>
-          <div style={{marginTop:6,fontSize:10,color:th.t3,textAlign:"center"}}>Fetches real-time scores · works during and after match</div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:6}}>
+            <button onClick={()=>copyText(getShareLink(league),"lf2")} style={{...s.btnOut(copied==="lf2"?th.success:th.accent,{padding:"8px",fontSize:11}),color:copied==="lf2"?th.success:th.accent}}>{copied==="lf2"?"✓ Copied!":"Share Invite Link"}</button>
+            {myOwnerName&&<button onClick={()=>{
+              try{const base=window.location.href.split("?")[0];const link=base+"?join="+league.code+"&owner="+encodeURIComponent(myOwnerName);copyText(link,"pwa");}catch{}
+            }} style={{...s.btnOut(copied==="pwa"?"#10B981":th.t3,{padding:"8px",fontSize:11}),color:copied==="pwa"?"#10B981":th.t3}}>{copied==="pwa"?"✓ Copied!":"📱 My Home Screen Link"}</button>}
+          </div>
+          <div style={{fontSize:10,color:th.t3,textAlign:"center"}}>
+            Fetches real-time scores · works during and after match
+            {myOwnerName&&<span> · Use "My Home Screen Link" when adding to your phone's home screen</span>}
+          </div>
         </div>
       </div>
     );
