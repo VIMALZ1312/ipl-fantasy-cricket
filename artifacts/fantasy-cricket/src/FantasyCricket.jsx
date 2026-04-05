@@ -1205,7 +1205,11 @@ export default function App(){
     sfLastFetch.current=Date.now(); // start cooldown timer
     setSfLoading(true);setSfMsg("Fetching real-time scores...");
     try{
-      const{text,ti,to}=await fetchLive(lm,savedTeam.selected.map(p=>p.n),matchIdRef.current);
+      // Collect ALL unique player names from ALL league teams so every team's points are recomputed
+      // from the single scorecard fetch — not just the current user's 11 players.
+      const allLeagueNames=[...new Set((league?.teams||[]).flatMap(t=>(t.selected||[]).map(p=>p.n)))];
+      const fetchNames=allLeagueNames.length>=11?allLeagueNames:savedTeam.selected.map(p=>p.n);
+      const{text,ti,to}=await fetchLive(lm,fetchNames,matchIdRef.current);
       setTokens(t=>({in:t.in+ti,out:t.out+to}));
       const data=parseJSON(text);
       if(!data||!data.players){
