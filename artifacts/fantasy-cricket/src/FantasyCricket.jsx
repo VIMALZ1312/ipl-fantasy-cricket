@@ -1989,53 +1989,93 @@ export default function App(){
             </div>
           )}
         </div>
-        {/* Rankings */}
-        <div style={{padding:"5px 0"}}>
+        {/* Rankings — rich redesign */}
+        <div style={{padding:"8px 14px 4px"}}>
+          <span style={{fontSize:9,fontWeight:700,color:th.t3,letterSpacing:"1.5px",textTransform:"uppercase"}}>Leaderboard</span>
+        </div>
+        <div style={{padding:"0 14px 8px",display:"flex",flexDirection:"column",gap:7}}>
           {leagueRanked2.map((team,i)=>{
-            const isMe=team.ownerName===myOwnerName;const rc2=rankC[i]||th.t3;
-            const lMatch2=SC.find(s=>s.m===league.matchId);
-            const canPreview=lMatch2?isCompositionVisible(lMatch2)&&(team.selected||[]).length>0:false;
-            return <div key={team.ownerName+i} onClick={()=>{if(lStarted||isMe)setDrillTeam(team);}} style={{padding:"10px 14px",borderBottom:"1px solid "+th.sep,background:isMe?th.accentBg:th.card,cursor:(lStarted||isMe)?"pointer":"default"}}>
-              <div style={{display:"flex",alignItems:"center",gap:10}}>
-                <div style={{width:26,height:26,borderRadius:"50%",border:"2px solid "+rc2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800,color:rc2,flexShrink:0}}>{i+1}</div>
-                <div style={{width:30,height:30,borderRadius:"50%",background:rc2+"18",border:"2px solid "+rc2+"35",display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:700,color:rc2,flexShrink:0}}>{team.ownerName.charAt(0).toUpperCase()}</div>
-                <div style={{flex:1,minWidth:0}}>
-                  <div style={{display:"flex",alignItems:"center",gap:5}}>
-                    <span style={{fontSize:13,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{team.teamName}</span>
-                    {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontSize:8,fontWeight:700}}>YOU</span>}
+            const isMe=team.ownerName===myOwnerName;
+            const rc2=rankC[i]||th.t3;
+            const isWinner=i===0&&isCompleted(lMatch)&&team.points>0;
+            const rankGradients=["linear-gradient(135deg,#FFD700,#FFA500)","linear-gradient(135deg,#C0C0C0,#A0A0A0)","linear-gradient(135deg,#CD7F32,#A0522D)"];
+            const rankGrad=rankGradients[i]||null;
+            return(
+              <div key={team.ownerName+i}
+                onClick={()=>{if(lStarted||isMe)setDrillTeam(team);}}
+                style={{
+                  background:isMe?"linear-gradient(135deg,"+th.accentBg+","+th.card+")":th.card,
+                  borderRadius:14,
+                  border:"1px solid "+(isMe?th.accent+"50":isWinner?"rgba(255,215,0,0.25)":th.brd),
+                  padding:"12px 14px",
+                  cursor:(lStarted||isMe)?"pointer":"default",
+                  boxShadow:isWinner?"0 4px 20px rgba(255,215,0,0.12)":isMe?"0 4px 16px rgba(99,102,241,0.1)":"none",
+                  position:"relative",overflow:"hidden"
+                }}>
+                {i<3&&<div style={{position:"absolute",top:0,left:0,right:0,height:2,background:rankGrad,opacity:0.8}}/>}
+                <div style={{display:"flex",alignItems:"center",gap:10}}>
+                  <div style={{
+                    width:32,height:32,borderRadius:"50%",flexShrink:0,
+                    background:rankGrad||th.card2,
+                    display:"flex",alignItems:"center",justifyContent:"center",
+                    fontSize:13,fontWeight:800,
+                    color:i<3?"#1a1a1a":"#888",
+                    boxShadow:rankGrad?"0 2px 8px rgba(0,0,0,0.2)":"none"
+                  }}>
+                    {isWinner?"🏆":i+1}
                   </div>
-                  <div style={{fontSize:10,color:th.t2,marginTop:1,display:"flex",gap:4}}>
-                    <span>{team.ownerName}</span><span style={{color:th.t3}}>·</span>
-                    <span style={{color:th.warn,fontWeight:600}}>C: {team.captain?.split(" ").pop()||"-"}</span>
-                    <span style={{color:th.t3}}>·</span>
-                    <span style={{color:th.warn+"90"}}>VC: {team.vc?.split(" ").pop()||"-"}</span>
-                  </div>
-                </div>
-                <div style={{textAlign:"right",flexShrink:0}}>
-                  <div style={{fontSize:20,fontWeight:900,color:isMe?th.accent:th.success,lineHeight:1}}>{team.points}</div>
-                  <div style={{fontSize:9,color:th.t3}}>pts</div>
-                  {(team.selected||[]).length>0&&lStarted?(
-                    <div style={{display:"flex",flexDirection:"column",gap:2,marginTop:3}}>
-                      <button onClick={e=>{e.stopPropagation();setDrillTeam(team);}} style={{background:th.accentBg,color:th.accent,border:"1px solid "+th.accent+"20",borderRadius:5,padding:"2px 7px",fontSize:9,cursor:"pointer",fontWeight:600}}>View XI</button>
-                      {league.teams.filter(t=>t.ownerName!==team.ownerName&&(t.selected||[]).length>0).length>0&&(
-                        <button onClick={e=>{e.stopPropagation();
-                          const myT=isMe?team:league.teams.find(t=>t.ownerName===myOwnerName&&(t.selected||[]).length>0);
-                          setCompareTeams({teamA:myT||leagueRanked2[0],teamB:team});
-                        }} style={{background:"rgba(139,92,246,0.12)",color:"#A78BFA",border:"1px solid rgba(139,92,246,0.2)",borderRadius:5,padding:"2px 7px",fontSize:9,cursor:"pointer",fontWeight:600}}>Compare</button>
-                      )}
+                  <div style={{
+                    width:34,height:34,borderRadius:"50%",flexShrink:0,
+                    background:"linear-gradient(135deg,"+rc2+"30,"+rc2+"10)",
+                    border:"2px solid "+rc2+"50",
+                    display:"flex",alignItems:"center",justifyContent:"center",
+                    fontSize:14,fontWeight:800,color:rc2
+                  }}>{team.ownerName.charAt(0).toUpperCase()}</div>
+                  <div style={{flex:1,minWidth:0}}>
+                    <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:3}}>
+                      <span style={{fontSize:14,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{team.teamName}</span>
+                      {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:4,padding:"1px 6px",fontSize:8,fontWeight:800,letterSpacing:"0.5px"}}>YOU</span>}
+                      {isWinner&&<span style={{background:"rgba(255,215,0,0.15)",color:"#FFD700",borderRadius:4,padding:"1px 6px",fontSize:8,fontWeight:800,border:"1px solid rgba(255,215,0,0.3)"}}>WINNER</span>}
                     </div>
-                  ):(team.selected||[]).length>0?(
-                    <span style={{marginTop:3,display:"block",fontSize:9,color:th.t3}}>🔒 Reveals at {lMatch?dispT(lMatch):"match time"}</span>
-                  ):(
-                    <span style={{marginTop:3,display:"block",fontSize:9,color:th.t3}}>{lStarted?"No XI":"🔒 "+dispT(lMatch||{hh:19,mm:30})}</span>
-                  )}
+                    <div style={{fontSize:10,color:th.t2,display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
+                      <span style={{color:th.t3}}>{team.ownerName}</span>
+                      <span style={{color:th.t3,opacity:0.4}}>·</span>
+                      <span style={{color:th.warn,fontWeight:600}}>C: {team.captain?.split(" ").pop()||"-"}</span>
+                      <span style={{color:th.t3,opacity:0.4}}>·</span>
+                      <span style={{color:th.warn+"90",fontWeight:500}}>VC: {team.vc?.split(" ").pop()||"-"}</span>
+                    </div>
+                  </div>
+                  <div style={{textAlign:"right",flexShrink:0}}>
+                    <div style={{
+                      fontSize:26,fontWeight:900,lineHeight:1,
+                      color:isWinner?"#FFD700":isMe?th.accent:th.success,
+                      textShadow:isWinner?"0 0 20px rgba(255,215,0,0.4)":"none"
+                    }}>{team.points}</div>
+                    <div style={{fontSize:9,color:th.t3,fontWeight:600,letterSpacing:"0.8px",textTransform:"uppercase",marginTop:1}}>pts</div>
+                    {(team.selected||[]).length>0&&lStarted?(
+                      <div style={{display:"flex",flexDirection:"column",gap:3,marginTop:5}}>
+                        <button onClick={e=>{e.stopPropagation();setDrillTeam(team);}}
+                          style={{background:th.accent,color:"#fff",border:"none",borderRadius:6,padding:"3px 9px",fontSize:9,cursor:"pointer",fontWeight:700,letterSpacing:"0.3px"}}>View XI</button>
+                        {league.teams.filter(t=>t.ownerName!==team.ownerName&&(t.selected||[]).length>0).length>0&&(
+                          <button onClick={e=>{e.stopPropagation();
+                            const myT=isMe?team:league.teams.find(t=>t.ownerName===myOwnerName&&(t.selected||[]).length>0);
+                            setCompareTeams({teamA:myT||leagueRanked2[0],teamB:team});
+                          }} style={{background:"rgba(139,92,246,0.15)",color:"#A78BFA",border:"1px solid rgba(139,92,246,0.25)",borderRadius:6,padding:"3px 9px",fontSize:9,cursor:"pointer",fontWeight:600}}>Compare</button>
+                        )}
+                      </div>
+                    ):(team.selected||[]).length>0?(
+                      <span style={{marginTop:3,display:"block",fontSize:9,color:th.t3}}>🔒 Reveals at {lMatch?dispT(lMatch):"match time"}</span>
+                    ):(
+                      <span style={{marginTop:3,display:"block",fontSize:9,color:th.t3}}>{lStarted?"No XI":"🔒 "+dispT(lMatch||{hh:19,mm:30})}</span>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>;
+            );
           })}
           {spotsLeft>0&&league.maxTeams<500&&Array.from({length:Math.min(3,spotsLeft)}).map((_,i)=>(
-            <div key={"e"+i} style={{padding:"10px 14px",borderBottom:"1px solid "+th.sep,background:th.card,display:"flex",alignItems:"center",gap:10,opacity:0.3}}>
-              <div style={{width:26,height:26,borderRadius:"50%",border:"1.5px dashed "+th.t3,display:"flex",alignItems:"center",justifyContent:"center",color:th.t3,fontSize:11}}>?</div>
+            <div key={"e"+i} style={{background:th.card,borderRadius:14,border:"1px solid "+th.brd,padding:"12px 14px",display:"flex",alignItems:"center",gap:10,opacity:0.3}}>
+              <div style={{width:32,height:32,borderRadius:"50%",border:"1.5px dashed "+th.t3,display:"flex",alignItems:"center",justifyContent:"center",color:th.t3,fontSize:11}}>?</div>
               <span style={{fontSize:12,color:th.t3,fontStyle:"italic"}}>Waiting...</span>
             </div>
           ))}
