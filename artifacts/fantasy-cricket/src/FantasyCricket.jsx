@@ -105,8 +105,8 @@ function secsToStart(s){if(!s)return 0;const ms=startUTC(s).getTime()-Date.now()
 function fmtCD(s){if(!s||s<=0)return"LOCKED";if(s>3600)return Math.floor(s/3600)+"h "+String(Math.floor((s%3600)/60)).padStart(2,"0")+"m";return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
 function fmtStart(s){if(!s)return"";if(isCompleted(s))return"Done";const sec=secsToStart(s);if(sec<=0)return isStarted(s)?"Live now":"Starting soon";if(sec>86400){return Math.floor(sec/86400)+"d "+Math.floor((sec%86400)/3600)+"h";}if(sec>3600)return Math.floor(sec/3600)+"h "+String(Math.floor((sec%3600)/60)).padStart(2,"0")+"m";return String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");}
 function dispT(s){return s.hh===15?"3:30 PM":"7:30 PM";}
-// T20 match ~3.5h; after that treat as completed
-function isCompleted(s){return s?Date.now()>=startUTC(s).getTime()+3.5*3600*1000:false;}
+// T20 match can run ~4-5h with toss/DLS/super overs; use 5.5h safety window
+function isCompleted(s){return s?Date.now()>=startUTC(s).getTime()+5.5*3600*1000:false;}
 function isCompositionVisible(s){
   // Team compositions hidden until EXACTLY match start time (7:30 PM or 3:30 PM IST)
   return s?Date.now()>=startUTC(s).getTime():false;
@@ -980,7 +980,6 @@ export default function App(){
   /* Public league per-match auto-join */
   async function joinPublicLeague(m){
     if(!m)return;
-    if(sel.length!==11||!cap||!vc){setErr("Build your 11-player team for this match first.");return;}
     setLgLoading(true);setLgErr("");
     const code=pubLeagueCode(m.m);
     let lg=await LG.load(code);
@@ -991,15 +990,30 @@ export default function App(){
         matchTitle:m.t1+" vs "+m.t2+" - "+m.d,venue:m.v,
         createdBy:"Public",maxTeams:500,createdAt:Date.now(),teams:[]};
     }
-    if(isStarted(m)){setLgErr("Match has started - league is closed to new entries.");setLgLoading(false);return;}
     // Already in?
     const already=lg.teams.find(t=>t.ownerName===owner);
     if(already){setLeague(lg);setMyOwnerName(owner);setTab(3);setLgLoading(false);return;}
+    // Determine team to use
+    let joinSel=sel,joinCap=cap,joinVc=vc,joinTotal=teamTotal;
+    if(isStarted(m)){
+      // Match started — must use saved team from DB (team was locked at kickoff)
+      const saved=await ST.load(m.m);
+      if(!saved||!saved.selected||saved.selected.length!==11){
+        setLgErr("Match started. Build & save your XI for this match in the Team tab first, then come back.");
+        setLgLoading(false);return;
+      }
+      joinSel=saved.selected;joinCap=saved.captain;joinVc=saved.vc;
+      joinTotal=saved.selected.reduce((s,p)=>{const{base}=calcPts(pStats[p.n]||{});return s+applyMul(base,p.n===joinCap,p.n===joinVc);},0);
+    } else {
+      if(joinSel.length!==11||!joinCap||!joinVc){
+        setLgErr("Build your 11-player team for this match first.");setLgLoading(false);return;
+      }
+    }
     // Handle name collision - append number
     let finalOwner=owner;
     let suffix=2;
     while(lg.teams.find(t=>t.ownerName===finalOwner)){finalOwner=owner+"_"+suffix;suffix++;}
-    const entry={ownerName:finalOwner,teamName,captain:cap,vc,selected:sel,points:teamTotal,lastUpdated:Date.now()};
+    const entry={ownerName:finalOwner,teamName,captain:joinCap,vc:joinVc,selected:joinSel,points:joinTotal,lastUpdated:Date.now()};
     const updated={...lg,teams:[...lg.teams,entry]};
     await LG.save(updated);
     setLeague(updated);setMyOwnerName(finalOwner);setTab(3);
@@ -1011,6 +1025,7 @@ export default function App(){
     if(!lgForm.name.trim()){setLgErr("Enter a league name.");return;}
     if(!lgForm.owner.trim()){setLgErr("Enter your name.");return;}
     if(!match){setLgErr("Select a match first (Tab 1).");return;}
+    if(sel.length!==11||!cap||!vc){setLgErr("Build your 11-player team for this match first.");return;}
     setLgLoading(true);setLgErr("");
     const code=genCode();
     const entry={ownerName:lgForm.owner.trim(),teamName,captain:cap,vc,selected:sel,points:teamTotal,lastUpdated:Date.now()};
@@ -1078,14 +1093,25 @@ export default function App(){
         setTimeout(()=>setSfMsg(""),3000);setSfLoading(false);return;
       }
       if(data.matchId)matchIdRef.current=data.matchId;
-      // Store pStats locally AND on server so all users see player points
-      if(Object.keys(data.players).length>0){
-        setPStats(data.players);
-        try{fetch("/api/scores/"+league.code,{method:"POST",headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({players:data.players,matchStatus:data.matchStatus||"",score:data.score||"",matchId:data.matchId||matchIdRef.current||null})});}catch{}
+      // Guard: if no player data returned at all, CricAPI scorecard not ready yet
+      const playerKeys=Object.keys(data.players);
+      if(playerKeys.length===0){
+        setSfMsg("Scorecard not available yet — match may not have started or CricAPI is updating. Try again in a minute.");
+        setTimeout(()=>setSfMsg(""),5000);setSfLoading(false);
+        sfLastFetch.current=0; // reset cooldown so they can retry sooner
+        return;
       }
+      // Store pStats locally AND on server so all users see player points
+      setPStats(data.players);
+      try{fetch("/api/scores/"+league.code,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({players:data.players,matchStatus:data.matchStatus||"",score:data.score||"",matchId:data.matchId||matchIdRef.current||null})});}catch{}
       // Calculate fresh total with the fetched stats
       const myCap=savedTeam.captain,myVC=savedTeam.vc;
+      // Count how many of my players actually appeared in the scorecard (have non-zero stats)
+      const matchedCount=savedTeam.selected.filter(p=>{
+        const st=data.players[p.n];
+        return st&&(st.r>0||st.b>0||st.ov>0||st.w>0||st.ct>0||st.st>0);
+      }).length;
       const freshTotal=savedTeam.selected.reduce((sum,p)=>{
         const{base}=calcPts(data.players[p.n]||{});
         return sum+applyMul(base,p.n===myCap,p.n===myVC);
@@ -1125,7 +1151,8 @@ export default function App(){
       const fresh=await LG.refresh(league.code);
       setLeague(fresh||upd);
       updateSeasonStatsFromLeague(fresh||upd);
-      setSfMsg("✓ All teams updated · Your points: "+freshTotal+(data.matchStatus?" · "+data.matchStatus:""));
+      const matchWarn=matchedCount===0?" ⚠️ 0/11 players scored yet (team may not match today's XI)":(matchedCount<6?" ("+matchedCount+"/11 players active)":"");
+      setSfMsg("✓ "+freshTotal+" pts · "+data.matchStatus+matchWarn);
       setTimeout(()=>setSfMsg(""),4000);
     }catch(e){
       const msg=e?.message||"unknown";
@@ -1709,11 +1736,14 @@ export default function App(){
                 ):(
                   <button
                     onClick={()=>{
-                      if(!match||match.m!==m.m){setErr("Select this match in the Team tab first and build your XI.");return;}
+                      // For started matches — joinPublicLeague uses saved DB team
+                      if(!isStarted(m)&&(!match||match.m!==m.m)){
+                        setErr("Select this match in the Team tab first and build your XI.");return;
+                      }
                       joinPublicLeague(m);
                     }}
-                    style={{...s.btn(th.accent,{padding:"7px 12px",fontSize:11,flexShrink:0,opacity:teamReady?1:0.45})}}>
-                    Join
+                    style={{...s.btn(live2?"#10B981":th.accent,{padding:"7px 12px",fontSize:11,flexShrink:0,opacity:isStarted(m)||teamReady?1:0.45})}}>
+                    {live2?"Join Live":isCompleted(m)?"Join & Score":"Join"}
                   </button>
                 )}
               </div>
@@ -2213,8 +2243,8 @@ export default function App(){
                       <div style={{fontSize:10,color:"#A78BFA",fontWeight:600}}>Match complete · final points</div>
                     </div>
                   )}
-                  {/* sfMsg — only for active */}
-                  {isActive&&sfMsg&&<div style={{margin:"6px 14px 0",padding:"6px 10px",background:sfMsg.startsWith("✓")?th.successBg:"rgba(248,113,113,0.07)",border:"1px solid "+(sfMsg.startsWith("✓")?th.success+"30":"rgba(248,113,113,0.2)"),borderRadius:7,fontSize:10,color:sfMsg.startsWith("✓")?th.success:"#F87171",fontWeight:600,textAlign:"center"}}>{sfMsg}</div>}
+                  {/* sfMsg — only for active; green=success, yellow=warning, red=error */}
+                  {isActive&&sfMsg&&!lStarted&&<div style={{margin:"6px 14px 0",padding:"6px 10px",background:sfMsg.startsWith("✓")?th.successBg:sfMsg.includes("⚠")||sfMsg.includes("Scorecard")?"rgba(245,158,11,0.07)":"rgba(248,113,113,0.07)",border:"1px solid "+(sfMsg.startsWith("✓")?th.success+"30":sfMsg.includes("⚠")||sfMsg.includes("Scorecard")?"rgba(245,158,11,0.25)":"rgba(248,113,113,0.2)"),borderRadius:7,fontSize:10,color:sfMsg.startsWith("✓")?th.success:sfMsg.includes("⚠")||sfMsg.includes("Scorecard")?"#F59E0B":"#F87171",fontWeight:600,textAlign:"center"}}>{sfMsg}</div>}
                   {/* Compare bar — only for active */}
                   {isActive&&compareSelected.length===2&&(
                     <div style={{padding:"6px 14px"}}>
@@ -2286,13 +2316,14 @@ export default function App(){
                       </div>
                     ))}
                   </div>
-                  {/* Footer — only for active LIVE league */}
-                  {isActive&&fullLg&&isLive&&(
+                  {/* Footer — for any active league with a started match */}
+                  {isActive&&fullLg&&lStarted&&(
                     <div style={{padding:"8px 14px 12px",background:th.card,borderTop:"1px solid "+th.sep}}>
                       <button onClick={fetchAndUpdateMyPoints} disabled={sfLoading}
-                        style={{...s.btn(sfLoading?"#374151":th.success,{width:"100%",padding:"10px",fontSize:12,marginBottom:6,opacity:sfLoading?0.7:1})}}>
-                        {sfLoading?"🔄 Fetching scores...":"⚡ Fetch My Points Now"}
+                        style={{...s.btn(sfLoading?"#374151":isLive?th.success:"#6366F1",{width:"100%",padding:"10px",fontSize:12,marginBottom:sfMsg?4:6,opacity:sfLoading?0.7:1})}}>
+                        {sfLoading?"🔄 Fetching scores...":isLive?"⚡ Fetch Live Points":"📊 Load Final Scores"}
                       </button>
+                      {sfMsg&&<div style={{fontSize:11,color:sfMsg.startsWith("✓")?"#10B981":sfMsg.startsWith("⚠")||sfMsg.startsWith("Scorecard")||sfMsg.startsWith("0/")?"#F59E0B":"#F87171",textAlign:"center",padding:"2px 0 4px",fontWeight:600}}>{sfMsg}</div>}
                       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
                         <button onClick={()=>copyText(getShareLink(fullLg),"lf2")} style={{...s.btnOut(copied==="lf2"?th.success:th.accent,{padding:"7px",fontSize:10}),color:copied==="lf2"?th.success:th.accent}}>{copied==="lf2"?"✓ Copied!":"Share Link"}</button>
                         {myOwnerName&&<button onClick={()=>{try{const base=window.location.href.split("?")[0];copyText(base+"?join="+fullLg.code+"&owner="+encodeURIComponent(myOwnerName),"pwa");}catch{}}}
