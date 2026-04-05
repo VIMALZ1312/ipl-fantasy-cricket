@@ -1573,69 +1573,95 @@ export default function App(){
           </div>}
         </div>
         {/* Toss & Playing XI card */}
-        <div style={{margin:"12px 14px 8px",background:"linear-gradient(135deg,rgba(99,102,241,0.06),rgba(45,212,191,0.04))",borderRadius:14,border:"1px solid "+th.accent+"25",overflow:"hidden"}}>
-          <div style={{padding:"10px 14px 8px",borderBottom:"1px solid "+th.sep,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-            <div style={{display:"flex",alignItems:"center",gap:8}}>
-              <span style={{fontSize:16}}>🪙</span>
-              <div>
-                <div style={{fontSize:13,fontWeight:700,color:th.t1}}>Toss & Playing XI</div>
-                <div style={{fontSize:10,color:th.t3}}>{matchInfoFetchCount.current}/2 fetches used</div>
+        {(()=>{
+          const xiAvailable=matchInfo&&Object.keys(matchInfo.players||{}).length>0;
+          // Allow re-fetch if we have toss but no XI yet (match may have just started)
+          const canRefetch=canFetch&&matchInfo&&!xiAvailable&&matchInfoFetchCount.current<4;
+          const showFetchBtn=canFetch&&(!matchInfo||canRefetch)&&matchInfoFetchCount.current<4;
+          return(
+          <div style={{margin:"12px 14px 8px",background:"linear-gradient(135deg,rgba(99,102,241,0.06),rgba(45,212,191,0.04))",borderRadius:14,border:"1px solid "+th.accent+"25",overflow:"hidden"}}>
+            <div style={{padding:"10px 14px 8px",borderBottom:"1px solid "+th.sep,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <span style={{fontSize:16}}>🪙</span>
+                <div>
+                  <div style={{fontSize:13,fontWeight:700,color:th.t1}}>Toss & Playing XI</div>
+                  <div style={{fontSize:10,color:th.t3}}>{matchInfoFetchCount.current}/4 fetches used</div>
+                </div>
               </div>
+              {showFetchBtn&&<button onClick={()=>{matchInfoFetchCount.current=Math.min(matchInfoFetchCount.current,3);fetchMatchInfo(lm.t1,lm.t2,matchIdRef.current);}} disabled={matchInfoFetching}
+                style={{background:th.accent,color:"#fff",border:"none",borderRadius:8,padding:"6px 14px",fontSize:11,fontWeight:700,cursor:"pointer",opacity:matchInfoFetching?0.6:1}}>
+                {matchInfoFetching?"Fetching...":(matchInfo&&!xiAvailable?"Refresh XI":"Fetch XI")}
+              </button>}
+              {!inTossWindow&&!liveNow2&&!matchInfo&&<span style={{fontSize:10,color:th.t3,textAlign:"right",maxWidth:110,lineHeight:1.3}}>Available 35min before match</span>}
+              {matchInfoFetchCount.current>=4&&!xiAvailable&&<span style={{fontSize:10,color:th.t3}}>Max fetches used</span>}
             </div>
-            {canFetch&&<button onClick={()=>fetchMatchInfo(lm.t1,lm.t2,matchIdRef.current)} disabled={matchInfoFetching}
-              style={{background:th.accent,color:"#fff",border:"none",borderRadius:8,padding:"6px 14px",fontSize:11,fontWeight:700,cursor:"pointer",opacity:matchInfoFetching?0.6:1}}>
-              {matchInfoFetching?"Fetching...":"Fetch XI"}
-            </button>}
-            {!inTossWindow&&!liveNow2&&!matchInfo&&<span style={{fontSize:10,color:th.t3,textAlign:"right",maxWidth:110,lineHeight:1.3}}>Available 35min before match</span>}
-            {matchInfoFetchCount.current>=2&&!matchInfo&&<span style={{fontSize:10,color:th.t3}}>Max fetches used</span>}
-          </div>
-          {matchInfo?(()=>{
-            const tw=matchInfo.tossWinner||"",tc2=matchInfo.tossChoice||"";
-            const teamKeys2=Object.keys(matchInfo.players||{});
-            return(
-              <div style={{padding:"12px 14px"}}>
-                {tw&&<div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12,padding:"8px 12px",background:th.warnBg,borderRadius:10,border:"1px solid "+th.warn+"25"}}>
-                  <span style={{fontSize:18}}>🪙</span>
-                  <div>
-                    <div style={{fontSize:12,fontWeight:700,color:th.warn}}>{tw.split(" ").slice(-2).join(" ")} won the toss</div>
-                    <div style={{fontSize:11,color:th.t2}}>Elected to <span style={{fontWeight:700,color:th.t1}}>{tc2}</span> first</div>
-                  </div>
-                </div>}
-                {teamKeys2.slice(0,2).map(tName=>{
-                  const players2=(matchInfo.players[tName]||[]).slice(0,11);
-                  const tCode2=Object.keys(TC).find(k=>tName.toLowerCase().includes(k.toLowerCase()))||null;
-                  const tC2=tCode2?TC[tCode2]:"#64748b";
-                  return(
-                    <div key={tName} style={{marginBottom:12}}>
-                      <div style={{fontSize:10,fontWeight:700,color:tC2,textTransform:"uppercase",letterSpacing:"1px",marginBottom:6}}>
-                        {tName.split(" ").slice(-2).join(" ")} Playing XI
-                      </div>
-                      <div style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:"3px 6px"}}>
-                        {players2.map((p,idx)=>(
-                          <div key={p.id||p.name} style={{display:"flex",alignItems:"center",gap:4,padding:"4px 7px",background:th.card2,border:"1px solid "+th.brd,borderRadius:6}}>
-                            <span style={{fontSize:9,color:th.t3,minWidth:12,fontWeight:700}}>{idx+1}</span>
-                            <span style={{fontSize:10,color:th.t1,fontWeight:500,flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{(p.name||"").split(" ").slice(-1)[0]}</span>
-                          </div>
-                        ))}
+            {matchInfo?(()=>{
+              const tw=matchInfo.tossWinner||"",tc2=matchInfo.tossChoice||"";
+              const teamKeys2=Object.keys(matchInfo.players||{});
+              return(
+                <div style={{padding:"12px 14px"}}>
+                  {tw&&<div style={{display:"flex",alignItems:"center",gap:8,marginBottom:teamKeys2.length?10:0,padding:"8px 12px",background:th.warnBg,borderRadius:10,border:"1px solid "+th.warn+"25"}}>
+                    <span style={{fontSize:18}}>🪙</span>
+                    <div>
+                      <div style={{fontSize:12,fontWeight:700,color:th.warn}}>{tw.split(" ").slice(-2).join(" ")} won the toss</div>
+                      <div style={{fontSize:11,color:th.t2}}>Elected to <span style={{fontWeight:700,color:th.t1}}>{tc2}</span> first</div>
+                    </div>
+                  </div>}
+                  {teamKeys2.length===0&&(
+                    <div style={{marginTop:tw?10:0,padding:"10px 0 4px",textAlign:"center"}}>
+                      <div style={{fontSize:11,color:th.t2,lineHeight:1.6}}>
+                        {liveNow2?"Playing XI loading from live scorecard — tap Refresh XI.":"Playing XI not yet available. Will appear once the match begins."}
                       </div>
                     </div>
-                  );
-                })}
+                  )}
+                  {teamKeys2.slice(0,2).map(tName=>{
+                    const players2=matchInfo.players[tName]||[];
+                    const tCode2=Object.keys(TC).find(k=>tName.toLowerCase().includes(k.toLowerCase()))||null;
+                    const tC2=tCode2?TC[tCode2]:"#64748b";
+                    return(
+                      <div key={tName} style={{marginTop:10}}>
+                        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:5}}>
+                          <div style={{fontSize:10,fontWeight:700,color:tC2,textTransform:"uppercase",letterSpacing:"1px"}}>
+                            {tName.split(" ").slice(-2).join(" ")}
+                          </div>
+                          <div style={{fontSize:9,color:th.t3}}>{players2.length} players</div>
+                        </div>
+                        <div style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:"3px 6px"}}>
+                          {players2.map((p,idx)=>{
+                            const inMyXI=sel.some(s=>matchName(s.n,p.name));
+                            return(
+                              <div key={p.id||p.name} style={{display:"flex",alignItems:"center",gap:4,padding:"4px 7px",
+                                background:inMyXI?th.successBg:th.card2,
+                                border:"1px solid "+(inMyXI?th.success+"40":th.brd),borderRadius:6}}>
+                                <span style={{fontSize:9,color:th.t3,minWidth:12,fontWeight:700}}>{idx+1}</span>
+                                <span style={{fontSize:10,color:inMyXI?th.success:th.t1,fontWeight:inMyXI?700:500,flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{p.name||""}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {teamKeys2.length>0&&matchInfo.xiFromScorecard&&(
+                    <div style={{marginTop:8,fontSize:9,color:th.t3,textAlign:"center"}}>Sourced from live scorecard · green = in your XI</div>
+                  )}
+                </div>
+              );
+            })():(
+              <div style={{padding:"28px 14px",textAlign:"center"}}>
+                <div style={{fontSize:32,marginBottom:10}}>🪙</div>
+                <div style={{fontSize:12,color:th.t2,lineHeight:1.6}}>
+                  {inTossWindow?"Tap 'Fetch XI' to load toss result and playing XIs.":done2?"Match completed · toss info not cached.":"Toss info available ~35min before "+dispT(lm)+" IST."}
+                </div>
               </div>
-            );
-          })():(
-            <div style={{padding:"28px 14px",textAlign:"center"}}>
-              <div style={{fontSize:32,marginBottom:10}}>🪙</div>
-              <div style={{fontSize:12,color:th.t2,lineHeight:1.6}}>
-                {inTossWindow?"Tap 'Fetch XI' to load toss result and playing XIs.":done2?"Match completed · toss info not cached.":"Toss info available ~35min before "+dispT(lm)+" IST."}
-              </div>
-            </div>
-          )}
-        </div>
-        {/* My picks vs Playing XI overlap */}
-        {matchInfo&&sel.length===11&&(
+            )}
+          </div>
+          );
+        })()}
+        {/* My picks vs Playing XI overlap — only when XI is loaded from scorecard */}
+        {matchInfo&&Object.keys(matchInfo.players||{}).length>0&&sel.length===11&&(
           <div style={{margin:"0 14px 12px",...s.card({padding:"11px 13px"})}}>
-            <div style={{fontSize:10,color:th.t3,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:8}}>Your Picks vs Playing XI</div>
+            <div style={{fontSize:10,color:th.t3,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:8}}>Your XI vs Playing XI</div>
             <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
               {sel.map(p=>{
                 const allXI=Object.values(matchInfo.players||{}).flat().map(pp=>pp.name||"");
@@ -1650,7 +1676,7 @@ export default function App(){
                 );
               })}
             </div>
-            <div style={{fontSize:9,color:th.t3,marginTop:6}}>Green = in playing XI · Red = not in XI / wait for update</div>
+            <div style={{fontSize:9,color:th.t3,marginTop:6}}>Green = playing · Red = not yet in scorecard</div>
           </div>
         )}
         {/* Second live match banner — shown when two matches are live simultaneously */}

@@ -272,7 +272,9 @@ router.get("/cricapi/score", async (req, res) => {
 
 // ── GET /cricapi/matchinfo — toss result + playing XI ────────────────────────
 // Called at most 2x per match (enforced client-side).
-// Returns: { tossWinner, tossChoice, players: { teamName: [{id,name}] } }
+// Returns: { tossWinner, tossChoice, players: { teamName: [{id,name}] }, xiFromScorecard }
+// NOTE: CricAPI match_info always returns players:[] for IPL. We derive the
+// playing XI from the scorecard (batters per inning + bowlers as the other team).
 router.get("/cricapi/matchinfo", async (req, res) => {
   try {
     if (!KEY) return res.status(500).json({ error: "CRICAPI_KEY not set" });
@@ -310,14 +312,30 @@ router.get("/cricapi/matchinfo", async (req, res) => {
       return res.status(404).json({ error: `Match ${t1} vs ${t2} not found in live feed` });
     }
 
-    // Step 2: fetch match_info (cached 5 min — toss is announced once)
+    // Step 2: fetch match_info (toss data) and scorecard in parallel
     const cacheKey = `matchinfo:${matchId}`;
-    let infoData = cacheGet(cacheKey, TTL_SCORECARD);
-    if (!infoData) {
-      const r = await fetch(`${BASE}/match_info?apikey=${KEY}&id=${matchId}`);
-      infoData = await r.json();
-      if (infoData.status === "success") cacheSet(cacheKey, infoData);
-    }
+    const scCacheKey = `scorecard:${matchId}`;
+
+    let [infoData, scData] = await Promise.all([
+      (async () => {
+        let d = cacheGet(cacheKey, TTL_SCORECARD);
+        if (!d) {
+          const r = await fetch(`${BASE}/match_info?apikey=${KEY}&id=${matchId}`);
+          d = await r.json();
+          if (d.status === "success") cacheSet(cacheKey, d);
+        }
+        return d;
+      })(),
+      (async () => {
+        let d = cacheGet(scCacheKey, TTL_SCORECARD);
+        if (!d) {
+          const r = await fetch(`${BASE}/match_scorecard?apikey=${KEY}&id=${matchId}`);
+          d = await r.json();
+          if (d.status === "success") cacheSet(scCacheKey, d);
+        }
+        return d;
+      })(),
+    ]);
 
     if (infoData.status !== "success") {
       return res.status(502).json({ error: "match_info error: " + infoData.status });
@@ -327,15 +345,58 @@ router.get("/cricapi/matchinfo", async (req, res) => {
     const tossWinner: string = d.tossWinner || "";
     const tossChoice: string = d.tossChoice || "";
 
-    // Playing XI — keyed by team name, value is array of { id, name }
+    // Playing XI — derived from scorecard (CricAPI match_info players[] is always empty for IPL)
     const players: Record<string, any[]> = {};
-    for (const p of (d.players || [])) {
-      const team: string = p.teamName || p.team || "Unknown";
-      if (!players[team]) players[team] = [];
-      players[team].push({ id: p.id, name: p.name });
+    let xiFromScorecard = false;
+
+    if (scData?.status === "success") {
+      const scInfo = scData.data || {};
+      // Known team names (from match_info or match_scorecard)
+      const knownTeams: string[] = (scInfo.teams || d.teams || []) as string[];
+      const scorecard: any[] = scInfo.scorecard || [];
+
+      // Helper: title-case a raw inning team string like "rajasthan royals"
+      const toTitle = (s: string) => s.split(" ").map((w: string) => w ? w[0].toUpperCase() + w.slice(1) : "").join(" ");
+
+      for (const inn of scorecard) {
+        // Inning string: "rajasthan royals Inning 1"
+        const innRaw = (inn.inning || "").replace(/ Inning \d+$/i, "").trim().toLowerCase();
+
+        // Match to a known team name (case-insensitive)
+        const battingTeam =
+          knownTeams.find(t => t.toLowerCase() === innRaw) ||
+          knownTeams.find(t => innRaw.includes(t.toLowerCase().split(" ")[0])) ||
+          toTitle(innRaw);
+
+        const bowlingTeam = knownTeams.find(t => t !== battingTeam) || null;
+
+        // Batters → batting team
+        const batSeen = new Set(players[battingTeam]?.map((p: any) => p.name) || []);
+        for (const b of (inn.batting || [])) {
+          const name: string = b.batsman?.name || "";
+          if (name && !batSeen.has(name)) {
+            batSeen.add(name);
+            if (!players[battingTeam]) players[battingTeam] = [];
+            players[battingTeam].push({ id: b.batsman?.id || "", name });
+          }
+        }
+        // Bowlers → the other (bowling) team
+        if (bowlingTeam) {
+          const bowlSeen = new Set(players[bowlingTeam]?.map((p: any) => p.name) || []);
+          for (const bw of (inn.bowling || [])) {
+            const name: string = bw.bowler?.name || "";
+            if (name && !bowlSeen.has(name)) {
+              bowlSeen.add(name);
+              if (!players[bowlingTeam]) players[bowlingTeam] = [];
+              players[bowlingTeam].push({ id: bw.bowler?.id || "", name });
+            }
+          }
+        }
+      }
+      if (Object.keys(players).length > 0) xiFromScorecard = true;
     }
 
-    return res.json({ name: d.name || "", tossWinner, tossChoice, players, matchId });
+    return res.json({ name: d.name || "", tossWinner, tossChoice, players, xiFromScorecard, matchId });
   } catch (e: any) {
     return res.status(500).json({ error: e.message });
   }
