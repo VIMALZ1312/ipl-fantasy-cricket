@@ -2074,9 +2074,9 @@ export default function App(){
             );
           })}
           {spotsLeft>0&&league.maxTeams<500&&Array.from({length:Math.min(3,spotsLeft)}).map((_,i)=>(
-            <div key={"e"+i} style={{background:th.card,borderRadius:14,border:"1px solid "+th.brd,padding:"12px 14px",display:"flex",alignItems:"center",gap:10,opacity:0.3}}>
-              <div style={{width:32,height:32,borderRadius:"50%",border:"1.5px dashed "+th.t3,display:"flex",alignItems:"center",justifyContent:"center",color:th.t3,fontSize:11}}>?</div>
-              <span style={{fontSize:12,color:th.t3,fontStyle:"italic"}}>Waiting...</span>
+            <div key={"e"+i} style={{borderRadius:14,border:"1.5px dashed "+th.brd,padding:"12px 14px",display:"flex",alignItems:"center",gap:10,opacity:0.35}}>
+              <div style={{width:32,height:32,borderRadius:"50%",border:"1.5px dashed "+th.t3,display:"flex",alignItems:"center",justifyContent:"center",color:th.t3,fontSize:13}}>?</div>
+              <span style={{fontSize:12,color:th.t3,fontStyle:"italic",fontWeight:500}}>Waiting for player...</span>
             </div>
           ))}
         </div>
