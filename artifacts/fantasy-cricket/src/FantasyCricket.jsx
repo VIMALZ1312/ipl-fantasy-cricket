@@ -127,8 +127,8 @@ function getFeaturedMatch(){
 
 /* ── SCORING ── */
 function calcPts(stats){
-  if(!stats)return{base:4,log:[{l:"Playing XI",p:4}]};
-  let pts=4;const log=[{l:"Playing XI",p:4}];
+  if(!stats)return{base:0,log:[]};
+  let pts=0;const log=[];
   // Support both verbose (didBat/runs/fours) and compact API response (r/b/4s/6s/sr/ov/w/eco/m/lb/ct/st)
   const runs=stats.runs??stats.r??0;
   const balls=stats.balls??stats.b??0;
@@ -1004,6 +1004,11 @@ export default function App(){
   },[tab,league?.code]);
 
   /* Rebuild season stats from ALL leagues in the DB — runs once per session when Season tab opens */
+  // Normalize owner names to Title Case to prevent duplicates like "Texas kings" vs "Texas Kings"
+  function normalizeOwner(n){
+    return(n||"").trim().split(" ").map(w=>w?w.charAt(0).toUpperCase()+w.slice(1).toLowerCase():"").join(" ");
+  }
+
   async function rebuildSeasonFromAllLeagues(){
     if(seasonBuiltRef.current)return; // already done this session
     seasonBuiltRef.current=true;
@@ -1013,10 +1018,27 @@ export default function App(){
       const allLeagues=await r.json();
       // Also load existing season stats so we don't lose any data from the fixed key
       const existing=await loadSeasonStats();
-      const raw={players:{...existing.players},knownMatches:{...existing.knownMatches}};
+      // Normalize existing player keys to prevent duplicates (e.g. "Texas kings" → "Texas Kings")
+      const normalizedExisting={};
+      Object.entries(existing.players||{}).forEach(([k,v])=>{
+        const nk=normalizeOwner(k);
+        if(normalizedExisting[nk]){
+          // Merge matches — keep the entry with more data per match
+          Object.entries(v.matches||{}).forEach(([mid,m])=>{
+            const ex=normalizedExisting[nk].matches?.[mid];
+            if(!ex||(m._teamCount||0)>=(ex._teamCount||0)){
+              if(!normalizedExisting[nk].matches)normalizedExisting[nk].matches={};
+              normalizedExisting[nk].matches[mid]=m;
+            }
+          });
+        } else {
+          normalizedExisting[nk]=JSON.parse(JSON.stringify(v));
+        }
+      });
+      const raw={players:normalizedExisting,knownMatches:{...existing.knownMatches}};
       raw.players=raw.players||{};
       raw.knownMatches=raw.knownMatches||{};
-      let changed=false;
+      let changed=Object.keys(existing.players||{}).some(k=>k!==normalizeOwner(k)); // changed if any key was normalized
       allLeagues.forEach(lg=>{
         if(!lg.matchId||!lg.teams?.length)return;
         const teamsWithPts=lg.teams.filter(t=>(t.points||0)>0);
@@ -1030,10 +1052,11 @@ export default function App(){
           changed=true;
         }
         // Add players from this league (only if we have more teams than existing data)
-        const existingTeamCount=raw.players[ranked[0]?.ownerName]?.matches?.[key]?._teamCount||0;
+        const firstNorm=normalizeOwner(ranked[0]?.ownerName);
+        const existingTeamCount=raw.players[firstNorm]?.matches?.[key]?._teamCount||0;
         if(ranked.length>=existingTeamCount){
           ranked.forEach((team,i)=>{
-            const name=team.ownerName;
+            const name=normalizeOwner(team.ownerName);
             if(!raw.players[name])raw.players[name]={matches:{}};
             const existingMatch=raw.players[name].matches[key];
             // Only overwrite if this league has more data (more participants = more accurate ranking)
@@ -1871,7 +1894,13 @@ export default function App(){
                     style={{...s.btn(live2?"#10B981":th.accent,{padding:"7px 12px",fontSize:11,flexShrink:0,opacity:isStarted(m)||teamReady?1:0.45})}}>
                     {live2?"Join Live":"Join"}
                   </button>
-                ):null}
+                ):(
+                  <button onClick={async()=>{
+                    const code=pubLeagueCode(m.m);
+                    const lg=await LG.load(code);
+                    if(lg){setLeague(lg);setTab(2);}
+                  }} style={s.btn(th.accent,{padding:"7px 12px",fontSize:11,flexShrink:0,opacity:0.75})}>View</button>
+                )}
               </div>
             </div>
           );
@@ -2146,8 +2175,8 @@ export default function App(){
       const isMe=drillTeam.ownerName===myOwnerName;
       // Use live pStats for my own team, stored stats for others
       // For own team: use live pStats if available. For others: show stored points only (no per-player breakdown)
-      // If we have pStats (live data), use it for ALL teams — not just own
-      const hasPStats=Object.keys(pStats).length>0;
+      // Only use pStats when it was fetched for the same league (prevent score bleed from different match)
+      const hasPStats=Object.keys(pStats).length>0&&(drillTeam._leagueCode===league?.code||!drillTeam._leagueCode);
       // Fuzzy name match: Cricbuzz may return "P Singh" for "Prabhsimran Singh"
       // Build a lookup map: normalized last name → pStats key
       const pStatsKeys=Object.keys(pStats);
@@ -2414,11 +2443,11 @@ export default function App(){
                       const isSelected=isActive&&compareSelected.includes(team.ownerName);
                       return(
                         <div key={team.ownerName+i}
-                          onClick={()=>{if(isActive&&(lStarted||isMe))setDrillTeam(team);}}
+                          onClick={()=>{if(lStarted||isDone)setDrillTeam({...team,_leagueCode:lg.code});}}
                           style={{display:"flex",alignItems:"center",gap:8,padding:"8px 10px",marginBottom:4,
                             background:isMe?th.accentBg:th.card,borderRadius:10,
                             border:"1.5px solid "+(isSelected?"#A78BFA":isMe?th.accent+"50":isWinner?"rgba(255,215,0,0.25)":th.brd),
-                            cursor:isActive&&(lStarted||isMe)?"pointer":"default",position:"relative",overflow:"hidden"}}>
+                            cursor:(lStarted||isDone)?"pointer":"default",position:"relative",overflow:"hidden"}}>
                           {i<3&&<div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:rankG[i],opacity:0.9}}/>}
                           <div style={{width:22,height:22,borderRadius:"50%",flexShrink:0,background:i<3?rankG[i]:th.card2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:800,color:i<3?"#1a1a1a":th.t3,marginLeft:4}}>
                             {isWinner?"🏆":i+1}
@@ -2439,11 +2468,11 @@ export default function App(){
                             <div style={{fontSize:18,fontWeight:900,color:isWinner?"#FFD700":isMe?th.accent:th.success,lineHeight:1}}>{team.points}</div>
                             <div style={{fontSize:8,color:th.t3}}>pts</div>
                           </div>
-                          {isActive&&(team.selected||[]).length>0&&lStarted&&(
-                            <button onClick={e=>{e.stopPropagation();setDrillTeam(team);}}
+                          {(team.selected||[]).length>0&&(lStarted||isDone)&&(
+                            <button onClick={e=>{e.stopPropagation();setDrillTeam({...team,_leagueCode:lg.code});}}
                               style={{background:th.accent+"20",color:th.accent,border:"1px solid "+th.accent+"30",borderRadius:5,padding:"3px 7px",fontSize:9,cursor:"pointer",fontWeight:700,flexShrink:0}}>XI</button>
                           )}
-                          {isActive&&(team.selected||[]).length>0&&!lStarted&&<span style={{fontSize:8,color:th.t3,flexShrink:0}}>🔒</span>}
+                          {(team.selected||[]).length>0&&!lStarted&&!isDone&&<span style={{fontSize:8,color:th.t3,flexShrink:0}}>🔒</span>}
                           {isActive&&<button
                             onClick={e=>{e.stopPropagation();setCompareSelected(prev=>prev.includes(team.ownerName)?prev.filter(n=>n!==team.ownerName):prev.length<2?[...prev,team.ownerName]:prev);}}
                             style={{width:18,height:18,borderRadius:4,border:"1.5px solid "+(isSelected?th.accent:th.t3+"50"),background:isSelected?th.accent:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,color:"#fff",fontSize:10,fontWeight:700,padding:0}}>
@@ -2835,33 +2864,38 @@ export default function App(){
             <span style={{fontSize:10,color:th.t3,fontWeight:600}}>{totalMatches} MATCH{totalMatches!==1?"ES":""} TRACKED · TAP ROW FOR HISTORY</span>
           </div>
 
-          {/* Match history strip */}
-          {matchIds.length>0&&<>
-            <div style={{padding:"12px 14px 4px"}}>
-              <span style={{fontSize:11,color:th.t3,fontWeight:600}}>MATCH HISTORY</span>
-            </div>
-            {matchIds.map(mid=>{
-              const km=knownMatches[mid];
-              const matchRanked=Object.entries(players)
-                .filter(([,p])=>p.matches?.[mid]?.joined!==false&&p.matches?.[mid])
-                .sort((a,b)=>(b[1].matches[mid]?.pts||0)-(a[1].matches[mid]?.pts||0));
-              const winner=matchRanked[0];
+          {/* Bar charts: Wins · Top 3 · Zeroes */}
+          {rankedByProfit.length>0&&(()=>{
+            const charts=[
+              {label:"Total Wins",key:"wins",color:"#FCD34D"},
+              {label:"Top 3 Finishes",key:"top3",color:th.accent},
+              {label:"Zero-Point Matches",key:"zeros",color:"#F87171"},
+            ];
+            return charts.map(({label,key,color})=>{
+              const vals=rankedByProfit.map(([name,p])=>({name,v:p[key]||0}));
+              const maxV=Math.max(...vals.map(x=>x.v),1);
               return(
-                <div key={mid} style={{...s.card({margin:"0 14px 6px",padding:"10px 13px"})}}>
-                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-                    <div style={{flex:1,minWidth:0}}>
-                      <div style={{fontSize:11,fontWeight:600,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{km?.title||"Match "+mid}</div>
-                      <div style={{fontSize:10,color:th.t2,marginTop:2}}>
-                        {matchRanked.length} players
-                        {winner&&<span style={{color:"#FCD34D",marginLeft:6}}>Winner: {winner[0]} ({winner[1].matches[mid]?.pts||0}pts)</span>}
-                      </div>
-                    </div>
-                    {km?.done&&<span style={{background:th.pill,color:th.t3,borderRadius:3,padding:"1px 6px",fontSize:9,marginLeft:8}}>DONE</span>}
+                <div key={key} style={{margin:"6px 14px 0",borderRadius:10,border:"1px solid "+th.brd,overflow:"hidden"}}>
+                  <div style={{background:th.card2,padding:"7px 12px 5px",borderBottom:"1px solid "+th.brd}}>
+                    <span style={{fontSize:9,fontWeight:700,color:color,textTransform:"uppercase",letterSpacing:"0.5px"}}>{label}</span>
                   </div>
+                  {vals.map(({name,v},i)=>{
+                    const isMe=name===myOwnerName;
+                    const pct=maxV>0?Math.max(4,Math.round((v/maxV)*100)):4;
+                    return(
+                      <div key={name} style={{display:"flex",alignItems:"center",gap:10,padding:"7px 12px",borderBottom:i<vals.length-1?"1px solid "+th.brd:"none",background:isMe?color+"08":"transparent"}}>
+                        <div style={{width:64,fontSize:10,fontWeight:isMe?700:500,color:isMe?th.t1:th.t2,flexShrink:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{name}</div>
+                        <div style={{flex:1,height:10,background:th.card2,borderRadius:5,overflow:"hidden"}}>
+                          <div style={{height:"100%",width:pct+"%",background:color,borderRadius:5,opacity:isMe?1:0.6,transition:"width 0.4s"}}/>
+                        </div>
+                        <div style={{width:18,textAlign:"right",fontSize:12,fontWeight:800,color:color,flexShrink:0}}>{v}</div>
+                      </div>
+                    );
+                  })}
                 </div>
               );
-            })}
-          </>}
+            });
+          })()}
         </>}
       </div>
     );
