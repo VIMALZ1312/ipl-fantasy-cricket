@@ -1075,11 +1075,16 @@ export default function App(){
     }
     // isCompleted = true is fine — fetch final scores
 
-    // Load saved team for this match
-    const savedTeam=await ST.load(lm.m);
+    // Load saved team — first try personal DB key, then fall back to own entry in league
+    let savedTeam=await ST.load(lm.m);
     if(!savedTeam||!savedTeam.selected||savedTeam.selected.length!==11){
-      setSfMsg("Build & save your XI for this match in the Team tab first.");
-      setTimeout(()=>setSfMsg(""),4000);return;
+      const leagueEntry=league?.teams?.find(t=>t.ownerName===myOwnerName||t.teamName===teamName);
+      if(leagueEntry?.selected?.length===11){
+        savedTeam={selected:leagueEntry.selected,captain:leagueEntry.captain,vc:leagueEntry.vc};
+      } else {
+        setSfMsg("Build & save your XI for this match in the Team tab first.");
+        setTimeout(()=>setSfMsg(""),4000);return;
+      }
     }
 
     sfLastFetch.current=Date.now(); // start cooldown timer
@@ -1743,7 +1748,7 @@ export default function App(){
                       joinPublicLeague(m);
                     }}
                     style={{...s.btn(live2?"#10B981":th.accent,{padding:"7px 12px",fontSize:11,flexShrink:0,opacity:isStarted(m)||teamReady?1:0.45})}}>
-                    {live2?"Join Live":isCompleted(m)?"Join & Score":"Join"}
+                    {live2?"Join Live":"Join"}
                   </button>
                 )}
               </div>
