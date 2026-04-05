@@ -148,4 +148,33 @@ router.get("/scores/:leagueCode", async (req, res) => {
   }
 });
 
+// ── Archive endpoints ────────────────────────────────────────────────────────
+// Stores a frozen snapshot of final league standings for each owner.
+// Archives are additive only — never deletes existing league data.
+
+router.post("/archives/:ownerKey", async (req, res) => {
+  try {
+    const ownerKey = req.params.ownerKey;
+    const entry = req.body as { leagueCode: string; name: string; matchTitle: string; teams: unknown[]; archivedAt: number };
+    if (!entry?.leagueCode) { res.status(400).json({ error: "Missing leagueCode" }); return; }
+    const existing = await dbGet(`archivelist:${ownerKey}`) as typeof entry[] | null;
+    const list = Array.isArray(existing) ? [...existing] : [];
+    const idx = list.findIndex((e: any) => e.leagueCode === entry.leagueCode);
+    if (idx >= 0) list[idx] = entry; else list.push(entry);
+    await dbSet(`archivelist:${ownerKey}`, list);
+    res.json({ ok: true, count: list.length });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.get("/archives/:ownerKey", async (req, res) => {
+  try {
+    const val = await dbGet(`archivelist:${req.params.ownerKey}`);
+    res.json(Array.isArray(val) ? val : []);
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
 export default router;

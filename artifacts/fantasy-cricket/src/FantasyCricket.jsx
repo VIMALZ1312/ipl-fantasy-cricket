@@ -466,6 +466,9 @@ export default function App(){
   const[sfMsg,setSfMsg]=useState("");
   const[stdCountdown,setStdCountdown]=useState(null);
   const[compareTeams,setCompareTeams]=useState(null); // {teamA, teamB} for head-to-head compare view // live countdown in standings tab
+  const[compareSelected,setCompareSelected]=useState([]); // up to 2 ownerNames selected for comparison
+  const[archiveList,setArchiveList]=useState([]); // list of archived league snapshots
+  const[archiveView,setArchiveView]=useState(null); // currently viewing an archived league
   /* Toast */
   const[err,setErr]=useState("");
 
@@ -474,6 +477,7 @@ export default function App(){
   const currentOvRef=useRef(0); // current over count, updated on each score fetch — drives refresh interval
   const sfLastFetch=useRef(0); // timestamp of last fetch — for 60s cooldown
   const hasBooted=useRef(false); // prevents persist hooks from overwriting storage before boot completes
+  const matchTabFetchedRef=useRef(false); // auto-fetch toss once per match per session
 
   /* ── Boot loader: restore all persisted state on startup ── */
   useEffect(()=>{
@@ -606,6 +610,19 @@ export default function App(){
     if(viewingPlayer===name)setViewingPlayer(null);
   }
 
+  /* Archive current league — frozen snapshot saved to DB per owner, additive only */
+  async function archiveLeague(){
+    if(!league||!myOwnerName)return;
+    const ranked=[...league.teams].sort((a,b)=>b.points-a.points);
+    const entry={leagueCode:league.code,name:league.name,matchTitle:league.matchTitle||"",teams:ranked,archivedAt:Date.now()};
+    try{
+      await fetch("/api/archives/"+encodeURIComponent(myOwnerName),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(entry)});
+      setArchiveList(prev=>{const l=[...prev.filter(e=>e.leagueCode!==league.code),entry];return l.sort((a,b)=>b.archivedAt-a.archivedAt);});
+      setSfMsg("✓ League archived!");
+      setTimeout(()=>setSfMsg(""),3000);
+    }catch{setSfMsg("Archive failed. Try again.");}
+  }
+
   /* Fetch toss + playing XI from CricAPI match_info — max 2 calls per match */
   async function fetchMatchInfo(t1,t2,mid){
     if(matchInfoFetchCount.current>=2||matchInfoFetching)return;
@@ -646,6 +663,32 @@ export default function App(){
   useEffect(()=>{
     if(myOwnerName)ST.setVal("activeOwnerName",myOwnerName);
   },[myOwnerName]);
+
+  /* Load archive list from server when owner name is known */
+  useEffect(()=>{
+    if(!myOwnerName)return;
+    fetch("/api/archives/"+encodeURIComponent(myOwnerName))
+      .then(r=>r.ok?r.json():null)
+      .then(d=>{if(Array.isArray(d))setArchiveList(d);})
+      .catch(()=>{});
+  },[myOwnerName]);
+
+  /* Auto-fetch toss info when Match tab (tab 2) is opened in toss window */
+  useEffect(()=>{
+    if(tab!==2)return;
+    const lm=league?SC.find(s=>s.m===league.matchId):getFeaturedMatch();
+    if(!lm||matchInfo||matchInfoFetching||matchTabFetchedRef.current)return;
+    const ms=startUTC(lm).getTime();
+    const now=Date.now();
+    const inTossWindow=now>=ms-35*60*1000&&now<=ms+10*60*1000;
+    if(inTossWindow&&matchInfoFetchCount.current<2){
+      matchTabFetchedRef.current=true;
+      fetchMatchInfo(lm.t1,lm.t2,matchIdRef.current);
+    }
+  },[tab,league?.matchId]);
+
+  /* Reset match-tab auto-fetch flag when match changes */
+  useEffect(()=>{matchTabFetchedRef.current=false;},[league?.matchId]);
 
   /* Credits */
   const credUsed=useMemo(()=>sel.reduce((s,p)=>s+p.c,0),[sel]);
@@ -803,15 +846,21 @@ export default function App(){
   const lgRefreshRef=useRef(null);
   const stdCdRef=useRef(null);
   useEffect(()=>{
-    if(tab===2&&league){
+    if(tab===3&&league){
       // Pull fresh league from server
       LG.refresh(league.code).then(f=>{if(f)setLeague(f);}).catch(()=>{});
+      const lm=SC.find(s=>s.m===league.matchId);
       // Load latest match scores so View XI shows player points without manual fetch
+      // If server has no scores yet but match has started → auto-fetch from CricAPI once
       fetch("/api/scores/"+league.code).then(r=>r.ok?r.json():null).then(d=>{
-        if(d?.players&&Object.keys(d.players).length>0)setPStats(d.players);
+        if(d?.players&&Object.keys(d.players).length>0){
+          setPStats(d.players);
+        } else if(lm&&(isStarted(lm)||isCompleted(lm))&&sfLastFetch.current===0){
+          // No cached scores and match has started — auto-fetch once (respects 60s cooldown)
+          setTimeout(()=>fetchAndUpdateMyPoints(),2000);
+        }
         if(d?.matchId)matchIdRef.current=d.matchId;
       }).catch(()=>{});
-      const lm=SC.find(s=>s.m===league.matchId);
       const live=lm?isActuallyLive(lm):false;
       const interval=live?60*1000:30000;
       lgRefreshRef.current=setInterval(async()=>{
@@ -883,7 +932,7 @@ export default function App(){
     if(isStarted(m)){setLgErr("Match has started - league is closed to new entries.");setLgLoading(false);return;}
     // Already in?
     const already=lg.teams.find(t=>t.ownerName===owner);
-    if(already){setLeague(lg);setMyOwnerName(owner);setTab(2);setLgLoading(false);return;}
+    if(already){setLeague(lg);setMyOwnerName(owner);setTab(3);setLgLoading(false);return;}
     // Handle name collision - append number
     let finalOwner=owner;
     let suffix=2;
@@ -891,7 +940,7 @@ export default function App(){
     const entry={ownerName:finalOwner,teamName,captain:cap,vc,selected:sel,points:teamTotal,lastUpdated:Date.now()};
     const updated={...lg,teams:[...lg.teams,entry]};
     await LG.save(updated);
-    setLeague(updated);setMyOwnerName(finalOwner);setTab(2);
+    setLeague(updated);setMyOwnerName(finalOwner);setTab(3);
     setLgLoading(false);
   }
 
@@ -904,7 +953,7 @@ export default function App(){
     const code=genCode();
     const entry={ownerName:lgForm.owner.trim(),teamName,captain:cap,vc,selected:sel,points:teamTotal,lastUpdated:Date.now()};
     const lg={code,name:lgForm.name.trim(),matchId:match.m,matchTitle:match.t1+" vs "+match.t2+" - "+match.d,venue:match.v,createdBy:lgForm.owner.trim(),maxTeams:lgForm.maxTeams,createdAt:Date.now(),teams:[entry]};
-    await LG.save(lg);setLeague(lg);setMyOwnerName(lgForm.owner.trim());setLgView("home");setTab(2);
+    await LG.save(lg);setLeague(lg);setMyOwnerName(lgForm.owner.trim());setLgView("home");setTab(3);
     setLgLoading(false);
   }
   async function joinLeague(){
@@ -920,7 +969,7 @@ export default function App(){
     if(existing.teams.find(t=>t.ownerName.toLowerCase()===lgForm.owner.trim().toLowerCase())){setLgErr(lgForm.owner.trim()+" is already in this league.");setLgLoading(false);return;}
     const entry={ownerName:lgForm.owner.trim(),teamName,captain:cap,vc,selected:sel,points:teamTotal,lastUpdated:Date.now()};
     const updated={...existing,teams:[...existing.teams,entry]};
-    await LG.save(updated);setLeague(updated);setMyOwnerName(lgForm.owner.trim());setAutoJoinCode("");setLgView("home");setTab(2);
+    await LG.save(updated);setLeague(updated);setMyOwnerName(lgForm.owner.trim());setAutoJoinCode("");setLgView("home");setTab(3);
     setLgLoading(false);
   }
   /* Fetch live scores from standings tab — no live-mode needed */
@@ -1041,7 +1090,7 @@ export default function App(){
     const mkE=(nm,tn,d)=>({ownerName:nm,teamName:tn,captain:d.cap,vc:d.vc,selected:d.sel,points:0,lastUpdated:Date.now()});
     const code=genCode();
     const lg={code,name:"PRIME vs SWIM vs DREAM",matchId:match.m,matchTitle:match.t1+" vs "+match.t2+" - "+match.d,venue:match.v,createdBy:"PRIME",maxTeams:6,createdAt:Date.now(),teams:[mkE("PRIME","PRIME XI",demos.prime),mkE("SWIM","SWIM XI",demos.swim),mkE("DREAM","DREAM XI",demos.dream)]};
-    await LG.save(lg);setLeague(lg);setMyOwnerName("PRIME");setLgView("home");setTab(2);setLgLoading(false);
+    await LG.save(lg);setLeague(lg);setMyOwnerName("PRIME");setLgView("home");setTab(3);setLgLoading(false);
   }
 
   /* ── STYLE HELPERS ── */
@@ -1069,15 +1118,16 @@ export default function App(){
       {[
         {icon:"🏏",label:"Team",badge:phase!=="home"&&sel.length>0?sel.length+"/11":null},
         {icon:"🏆",label:"League",badge:!league?"new":null},
+        {icon:"🪙",label:"Match",badge:matchInfo?"XI":null},
         {icon:"📊",label:"Standings",badge:myRank>0?"#"+myRank:null},
         {icon:diagMode?"🔬":"📈",label:diagMode?"Diag":"Season",badge:nPlayers>0?nPlayers+"p":null,diag:true},
       ].map(({icon,label,badge},i)=>{
         const on=tab===i;
         return(
-          <button key={i} onClick={()=>{setTab(i);if(i===3){const nt=diagTaps+1;setDiagTaps(nt);if(nt>=5){setDiagMode(m=>!m);setDiagTaps(0);setDiagResults([]);}}else{setDiagMode(false);setDiagTaps(0);}}} style={{flex:1,background:"none",border:"none",padding:"8px 4px 6px",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:2,position:"relative"}}>
+          <button key={i} onClick={()=>{setTab(i);if(i===4){const nt=diagTaps+1;setDiagTaps(nt);if(nt>=5){setDiagMode(m=>!m);setDiagTaps(0);setDiagResults([]);}}else{setDiagMode(false);setDiagTaps(0);}}} style={{flex:1,background:"none",border:"none",padding:"8px 4px 6px",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:2,position:"relative"}}>
             <div style={{fontSize:18,lineHeight:1,opacity:on?1:0.45}}>{icon}</div>
             <div style={{fontSize:9,fontWeight:on?700:500,color:on?th.accent:th.t3}}>{label}</div>
-            {badge&&<div style={{position:"absolute",top:5,right:"50%",transform:"translateX(10px)",background:i===3?"#10B981":i===2?th.accent:"#F87171",color:"#fff",borderRadius:7,padding:"1px 4px",fontSize:7,fontWeight:800,lineHeight:1.4}}>{badge}</div>}
+            {badge&&<div style={{position:"absolute",top:5,right:"50%",transform:"translateX(10px)",background:i===4?"#10B981":i===3?th.accent:i===2?"#2DD4BF":"#F87171",color:"#fff",borderRadius:7,padding:"1px 4px",fontSize:7,fontWeight:800,lineHeight:1.4}}>{badge}</div>}
             {on&&<div style={{position:"absolute",bottom:0,left:"50%",transform:"translateX(-50%)",width:18,height:2,background:th.accent,borderRadius:1}}/>}
           </button>
         );
@@ -1382,7 +1432,151 @@ export default function App(){
     );
   }
 
-  /* ─────────────── TAB 2: League ─────────────── */
+  /* ─────────────── TAB 2: Match Centre ─────────────── */
+  function renderMatchTab(){
+    const lm=league?SC.find(s=>s.m===league.matchId):getFeaturedMatch();
+    if(!lm)return(
+      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
+        {s.hdr("Match Centre","No match selected",null,s.nightBtn())}
+        <div style={{padding:"64px 24px",textAlign:"center"}}>
+          <div style={{fontSize:48,marginBottom:16}}>🪙</div>
+          <div style={{fontSize:15,fontWeight:700,color:th.t1,marginBottom:8}}>No match found</div>
+          <div style={{fontSize:12,color:th.t2,marginBottom:16}}>Join a league to see match info here.</div>
+          <button onClick={()=>setTab(1)} style={s.btn(th.accent,{padding:"10px 24px"})}>Go to Leagues</button>
+        </div>
+      </div>
+    );
+    const c1=TC[lm.t1]||"#64748b",c2=TC[lm.t2]||"#64748b";
+    const msec=startUTC(lm).getTime();
+    const now2=Date.now();
+    const inTossWindow=now2>=msec-35*60*1000&&now2<=msec+10*60*1000;
+    const canFetch=inTossWindow&&matchInfoFetchCount.current<2;
+    const liveNow2=isActuallyLive(lm),done2=isCompleted(lm);
+    const rankGradients3=["linear-gradient(135deg,#FFD700,#FFA500)","linear-gradient(135deg,#C0C0C0,#A0A0A0)","linear-gradient(135deg,#CD7F32,#A0522D)"];
+    return(
+      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
+        {s.hdr("Match Centre",lm.t1+" vs "+lm.t2,null,s.nightBtn())}
+        {/* Match banner */}
+        <div style={{background:"#0D1117",padding:"14px 16px 12px"}}>
+          <div style={{display:"grid",gridTemplateColumns:"1fr auto 1fr",alignItems:"center",gap:10,marginBottom:10}}>
+            <div>
+              <div style={{fontSize:22,fontWeight:900,color:c1}}>{lm.t1}</div>
+              <div style={{fontSize:10,color:"#8B949E",marginTop:2}}>{(SQUADS[lm.t1]||[]).length} in squad</div>
+            </div>
+            <div style={{textAlign:"center",padding:"6px 12px",background:"rgba(255,255,255,0.04)",borderRadius:8}}>
+              <div style={{fontSize:10,color:"#8B949E",marginBottom:2}}>{lm.d}</div>
+              <div style={{fontSize:13,fontWeight:800,color:"#8B949E"}}>VS</div>
+              <div style={{fontSize:10,color:"#8B949E",marginTop:2}}>{dispT(lm)} IST</div>
+            </div>
+            <div style={{textAlign:"right"}}>
+              <div style={{fontSize:22,fontWeight:900,color:c2}}>{lm.t2}</div>
+              <div style={{fontSize:10,color:"#8B949E",marginTop:2,textAlign:"right"}}>{(SQUADS[lm.t2]||[]).length} in squad</div>
+            </div>
+          </div>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"center",marginBottom:8}}>
+            <span style={{fontSize:10,color:"#484F58"}}>📍 {lm.v}</span>
+          </div>
+          {liveNow2&&scoreStr&&<div style={{background:"rgba(45,212,191,0.08)",border:"1px solid rgba(45,212,191,0.2)",borderRadius:8,padding:"8px 12px",textAlign:"center"}}>
+            <div style={{fontSize:11,fontWeight:700,color:"#2DD4BF",marginBottom:3}}>🟢 LIVE</div>
+            <div style={{fontSize:13,color:"#E6EDF3",fontWeight:600}}>{scoreStr}</div>
+            {matchStatus&&matchStatus!=="Live"&&<div style={{fontSize:10,color:"#8B949E",marginTop:2}}>{matchStatus}</div>}
+          </div>}
+          {done2&&scoreStr&&<div style={{background:"rgba(139,92,246,0.08)",border:"1px solid rgba(139,92,246,0.2)",borderRadius:8,padding:"8px 12px",textAlign:"center"}}>
+            <div style={{fontSize:11,fontWeight:700,color:"#A78BFA",marginBottom:3}}>RESULT</div>
+            <div style={{fontSize:13,color:"#E6EDF3",fontWeight:600}}>{scoreStr}</div>
+            {matchStatus&&<div style={{fontSize:10,color:"#8B949E",marginTop:2}}>{matchStatus}</div>}
+          </div>}
+          {!liveNow2&&!done2&&!isStarted(lm)&&<div style={{background:"rgba(252,211,77,0.06)",border:"1px solid rgba(252,211,77,0.15)",borderRadius:8,padding:"6px 12px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+            <div style={{fontSize:10,color:"#8B949E"}}>Starts in</div>
+            <div style={{fontFamily:"'DM Mono',monospace",fontSize:15,fontWeight:800,color:"#FCD34D"}}>{fmtStart(lm)}</div>
+          </div>}
+        </div>
+        {/* Toss & Playing XI card */}
+        <div style={{margin:"12px 14px 8px",background:"linear-gradient(135deg,rgba(99,102,241,0.06),rgba(45,212,191,0.04))",borderRadius:14,border:"1px solid "+th.accent+"25",overflow:"hidden"}}>
+          <div style={{padding:"10px 14px 8px",borderBottom:"1px solid "+th.sep,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+            <div style={{display:"flex",alignItems:"center",gap:8}}>
+              <span style={{fontSize:16}}>🪙</span>
+              <div>
+                <div style={{fontSize:13,fontWeight:700,color:th.t1}}>Toss & Playing XI</div>
+                <div style={{fontSize:10,color:th.t3}}>{matchInfoFetchCount.current}/2 fetches used</div>
+              </div>
+            </div>
+            {canFetch&&<button onClick={()=>fetchMatchInfo(lm.t1,lm.t2,matchIdRef.current)} disabled={matchInfoFetching}
+              style={{background:th.accent,color:"#fff",border:"none",borderRadius:8,padding:"6px 14px",fontSize:11,fontWeight:700,cursor:"pointer",opacity:matchInfoFetching?0.6:1}}>
+              {matchInfoFetching?"Fetching...":"Fetch XI"}
+            </button>}
+            {!inTossWindow&&!matchInfo&&<span style={{fontSize:10,color:th.t3,textAlign:"right",maxWidth:110,lineHeight:1.3}}>Available 35min before match</span>}
+            {matchInfoFetchCount.current>=2&&!matchInfo&&<span style={{fontSize:10,color:th.t3}}>Max fetches used</span>}
+          </div>
+          {matchInfo?(()=>{
+            const tw=matchInfo.tossWinner||"",tc2=matchInfo.tossChoice||"";
+            const teamKeys2=Object.keys(matchInfo.players||{});
+            return(
+              <div style={{padding:"12px 14px"}}>
+                {tw&&<div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12,padding:"8px 12px",background:th.warnBg,borderRadius:10,border:"1px solid "+th.warn+"25"}}>
+                  <span style={{fontSize:18}}>🪙</span>
+                  <div>
+                    <div style={{fontSize:12,fontWeight:700,color:th.warn}}>{tw.split(" ").slice(-2).join(" ")} won the toss</div>
+                    <div style={{fontSize:11,color:th.t2}}>Elected to <span style={{fontWeight:700,color:th.t1}}>{tc2}</span> first</div>
+                  </div>
+                </div>}
+                {teamKeys2.slice(0,2).map(tName=>{
+                  const players2=(matchInfo.players[tName]||[]).slice(0,11);
+                  const tCode2=Object.keys(TC).find(k=>tName.toLowerCase().includes(k.toLowerCase()))||null;
+                  const tC2=tCode2?TC[tCode2]:"#64748b";
+                  return(
+                    <div key={tName} style={{marginBottom:12}}>
+                      <div style={{fontSize:10,fontWeight:700,color:tC2,textTransform:"uppercase",letterSpacing:"1px",marginBottom:6}}>
+                        {tName.split(" ").slice(-2).join(" ")} Playing XI
+                      </div>
+                      <div style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:"3px 6px"}}>
+                        {players2.map((p,idx)=>(
+                          <div key={p.id||p.name} style={{display:"flex",alignItems:"center",gap:4,padding:"4px 7px",background:th.card2,border:"1px solid "+th.brd,borderRadius:6}}>
+                            <span style={{fontSize:9,color:th.t3,minWidth:12,fontWeight:700}}>{idx+1}</span>
+                            <span style={{fontSize:10,color:th.t1,fontWeight:500,flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{(p.name||"").split(" ").slice(-1)[0]}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })():(
+            <div style={{padding:"28px 14px",textAlign:"center"}}>
+              <div style={{fontSize:32,marginBottom:10}}>🪙</div>
+              <div style={{fontSize:12,color:th.t2,lineHeight:1.6}}>
+                {inTossWindow?"Tap 'Fetch XI' to load toss result and playing XIs.":done2?"Match completed · toss info not cached.":"Toss info available ~35min before "+dispT(lm)+" IST."}
+              </div>
+            </div>
+          )}
+        </div>
+        {/* My picks vs Playing XI overlap */}
+        {matchInfo&&sel.length===11&&(
+          <div style={{margin:"0 14px 12px",...s.card({padding:"11px 13px"})}}>
+            <div style={{fontSize:10,color:th.t3,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:8}}>Your Picks vs Playing XI</div>
+            <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
+              {sel.map(p=>{
+                const allXI=Object.values(matchInfo.players||{}).flat().map(pp=>pp.name||"");
+                const inXI=allXI.some(n=>matchName(n,p.n));
+                return(
+                  <span key={p.n} style={{padding:"3px 9px",borderRadius:6,fontSize:10,fontWeight:600,
+                    background:inXI?th.successBg:"rgba(248,113,113,0.07)",
+                    color:inXI?th.success:"#F87171",
+                    border:"1px solid "+(inXI?th.success+"30":"rgba(248,113,113,0.2)")}}>
+                    {p.n.split(" ").slice(-1)[0]}
+                  </span>
+                );
+              })}
+            </div>
+            <div style={{fontSize:9,color:th.t3,marginTop:6}}>Green = in playing XI · Red = not in XI / wait for update</div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  /* ─────────────── TAB 3: League ─────────────── */
   function renderLeagueTab(){
     const featured=getFeaturedMatch();
     const todayStr=getTodayStr();
@@ -1394,6 +1588,39 @@ export default function App(){
     const joinableMatches=[...todayMatches,...liveNow,...upcoming].filter(m=>{
       if(seen.has(m.m))return false;seen.add(m.m);return true;
     }).slice(0,10);
+
+    /* Archive view — read-only frozen standings for a past league */
+    if(archiveView){
+      const arcRanked=[...(archiveView.teams||[])].sort((a,b)=>b.points-a.points);
+      const arcRankG=["linear-gradient(135deg,#FFD700,#FFA500)","linear-gradient(135deg,#C0C0C0,#A0A0A0)","linear-gradient(135deg,#CD7F32,#A0522D)"];
+      const arcRankC=["#FCD34D","#9CA3AF","#CD7F32"];
+      return(
+        <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
+          {s.hdr(archiveView.name,"Archived · "+new Date(archiveView.archivedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}),()=>setArchiveView(null))}
+          <div style={{padding:"6px 14px 4px"}}>
+            <div style={{fontSize:10,color:th.t2,fontStyle:"italic"}}>{archiveView.matchTitle}</div>
+          </div>
+          <div style={{padding:"0 14px 8px",display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:4}}>
+            {arcRanked.map((t,i)=>{
+              const rc=arcRankC[i]||th.t3;
+              return(
+                <div key={t.ownerName} style={{background:th.card,borderRadius:12,border:"1px solid "+(i===0?"rgba(255,215,0,0.25)":th.brd),padding:"11px 12px",position:"relative",overflow:"hidden"}}>
+                  {i<3&&<div style={{position:"absolute",top:0,left:0,right:0,height:2,background:arcRankG[i]}}/>}
+                  <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:6}}>
+                    <div style={{width:22,height:22,borderRadius:"50%",flexShrink:0,background:i<3?arcRankG[i]:th.card2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800,color:i<3?"#1a1a1a":th.t3}}>{i===0?"🏆":i+1}</div>
+                    <div style={{width:22,height:22,borderRadius:"50%",flexShrink:0,background:rc+"25",border:"1.5px solid "+rc+"50",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:rc}}>{(t.ownerName||"?").charAt(0).toUpperCase()}</div>
+                  </div>
+                  <div style={{fontSize:11,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{t.teamName||t.ownerName}</div>
+                  <div style={{fontSize:9,color:th.t2,marginBottom:4,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{t.ownerName}</div>
+                  <div style={{fontSize:22,fontWeight:900,color:i===0?"#FCD34D":th.success,lineHeight:1}}>{t.points}</div>
+                  <div style={{fontSize:8,color:th.warn,marginTop:3}}>C: {t.captain?.split(" ").pop()||"-"}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
 
     /* Create private league sub-view */
     if(lgView==="create")return(
@@ -1454,7 +1681,7 @@ export default function App(){
                 <div style={{fontSize:12,fontWeight:700,color:th.t1}}>{league.name}</div>
                 <div style={{fontSize:10,color:th.t2,marginTop:1}}>{league.teams.length} teams · {myRank>0?"You: #"+myRank:"not ranked yet"}</div>
               </div>
-              <button onClick={()=>setTab(2)} style={s.btn(th.accent,{padding:"5px 12px",fontSize:11})}>Standings</button>
+              <button onClick={()=>setTab(3)} style={s.btn(th.accent,{padding:"5px 12px",fontSize:11})}>Standings</button>
             </div>
           </div>
         )}
@@ -1543,7 +1770,7 @@ export default function App(){
                   <div style={{fontSize:10,color:th.t3}}>{m.d} · {dispT(m)} IST</div>
                 </div>
                 {alreadyIn?(
-                  <button onClick={()=>setTab(2)} style={s.btn(th.accent,{padding:"7px 12px",fontSize:11,flexShrink:0})}>View</button>
+                  <button onClick={()=>setTab(3)} style={s.btn(th.accent,{padding:"7px 12px",fontSize:11,flexShrink:0})}>View</button>
                 ):(
                   <button
                     onClick={()=>{
@@ -1581,6 +1808,45 @@ export default function App(){
             </div>
           </div>
         </div>}
+
+        {/* Archive current league button — only shown when match is complete */}
+        {league&&(()=>{
+          const lm2=SC.find(s=>s.m===league.matchId);
+          if(!lm2||!isCompleted(lm2))return null;
+          const alreadyArc=archiveList.some(a=>a.leagueCode===league.code);
+          return(
+            <div style={{padding:"8px 14px 0"}}>
+              <button onClick={archiveLeague} style={{...s.btnOut(alreadyArc?th.success:th.warn,{width:"100%",padding:"9px",fontSize:11}),color:alreadyArc?th.success:th.warn}}>
+                {alreadyArc?"📦 League Archived ✓":"📦 Archive This League's Result"}
+              </button>
+            </div>
+          );
+        })()}
+
+        {/* Past archived leagues */}
+        {archiveList.length>0&&<>
+          <div style={{padding:"10px 14px 4px",marginTop:4}}>
+            <span style={{fontSize:11,color:th.t3,fontWeight:600}}>PAST ARCHIVES</span>
+          </div>
+          {[...archiveList].sort((a,b)=>b.archivedAt-a.archivedAt).map(arc=>(
+            <div key={arc.leagueCode} onClick={()=>setArchiveView(arc)}
+              style={{...s.card({margin:"0 14px 8px",padding:"11px 14px",cursor:"pointer",border:"1px solid "+th.brd})}}>
+              <div style={{display:"flex",alignItems:"center",gap:10}}>
+                <span style={{fontSize:20,flexShrink:0}}>📦</span>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{arc.name}</div>
+                  <div style={{fontSize:10,color:th.t2,marginTop:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{arc.matchTitle}</div>
+                  <div style={{fontSize:9,color:th.t3,marginTop:1}}>{new Date(arc.archivedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</div>
+                </div>
+                {arc.teams?.[0]&&<div style={{textAlign:"right",flexShrink:0}}>
+                  <div style={{fontSize:9,fontWeight:700,color:"#FCD34D"}}>🏆 {arc.teams[0].ownerName}</div>
+                  <div style={{fontSize:14,fontWeight:800,color:th.success}}>{arc.teams[0].points}</div>
+                </div>}
+                <span style={{color:th.t3,fontSize:14,flexShrink:0}}>›</span>
+              </div>
+            </div>
+          ))}
+        </>}
       </div>
     );
   }
@@ -2001,94 +2267,85 @@ export default function App(){
             </div>
           )}
         </div>
-        {/* Rankings — rich redesign */}
-        <div style={{padding:"8px 14px 4px"}}>
+        {/* Leaderboard — compact 2-column grid with compare checkboxes */}
+        <div style={{padding:"6px 14px 4px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
           <span style={{fontSize:9,fontWeight:700,color:th.t3,letterSpacing:"1.5px",textTransform:"uppercase"}}>Leaderboard</span>
+          {compareSelected.length>0&&(
+            <button onClick={()=>setCompareSelected([])} style={{background:"transparent",border:"none",color:th.t3,fontSize:10,cursor:"pointer",padding:"2px 6px"}}>
+              ☐ Clear ({compareSelected.length}/2)
+            </button>
+          )}
         </div>
-        <div style={{padding:"0 14px 8px",display:"flex",flexDirection:"column",gap:7}}>
+        {compareSelected.length===2&&(
+          <div style={{padding:"0 14px 6px"}}>
+            <button onClick={()=>{
+              const [aName,bName]=compareSelected;
+              const teamA=leagueRanked2.find(t=>t.ownerName===aName);
+              const teamB=leagueRanked2.find(t=>t.ownerName===bName);
+              if(teamA&&teamB){setCompareTeams({teamA,teamB});setCompareSelected([]);}
+            }} style={s.btn("#7C3AED",{width:"100%",padding:"9px",fontSize:12})}>
+              ⚔ Compare: {compareSelected[0]} vs {compareSelected[1]}
+            </button>
+          </div>
+        )}
+        <div style={{padding:"0 14px 8px",display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
           {leagueRanked2.map((team,i)=>{
             const isMe=team.ownerName===myOwnerName;
             const rc2=rankC[i]||th.t3;
             const isWinner=i===0&&isCompleted(lMatch)&&team.points>0;
-            const rankGradients=["linear-gradient(135deg,#FFD700,#FFA500)","linear-gradient(135deg,#C0C0C0,#A0A0A0)","linear-gradient(135deg,#CD7F32,#A0522D)"];
-            const rankGrad=rankGradients[i]||null;
+            const rankGradients2=["linear-gradient(135deg,#FFD700,#FFA500)","linear-gradient(135deg,#C0C0C0,#A0A0A0)","linear-gradient(135deg,#CD7F32,#A0522D)"];
+            const isSelected=compareSelected.includes(team.ownerName);
             return(
               <div key={team.ownerName+i}
                 onClick={()=>{if(lStarted||isMe)setDrillTeam(team);}}
                 style={{
-                  background:isMe?"linear-gradient(135deg,"+th.accentBg+","+th.card+")":th.card,
-                  borderRadius:14,
-                  border:"1px solid "+(isMe?th.accent+"50":isWinner?"rgba(255,215,0,0.25)":th.brd),
-                  padding:"12px 14px",
+                  background:isMe?th.accentBg:th.card,
+                  borderRadius:12,
+                  border:"1.5px solid "+(isSelected?"#A78BFA":isMe?th.accent+"50":isWinner?"rgba(255,215,0,0.25)":th.brd),
+                  padding:"10px 11px",
                   cursor:(lStarted||isMe)?"pointer":"default",
-                  boxShadow:isWinner?"0 4px 20px rgba(255,215,0,0.12)":isMe?"0 4px 16px rgba(99,102,241,0.1)":"none",
                   position:"relative",overflow:"hidden"
                 }}>
-                {i<3&&<div style={{position:"absolute",top:0,left:0,right:0,height:2,background:rankGrad,opacity:0.8}}/>}
-                <div style={{display:"flex",alignItems:"center",gap:10}}>
-                  <div style={{
-                    width:32,height:32,borderRadius:"50%",flexShrink:0,
-                    background:rankGrad||th.card2,
-                    display:"flex",alignItems:"center",justifyContent:"center",
-                    fontSize:13,fontWeight:800,
-                    color:i<3?"#1a1a1a":"#888",
-                    boxShadow:rankGrad?"0 2px 8px rgba(0,0,0,0.2)":"none"
-                  }}>
+                {i<3&&<div style={{position:"absolute",top:0,left:0,right:0,height:2,background:rankGradients2[i],opacity:0.9}}/>}
+                {/* Rank + avatar + checkbox row */}
+                <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:5}}>
+                  <div style={{width:22,height:22,borderRadius:"50%",flexShrink:0,background:i<3?rankGradients2[i]:th.card2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:i<3?"#1a1a1a":th.t3}}>
                     {isWinner?"🏆":i+1}
                   </div>
-                  <div style={{
-                    width:34,height:34,borderRadius:"50%",flexShrink:0,
-                    background:"linear-gradient(135deg,"+rc2+"30,"+rc2+"10)",
-                    border:"2px solid "+rc2+"50",
-                    display:"flex",alignItems:"center",justifyContent:"center",
-                    fontSize:14,fontWeight:800,color:rc2
-                  }}>{team.ownerName.charAt(0).toUpperCase()}</div>
-                  <div style={{flex:1,minWidth:0}}>
-                    <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:3}}>
-                      <span style={{fontSize:14,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{team.teamName}</span>
-                      {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:4,padding:"1px 6px",fontSize:8,fontWeight:800,letterSpacing:"0.5px"}}>YOU</span>}
-                      {isWinner&&<span style={{background:"rgba(255,215,0,0.15)",color:"#FFD700",borderRadius:4,padding:"1px 6px",fontSize:8,fontWeight:800,border:"1px solid rgba(255,215,0,0.3)"}}>WINNER</span>}
-                    </div>
-                    <div style={{fontSize:10,color:th.t2,display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
-                      <span style={{color:th.t3}}>{team.ownerName}</span>
-                      <span style={{color:th.t3,opacity:0.4}}>·</span>
-                      <span style={{color:th.warn,fontWeight:600}}>C: {team.captain?.split(" ").pop()||"-"}</span>
-                      <span style={{color:th.t3,opacity:0.4}}>·</span>
-                      <span style={{color:th.warn+"90",fontWeight:500}}>VC: {team.vc?.split(" ").pop()||"-"}</span>
-                    </div>
+                  <div style={{width:22,height:22,borderRadius:"50%",flexShrink:0,background:rc2+"25",border:"1.5px solid "+rc2+"50",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:rc2}}>
+                    {team.ownerName.charAt(0).toUpperCase()}
                   </div>
-                  <div style={{textAlign:"right",flexShrink:0}}>
-                    <div style={{
-                      fontSize:26,fontWeight:900,lineHeight:1,
-                      color:isWinner?"#FFD700":isMe?th.accent:th.success,
-                      textShadow:isWinner?"0 0 20px rgba(255,215,0,0.4)":"none"
-                    }}>{team.points}</div>
-                    <div style={{fontSize:9,color:th.t3,fontWeight:600,letterSpacing:"0.8px",textTransform:"uppercase",marginTop:1}}>pts</div>
-                    {(team.selected||[]).length>0&&lStarted?(
-                      <div style={{display:"flex",flexDirection:"column",gap:3,marginTop:5}}>
-                        <button onClick={e=>{e.stopPropagation();setDrillTeam(team);}}
-                          style={{background:th.accent,color:"#fff",border:"none",borderRadius:6,padding:"3px 9px",fontSize:9,cursor:"pointer",fontWeight:700,letterSpacing:"0.3px"}}>View XI</button>
-                        {league.teams.filter(t=>t.ownerName!==team.ownerName&&(t.selected||[]).length>0).length>0&&(
-                          <button onClick={e=>{e.stopPropagation();
-                            const myT=isMe?team:league.teams.find(t=>t.ownerName===myOwnerName&&(t.selected||[]).length>0);
-                            setCompareTeams({teamA:myT||leagueRanked2[0],teamB:team});
-                          }} style={{background:"rgba(139,92,246,0.15)",color:"#A78BFA",border:"1px solid rgba(139,92,246,0.25)",borderRadius:6,padding:"3px 9px",fontSize:9,cursor:"pointer",fontWeight:600}}>Compare</button>
-                        )}
-                      </div>
-                    ):(team.selected||[]).length>0?(
-                      <span style={{marginTop:3,display:"block",fontSize:9,color:th.t3}}>🔒 Reveals at {lMatch?dispT(lMatch):"match time"}</span>
-                    ):(
-                      <span style={{marginTop:3,display:"block",fontSize:9,color:th.t3}}>{lStarted?"No XI":"🔒 "+dispT(lMatch||{hh:19,mm:30})}</span>
-                    )}
+                  <div style={{flex:1}}>{isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"0 4px",fontSize:7,fontWeight:800}}>YOU</span>}</div>
+                  {/* Compare checkbox */}
+                  <button
+                    onClick={e=>{e.stopPropagation();setCompareSelected(prev=>prev.includes(team.ownerName)?prev.filter(n=>n!==team.ownerName):prev.length<2?[...prev,team.ownerName]:prev);}}
+                    style={{width:18,height:18,borderRadius:4,border:"1.5px solid "+(isSelected?th.accent:th.t3+"60"),background:isSelected?th.accent:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,color:"#fff",fontSize:11,fontWeight:700,padding:0}}>
+                    {isSelected?"✓":""}
+                  </button>
+                </div>
+                <div style={{fontSize:11,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",marginBottom:1}}>{team.teamName}</div>
+                <div style={{fontSize:9,color:th.t2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",marginBottom:5}}>{team.ownerName}</div>
+                <div style={{display:"flex",alignItems:"flex-end",justifyContent:"space-between"}}>
+                  <div>
+                    <div style={{fontSize:22,fontWeight:900,color:isWinner?"#FFD700":isMe?th.accent:th.success,lineHeight:1}}>{team.points}</div>
+                    <div style={{fontSize:8,color:th.warn,marginTop:2}}>C:{team.captain?.split(" ").pop()||"-"}</div>
                   </div>
+                  {(team.selected||[]).length>0&&lStarted&&(
+                    <button onClick={e=>{e.stopPropagation();setDrillTeam(team);}}
+                      style={{background:th.accent+"20",color:th.accent,border:"1px solid "+th.accent+"30",borderRadius:5,padding:"3px 7px",fontSize:9,cursor:"pointer",fontWeight:700}}>
+                      XI
+                    </button>
+                  )}
+                  {(team.selected||[]).length>0&&!lStarted&&(
+                    <span style={{fontSize:8,color:th.t3}}>🔒{lMatch?dispT(lMatch):""}</span>
+                  )}
                 </div>
               </div>
             );
           })}
-          {spotsLeft>0&&league.maxTeams<500&&Array.from({length:Math.min(3,spotsLeft)}).map((_,i)=>(
-            <div key={"e"+i} style={{borderRadius:14,border:"1.5px dashed "+th.brd,padding:"12px 14px",display:"flex",alignItems:"center",gap:10,opacity:0.35}}>
-              <div style={{width:32,height:32,borderRadius:"50%",border:"1.5px dashed "+th.t3,display:"flex",alignItems:"center",justifyContent:"center",color:th.t3,fontSize:13}}>?</div>
-              <span style={{fontSize:12,color:th.t3,fontStyle:"italic",fontWeight:500}}>Waiting for player...</span>
+          {spotsLeft>0&&league.maxTeams<500&&Array.from({length:Math.min(2,spotsLeft)}).map((_,i)=>(
+            <div key={"e"+i} style={{borderRadius:12,border:"1.5px dashed "+th.brd,padding:"10px 11px",opacity:0.35,display:"flex",flexDirection:"column",justifyContent:"center",minHeight:100}}>
+              <div style={{fontSize:10,color:th.t3,fontStyle:"italic",fontWeight:500}}>Waiting for player...</div>
             </div>
           ))}
         </div>
@@ -2439,8 +2696,9 @@ export default function App(){
       <Toast msg={err} onClose={()=>setErr("")}/>
       {tab===0&&renderTeamTab()}
       {tab===1&&renderLeagueTab()}
-      {tab===2&&renderStandingsTab()}
-      {tab===3&&(diagMode?renderDiagPanel():renderSeasonTab())}
+      {tab===2&&renderMatchTab()}
+      {tab===3&&renderStandingsTab()}
+      {tab===4&&(diagMode?renderDiagPanel():renderSeasonTab())}
       {TAB_BAR}
     </div>
   );
