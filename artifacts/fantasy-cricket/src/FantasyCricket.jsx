@@ -315,28 +315,24 @@ const ST={
 };
 
 /* ── SEASON STATS ENGINE ──────────────────────────────────────────────── */
-// leagueCode scopes season stats per league so all players in same league share the same stats
-async function loadSeasonStats(leagueCode){
+// All season data is stored under a single fixed key (SEASON_KEY) so matches accumulate
+// across daily league rotations. Rebuilt from /api/leagues/all when Season tab opens.
+const SEASON_KEY="IPL2026";
+async function loadSeasonStats(){
   // 1. Server (shared, primary)
-  if(leagueCode){
-    try{
-      const r=await fetch("/api/season/"+leagueCode);
-      if(r.ok){const d=await r.json();if(d)return d;}
-    }catch{}
-  }
+  try{
+    const r=await fetch("/api/season/"+SEASON_KEY);
+    if(r.ok){const d=await r.json();if(d&&(d.players||d.knownMatches))return d;}
+  }catch{}
   // 2. localStorage fallback
-  try{const ls=localStorage.getItem("ipl_season_"+(leagueCode||"global"));if(ls)return JSON.parse(ls);}catch{}
-  // 3. localStorage legacy fallback
-  try{const r=await localStorage.get("season_stats_v1");if(r?.value)return JSON.parse(r.value);}catch{}
+  try{const ls=localStorage.getItem("ipl_season_"+SEASON_KEY);if(ls)return JSON.parse(ls);}catch{}
   return{players:{},knownMatches:{}};
 }
-async function saveSeasonStats(stats,leagueCode){
+async function saveSeasonStats(stats){
   // 1. Server (shared, primary)
-  if(leagueCode){
-    try{await fetch("/api/season/"+leagueCode,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(stats)});}catch{}
-  }
+  try{await fetch("/api/season/"+SEASON_KEY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(stats)});}catch{}
   // 2. localStorage fallback
-  try{localStorage.setItem("ipl_season_"+(leagueCode||"global"),JSON.stringify(stats));}catch{}
+  try{localStorage.setItem("ipl_season_"+SEASON_KEY,JSON.stringify(stats));}catch{}
 }
 const SEASON_PRIZE=[30,15,10,5]; // rank-1 indexed; rank 5+ = ₹0
 const ENTRY_FEE=20; // ₹ per match joined
@@ -511,6 +507,8 @@ export default function App(){
   const sfLastFetch=useRef(0); // timestamp of last fetch — for 60s cooldown
   const autoFetchRef=useRef(null); // auto-fetch timer for standings tab
   const hasBooted=useRef(false); // prevents persist hooks from overwriting storage before boot completes
+  const doneFetchedRef=useRef(null); // matchId we've already auto-fetched for in "completed" state this session
+  const seasonBuiltRef=useRef(false); // whether we've rebuilt season stats from all leagues this session
 
   /* ── Boot loader: restore all persisted state on startup ── */
   useEffect(()=>{
@@ -588,7 +586,7 @@ export default function App(){
       }
 
       // ── Step 6: Load season stats ────────────────────────────────────────
-      const rawStats=await loadSeasonStats(lgCode||null);
+      const rawStats=await loadSeasonStats();
       setSeasonStats(computeSeasonStats(rawStats));
 
       // ── Step 7: URL-based invite link handling ───────────────────────────
@@ -626,8 +624,8 @@ export default function App(){
     const matchObj=SC.find(s=>s.m===lg.matchId);
     const done=matchObj?isCompleted(matchObj):false;
     const title=lg.matchTitle||("Match "+lg.matchId);
-    // Load current stats (use league code so all devices share the same server data)
-    const raw=await loadSeasonStats(lg.code);
+    // Load current stats from fixed global key (aggregates all matches across all leagues)
+    const raw=await loadSeasonStats();
     // Register this match as "known"
     raw.knownMatches=raw.knownMatches||{};
     raw.knownMatches[lg.matchId]={title,leagueCode:lg.code,done};
@@ -645,16 +643,15 @@ export default function App(){
         updatedAt:Date.now()
       };
     });
-    await saveSeasonStats(raw,lg.code);
+    await saveSeasonStats(raw);
     setSeasonStats(computeSeasonStats(raw));
   }
 
   /* Remove a player from season stats permanently */
   async function deleteSeasonPlayer(name){
-    const lc=league?.code||null;
-    const raw=await loadSeasonStats(lc);
+    const raw=await loadSeasonStats();
     delete raw.players[name];
-    await saveSeasonStats(raw,lc);
+    await saveSeasonStats(raw);
     setSeasonStats(computeSeasonStats(raw));
     if(viewingPlayer===name)setViewingPlayer(null);
   }
@@ -951,19 +948,27 @@ export default function App(){
       LG.refresh(league.code).then(f=>{if(f)setLeague(f);}).catch(()=>{});
       const lm=SC.find(s=>s.m===league.matchId);
       const live=lm?isActuallyLive(lm):false;
-      const doneToday=lm&&isCompleted(lm)&&lm.d===getTodayStr();
+      const isDone=lm?isCompleted(lm):false;
       // Load cached scores from server
       fetch("/api/scores/"+league.code).then(r=>r.ok?r.json():null).then(d=>{
         if(d?.players&&Object.keys(d.players).length>0){
           setPStats(d.players);
           if(d.score)currentOvRef.current=parseCurrentOvers(d.score);
-        } else if(lm&&(isStarted(lm)||isCompleted(lm))&&sfLastFetch.current===0){
+          if(d?.matchId)matchIdRef.current=d.matchId;
+          // If match is done but cache was saved before completion (stale mid-innings data),
+          // trigger one re-fetch to get final bowler/fielder stats (fixes Krunal/Suyash 0-pts bug)
+          const cacheStale=isDone&&d.matchStatus!=="Complete";
+          if(cacheStale&&doneFetchedRef.current!==league.matchId){
+            doneFetchedRef.current=league.matchId;
+            setTimeout(()=>fetchAndUpdateMyPoints(true),2000);
+          }
+        } else if(lm&&(isStarted(lm)||isCompleted(lm))&&doneFetchedRef.current!==league.matchId){
           // No cached scores and match started — auto-fetch from CricAPI once
+          doneFetchedRef.current=league.matchId;
           setTimeout(()=>fetchAndUpdateMyPoints(true),2000);
         }
-        if(d?.matchId)matchIdRef.current=d.matchId;
       }).catch(()=>{});
-      // Poll server every 30s to pick up other users' fetched scores
+      // Poll server every 30s (live) / 60s (done) to pick up other users' fetched scores
       const interval=live?30*1000:60*1000;
       lgRefreshRef.current=setInterval(async()=>{
         const f=await LG.refresh(league.code);
@@ -972,18 +977,20 @@ export default function App(){
           if(d?.players&&Object.keys(d.players).length>0)setPStats(d.players);
         }).catch(()=>{});
       },interval);
-      // Auto-fetch CricAPI on overs-based schedule during live or today-completed matches
-      if(live||doneToday){
+      // Auto-fetch CricAPI: live → interval-based. Completed → once per matchId per session.
+      if(live){
         const scheduleAutoFetch=()=>{
           clearTimeout(autoFetchRef.current);
-          const delay=live?getAutoFetchIntervalMs():0; // completed today → fetch once immediately
           autoFetchRef.current=setTimeout(async()=>{
             await fetchAndUpdateMyPoints(true);
-            if(live)scheduleAutoFetch(); // reschedule only while live
-          },delay);
+            if(isActuallyLive(SC.find(s=>s.m===league.matchId)))scheduleAutoFetch();
+          },getAutoFetchIntervalMs());
         };
-        if(live)scheduleAutoFetch();
-        else setTimeout(()=>fetchAndUpdateMyPoints(true),1500); // completed today — fetch once
+        scheduleAutoFetch();
+      } else if(isDone&&doneFetchedRef.current!==league.matchId){
+        // Completed match — fetch once per session to get final scores
+        doneFetchedRef.current=league.matchId;
+        setTimeout(()=>fetchAndUpdateMyPoints(true),1500);
       }
       // 1-second countdown ticker for upcoming match
       if(lm&&!isStarted(lm)){
@@ -996,12 +1003,61 @@ export default function App(){
     return()=>{clearInterval(lgRefreshRef.current);clearInterval(stdCdRef.current);clearTimeout(autoFetchRef.current);};
   },[tab,league?.code]);
 
-  /* Auto-refresh season stats when user opens Season tab after a completed match */
+  /* Rebuild season stats from ALL leagues in the DB — runs once per session when Season tab opens */
+  async function rebuildSeasonFromAllLeagues(){
+    if(seasonBuiltRef.current)return; // already done this session
+    seasonBuiltRef.current=true;
+    try{
+      const r=await fetch("/api/leagues/all");
+      if(!r.ok)return;
+      const allLeagues=await r.json();
+      // Also load existing season stats so we don't lose any data from the fixed key
+      const existing=await loadSeasonStats();
+      const raw={players:{...existing.players},knownMatches:{...existing.knownMatches}};
+      raw.players=raw.players||{};
+      raw.knownMatches=raw.knownMatches||{};
+      let changed=false;
+      allLeagues.forEach(lg=>{
+        if(!lg.matchId||!lg.teams?.length)return;
+        const teamsWithPts=lg.teams.filter(t=>(t.points||0)>0);
+        if(teamsWithPts.length===0)return; // No scores fetched for this league, skip
+        const ranked=[...lg.teams].sort((a,b)=>(b.points||0)-(a.points||0));
+        const title=lg.matchTitle||lg.name||("League "+lg.code);
+        const key=lg.matchId;
+        // Register match if not already known
+        if(!raw.knownMatches[key]){
+          raw.knownMatches[key]={title,leagueCode:lg.code,done:true};
+          changed=true;
+        }
+        // Add players from this league (only if we have more teams than existing data)
+        const existingTeamCount=raw.players[ranked[0]?.ownerName]?.matches?.[key]?._teamCount||0;
+        if(ranked.length>=existingTeamCount){
+          ranked.forEach((team,i)=>{
+            const name=team.ownerName;
+            if(!raw.players[name])raw.players[name]={matches:{}};
+            const existingMatch=raw.players[name].matches[key];
+            // Only overwrite if this league has more data (more participants = more accurate ranking)
+            if(!existingMatch||ranked.length>=(existingMatch._teamCount||0)){
+              raw.players[name].matches[key]={
+                pts:team.points||0,rank:i+1,title,done:true,
+                leagueCode:lg.code,teamName:team.teamName,joined:true,
+                _teamCount:ranked.length,
+              };
+              changed=true;
+            }
+          });
+        }
+      });
+      if(changed){
+        await saveSeasonStats(raw);
+        setSeasonStats(computeSeasonStats(raw));
+      }
+    }catch(e){seasonBuiltRef.current=false;} // allow retry on error
+  }
+
   useEffect(()=>{
-    if(tab!==3||!league||diagMode)return;
-    const lm=SC.find(s=>s.m===league.matchId);
-    if(lm&&isCompleted(lm))setTimeout(()=>fetchAndUpdateMyPoints(true),1500);
-  },[tab,league?.code]);
+    if(tab===3&&!diagMode)rebuildSeasonFromAllLeagues();
+  },[tab]);
 
   useEffect(()=>{
     if(phase!=="live"){clearInterval(liveRef.current);clearInterval(cdRef.current);return;}
