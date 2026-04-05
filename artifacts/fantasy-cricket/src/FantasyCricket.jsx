@@ -504,6 +504,7 @@ export default function App(){
   const rcdMaxRef=useRef(900);
   const currentOvRef=useRef(0); // current over count, updated on each score fetch — drives refresh interval
   const sfLastFetch=useRef(0); // timestamp of last fetch — for 60s cooldown
+  const autoFetchRef=useRef(null); // auto-fetch timer for standings tab
   const hasBooted=useRef(false); // prevents persist hooks from overwriting storage before boot completes
 
   /* ── Boot loader: restore all persisted state on startup ── */
@@ -843,6 +844,13 @@ export default function App(){
     if(ov<=15)return 600;
     return 180;
   }
+  function getAutoFetchIntervalMs(){
+    // Standings auto-refresh: based on over count stored in currentOvRef
+    const ov=currentOvRef.current||0;
+    if(ov<10)return 10*60*1000;  // overs 0-10 → 10 min
+    if(ov<15)return 5*60*1000;   // overs 11-15 → 5 min
+    return 3*60*1000;            // overs 16-20 → 3 min
+  }
   const retryRef=useRef(0);
   const doRefresh=async(isRetry=false)=>{
     if(!match||!sel.length)return;
@@ -904,46 +912,59 @@ export default function App(){
     if(!isRetry){const iv=getRefreshInterval();rcdMaxRef.current=iv;setRCD(iv);}
   };
   refreshRef.current=doRefresh;
-  /* Auto-refresh league standings every over when on standings tab, every 30s otherwise */
+  /* Auto-refresh league standings on Standings tab */
   const lgRefreshRef=useRef(null);
   const stdCdRef=useRef(null);
   useEffect(()=>{
-    if(tab===3&&league){
-      // Pull fresh league from server
+    clearTimeout(autoFetchRef.current);
+    if(tab===2&&league){
+      // Pull fresh league from server immediately
       LG.refresh(league.code).then(f=>{if(f)setLeague(f);}).catch(()=>{});
       const lm=SC.find(s=>s.m===league.matchId);
-      // Load latest match scores so View XI shows player points without manual fetch
-      // If server has no scores yet but match has started → auto-fetch from CricAPI once
+      const live=lm?isActuallyLive(lm):false;
+      const doneToday=lm&&isCompleted(lm)&&lm.d===getTodayStr();
+      // Load cached scores from server
       fetch("/api/scores/"+league.code).then(r=>r.ok?r.json():null).then(d=>{
         if(d?.players&&Object.keys(d.players).length>0){
           setPStats(d.players);
+          if(d.score)currentOvRef.current=parseCurrentOvers(d.score);
         } else if(lm&&(isStarted(lm)||isCompleted(lm))&&sfLastFetch.current===0){
-          // No cached scores and match has started — auto-fetch once (respects 60s cooldown)
-          setTimeout(()=>fetchAndUpdateMyPoints(),2000);
+          // No cached scores and match started — auto-fetch from CricAPI once
+          setTimeout(()=>fetchAndUpdateMyPoints(true),2000);
         }
         if(d?.matchId)matchIdRef.current=d.matchId;
       }).catch(()=>{});
-      const live=lm?isActuallyLive(lm):false;
-      const interval=live?60*1000:30000;
+      // Poll server every 30s to pick up other users' fetched scores
+      const interval=live?30*1000:60*1000;
       lgRefreshRef.current=setInterval(async()=>{
         const f=await LG.refresh(league.code);
         if(f)setLeague(f);
-        // Also refresh scores from server so player points stay current
         fetch("/api/scores/"+league.code).then(r=>r.ok?r.json():null).then(d=>{
           if(d?.players&&Object.keys(d.players).length>0)setPStats(d.players);
         }).catch(()=>{});
       },interval);
+      // Auto-fetch CricAPI on overs-based schedule during live or today-completed matches
+      if(live||doneToday){
+        const scheduleAutoFetch=()=>{
+          clearTimeout(autoFetchRef.current);
+          const delay=live?getAutoFetchIntervalMs():0; // completed today → fetch once immediately
+          autoFetchRef.current=setTimeout(async()=>{
+            await fetchAndUpdateMyPoints(true);
+            if(live)scheduleAutoFetch(); // reschedule only while live
+          },delay);
+        };
+        if(live)scheduleAutoFetch();
+        else setTimeout(()=>fetchAndUpdateMyPoints(true),1500); // completed today — fetch once
+      }
       // 1-second countdown ticker for upcoming match
       if(lm&&!isStarted(lm)){
         setStdCountdown(secsToStart(lm));
-        stdCdRef.current=setInterval(()=>{
-          setStdCountdown(secsToStart(lm));
-        },1000);
+        stdCdRef.current=setInterval(()=>setStdCountdown(secsToStart(lm)),1000);
       } else {
         setStdCountdown(null);
       }
     }
-    return()=>{clearInterval(lgRefreshRef.current);clearInterval(stdCdRef.current);};
+    return()=>{clearInterval(lgRefreshRef.current);clearInterval(stdCdRef.current);clearTimeout(autoFetchRef.current);};
   },[tab,league?.code]);
 
   useEffect(()=>{
@@ -992,7 +1013,7 @@ export default function App(){
     }
     // Already in?
     const already=lg.teams.find(t=>t.ownerName===owner);
-    if(already){setLeague(lg);setMyOwnerName(owner);setTab(3);setLgLoading(false);return;}
+    if(already){setLeague(lg);setMyOwnerName(owner);setTab(2);setLgLoading(false);return;}
     // Determine team to use
     let joinSel=sel,joinCap=cap,joinVc=vc,joinTotal=teamTotal;
     if(isStarted(m)){
@@ -1016,7 +1037,7 @@ export default function App(){
     const entry={ownerName:finalOwner,teamName,captain:joinCap,vc:joinVc,selected:joinSel,points:joinTotal,lastUpdated:Date.now()};
     const updated={...lg,teams:[...lg.teams,entry]};
     await LG.save(updated);
-    setLeague(updated);setMyOwnerName(finalOwner);setTab(3);
+    setLeague(updated);setMyOwnerName(finalOwner);setTab(2);
     setLgLoading(false);
   }
 
@@ -1030,7 +1051,7 @@ export default function App(){
     const code=genCode();
     const entry={ownerName:lgForm.owner.trim(),teamName,captain:cap,vc,selected:sel,points:teamTotal,lastUpdated:Date.now()};
     const lg={code,name:lgForm.name.trim(),matchId:match.m,matchTitle:match.t1+" vs "+match.t2+" - "+match.d,venue:match.v,createdBy:lgForm.owner.trim(),maxTeams:lgForm.maxTeams,createdAt:Date.now(),teams:[entry]};
-    await LG.save(lg);setLeague(lg);setMyOwnerName(lgForm.owner.trim());setLgView("home");setTab(3);
+    await LG.save(lg);setLeague(lg);setMyOwnerName(lgForm.owner.trim());setLgView("home");setTab(2);
     setLgLoading(false);
   }
   async function joinLeague(){
@@ -1046,18 +1067,19 @@ export default function App(){
     if(existing.teams.find(t=>t.ownerName.toLowerCase()===lgForm.owner.trim().toLowerCase())){setLgErr(lgForm.owner.trim()+" is already in this league.");setLgLoading(false);return;}
     const entry={ownerName:lgForm.owner.trim(),teamName,captain:cap,vc,selected:sel,points:teamTotal,lastUpdated:Date.now()};
     const updated={...existing,teams:[...existing.teams,entry]};
-    await LG.save(updated);setLeague(updated);setMyOwnerName(lgForm.owner.trim());setAutoJoinCode("");setLgView("home");setTab(3);
+    await LG.save(updated);setLeague(updated);setMyOwnerName(lgForm.owner.trim());setAutoJoinCode("");setLgView("home");setTab(2);
     setLgLoading(false);
   }
-  /* Fetch live scores from standings tab — no live-mode needed */
-  async function fetchAndUpdateMyPoints(){
+  /* Fetch live scores from standings tab — no live-mode needed.
+     isAuto=true → called by the auto-refresh timer; skips the cooldown popup */
+  async function fetchAndUpdateMyPoints(isAuto=false){
     if(!league)return;
     // 60-second cooldown to avoid token errors on rapid re-fetch
     const now=Date.now();
     const secsSince=Math.floor((now-sfLastFetch.current)/1000);
     if(sfLastFetch.current>0&&secsSince<60){
-      setSfMsg("Please try after "+(60-secsSince)+" seconds.");
-      setTimeout(()=>setSfMsg(""),3000);return;
+      if(!isAuto){setSfMsg("Please try after "+(60-secsSince)+" seconds.");setTimeout(()=>setSfMsg(""),3000);}
+      return;
     }
     const lm=SC.find(s=>s.m===league.matchId);
     if(!lm){setSfMsg("No match found for this league.");return;}
@@ -1098,6 +1120,7 @@ export default function App(){
         setTimeout(()=>setSfMsg(""),3000);setSfLoading(false);return;
       }
       if(data.matchId)matchIdRef.current=data.matchId;
+      if(data.score)currentOvRef.current=parseCurrentOvers(data.score); // update overs for auto-interval
       // Guard: if no player data returned at all, CricAPI scorecard not ready yet
       const playerKeys=Object.keys(data.players);
       if(playerKeys.length===0){
@@ -1184,7 +1207,7 @@ export default function App(){
     const mkE=(nm,tn,d)=>({ownerName:nm,teamName:tn,captain:d.cap,vc:d.vc,selected:d.sel,points:0,lastUpdated:Date.now()});
     const code=genCode();
     const lg={code,name:"PRIME vs SWIM vs DREAM",matchId:match.m,matchTitle:match.t1+" vs "+match.t2+" - "+match.d,venue:match.v,createdBy:"PRIME",maxTeams:6,createdAt:Date.now(),teams:[mkE("PRIME","PRIME XI",demos.prime),mkE("SWIM","SWIM XI",demos.swim),mkE("DREAM","DREAM XI",demos.dream)]};
-    await LG.save(lg);setLeague(lg);setMyOwnerName("PRIME");setLgView("home");setTab(3);setLgLoading(false);
+    await LG.save(lg);setLeague(lg);setMyOwnerName("PRIME");setLgView("home");setTab(2);setLgLoading(false);
   }
 
   /* ── STYLE HELPERS ── */
@@ -1212,16 +1235,15 @@ export default function App(){
       {[
         {icon:"🏏",label:"Team",badge:phase!=="home"&&sel.length>0?sel.length+"/11":null},
         {icon:"🏆",label:"League",badge:!league?"new":null},
-        {icon:"🪙",label:"Match",badge:null},
         {icon:"📊",label:"Standings",badge:myRank>0?"#"+myRank:null},
-        {icon:diagMode?"🔬":"📈",label:diagMode?"Diag":"Season",badge:nPlayers>0?nPlayers+"p":null,diag:true},
+        {icon:diagMode?"🔬":"📈",label:diagMode?"Diag":"Season",badge:nPlayers>0?nPlayers+"p":null},
       ].map(({icon,label,badge},i)=>{
         const on=tab===i;
         return(
-          <button key={i} onClick={()=>{setTab(i);if(i===4){const nt=diagTaps+1;setDiagTaps(nt);if(nt>=5){setDiagMode(m=>!m);setDiagTaps(0);setDiagResults([]);}}else{setDiagMode(false);setDiagTaps(0);}}} style={{flex:1,background:"none",border:"none",padding:"8px 4px 6px",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:2,position:"relative"}}>
+          <button key={i} onClick={()=>{setTab(i);if(i===3){const nt=diagTaps+1;setDiagTaps(nt);if(nt>=5){setDiagMode(m=>!m);setDiagTaps(0);setDiagResults([]);}}else{setDiagMode(false);setDiagTaps(0);}}} style={{flex:1,background:"none",border:"none",padding:"8px 4px 6px",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:2,position:"relative"}}>
             <div style={{fontSize:18,lineHeight:1,opacity:on?1:0.45}}>{icon}</div>
             <div style={{fontSize:9,fontWeight:on?700:500,color:on?th.accent:th.t3}}>{label}</div>
-            {badge&&<div style={{position:"absolute",top:5,right:"50%",transform:"translateX(10px)",background:i===4?"#10B981":i===3?th.accent:i===2?"#2DD4BF":"#F87171",color:"#fff",borderRadius:7,padding:"1px 4px",fontSize:7,fontWeight:800,lineHeight:1.4}}>{badge}</div>}
+            {badge&&<div style={{position:"absolute",top:5,right:"50%",transform:"translateX(10px)",background:i===3?"#10B981":i===2?th.accent:"#F87171",color:"#fff",borderRadius:7,padding:"1px 4px",fontSize:7,fontWeight:800,lineHeight:1.4}}>{badge}</div>}
             {on&&<div style={{position:"absolute",bottom:0,left:"50%",transform:"translateX(-50%)",width:18,height:2,background:th.accent,borderRadius:1}}/>}
           </button>
         );
@@ -1737,8 +1759,8 @@ export default function App(){
                   <div style={{fontSize:10,color:th.t3}}>{m.d} · {dispT(m)} IST</div>
                 </div>
                 {alreadyIn?(
-                  <button onClick={()=>setTab(3)} style={s.btn(th.accent,{padding:"7px 12px",fontSize:11,flexShrink:0})}>View</button>
-                ):(
+                  <button onClick={()=>setTab(2)} style={s.btn(th.accent,{padding:"7px 12px",fontSize:11,flexShrink:0})}>View</button>
+                ):!isCompleted(m)?(
                   <button
                     onClick={()=>{
                       // For started matches — joinPublicLeague uses saved DB team
@@ -1750,7 +1772,7 @@ export default function App(){
                     style={{...s.btn(live2?"#10B981":th.accent,{padding:"7px 12px",fontSize:11,flexShrink:0,opacity:isStarted(m)||teamReady?1:0.45})}}>
                     {live2?"Join Live":"Join"}
                   </button>
-                )}
+                ):null}
               </div>
             </div>
           );
@@ -2187,6 +2209,7 @@ export default function App(){
           const lgMatch=SC.find(s=>s.m===lg.matchId);
           const isLive=lgMatch?isActuallyLive(lgMatch):false;
           const isDone=lgMatch?isCompleted(lgMatch):false;
+          const isDoneToday=isDone&&lgMatch&&lgMatch.d===getTodayStr();
           const isExpanded=expandedLeagues.has(lg.code);
           const teams=[...(fullLg?.teams||lg.teams||[])].sort((a,b)=>b.points-a.points);
           const myRankInThis=teams.findIndex(t=>t.ownerName===myOwnerName)+1;
@@ -2340,12 +2363,12 @@ export default function App(){
                       </div>
                     ))}
                   </div>
-                  {/* Footer — ONLY for active LIVE league */}
-                  {isActive&&fullLg&&isLive&&(
+                  {/* Footer — for active LIVE or completed-today league */}
+                  {isActive&&fullLg&&(isLive||isDoneToday)&&(
                     <div style={{padding:"8px 14px 12px",background:th.card,borderTop:"1px solid "+th.sep}}>
-                      <button onClick={fetchAndUpdateMyPoints} disabled={sfLoading}
-                        style={{...s.btn(sfLoading?"#374151":th.success,{width:"100%",padding:"10px",fontSize:12,marginBottom:sfMsg?4:6,opacity:sfLoading?0.7:1})}}>
-                        {sfLoading?"🔄 Fetching scores...":"⚡ Fetch Live Points"}
+                      <button onClick={()=>fetchAndUpdateMyPoints(false)} disabled={sfLoading}
+                        style={{...s.btn(sfLoading?"#374151":isLive?th.success:"#6366F1",{width:"100%",padding:"10px",fontSize:12,marginBottom:sfMsg?4:6,opacity:sfLoading?0.7:1})}}>
+                        {sfLoading?"🔄 Fetching scores...":isLive?"⚡ Fetch Live Points":"📊 Load Final Scores"}
                       </button>
                       {sfMsg&&<div style={{fontSize:11,color:sfMsg.startsWith("✓")?"#10B981":sfMsg.startsWith("⚠")||sfMsg.includes("Scorecard")||sfMsg.includes("0/")?"#F59E0B":"#F87171",textAlign:"center",padding:"2px 0 4px",fontWeight:600}}>{sfMsg}</div>}
                       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
@@ -2840,9 +2863,8 @@ export default function App(){
       <Toast msg={err} onClose={()=>setErr("")}/>
       {tab===0&&renderTeamTab()}
       {tab===1&&renderLeagueTab()}
-      {tab===2&&renderMatchTab()}
-      {tab===3&&renderStandingsTab()}
-      {tab===4&&(diagMode?renderDiagPanel():renderSeasonTab())}
+      {tab===2&&renderStandingsTab()}
+      {tab===3&&(diagMode?renderDiagPanel():renderSeasonTab())}
       {TAB_BAR}
     </div>
   );
