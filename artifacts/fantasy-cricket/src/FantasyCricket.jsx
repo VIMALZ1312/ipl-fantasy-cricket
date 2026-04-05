@@ -2157,6 +2157,25 @@ export default function App(){
         {lgLoading&&<Overlay msg="Refreshing..."/>}
         {s.hdr("Standings","All Leagues",null,s.nightBtn())}
 
+        {/* Banner: there is a LIVE match right now but user's active league is not for it */}
+        {(()=>{
+          const liveMatch=SC.find(m=>isActuallyLive(m));
+          if(!liveMatch)return null;
+          const hasLiveLeague=sortedStandings.some(lg=>lg.matchId===liveMatch.m&&league?.code===lg.code);
+          if(hasLiveLeague)return null;
+          const inAnyLeague=sortedStandings.some(lg=>lg.matchId===liveMatch.m);
+          return(
+            <div onClick={()=>setTab(1)} style={{margin:"0 14px 10px",padding:"12px 14px",background:"rgba(16,185,129,0.08)",border:"1.5px solid rgba(16,185,129,0.35)",borderRadius:12,cursor:"pointer",display:"flex",alignItems:"center",gap:10}}>
+              <span style={{fontSize:20}}>🟢</span>
+              <div style={{flex:1}}>
+                <div style={{fontWeight:700,fontSize:13,color:"#10B981"}}>{liveMatch.t1} vs {liveMatch.t2} is LIVE now</div>
+                <div style={{fontSize:11,color:th.t2,marginTop:2}}>{inAnyLeague?"Tap to switch to your live league →":"No league for this match yet — tap to join one →"}</div>
+              </div>
+              <span style={{color:"#10B981",fontSize:18}}>›</span>
+            </div>
+          );
+        })()}
+
         {sortedStandings.map(lg=>{
           const isActive=league?.code===lg.code;
           const fullLg=isActive?league:null;
@@ -2316,14 +2335,14 @@ export default function App(){
                       </div>
                     ))}
                   </div>
-                  {/* Footer — for any active league with a started match */}
-                  {isActive&&fullLg&&lStarted&&(
+                  {/* Footer — ONLY for active LIVE league */}
+                  {isActive&&fullLg&&isLive&&(
                     <div style={{padding:"8px 14px 12px",background:th.card,borderTop:"1px solid "+th.sep}}>
                       <button onClick={fetchAndUpdateMyPoints} disabled={sfLoading}
-                        style={{...s.btn(sfLoading?"#374151":isLive?th.success:"#6366F1",{width:"100%",padding:"10px",fontSize:12,marginBottom:sfMsg?4:6,opacity:sfLoading?0.7:1})}}>
-                        {sfLoading?"🔄 Fetching scores...":isLive?"⚡ Fetch Live Points":"📊 Load Final Scores"}
+                        style={{...s.btn(sfLoading?"#374151":th.success,{width:"100%",padding:"10px",fontSize:12,marginBottom:sfMsg?4:6,opacity:sfLoading?0.7:1})}}>
+                        {sfLoading?"🔄 Fetching scores...":"⚡ Fetch Live Points"}
                       </button>
-                      {sfMsg&&<div style={{fontSize:11,color:sfMsg.startsWith("✓")?"#10B981":sfMsg.startsWith("⚠")||sfMsg.startsWith("Scorecard")||sfMsg.startsWith("0/")?"#F59E0B":"#F87171",textAlign:"center",padding:"2px 0 4px",fontWeight:600}}>{sfMsg}</div>}
+                      {sfMsg&&<div style={{fontSize:11,color:sfMsg.startsWith("✓")?"#10B981":sfMsg.startsWith("⚠")||sfMsg.includes("Scorecard")||sfMsg.includes("0/")?"#F59E0B":"#F87171",textAlign:"center",padding:"2px 0 4px",fontWeight:600}}>{sfMsg}</div>}
                       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
                         <button onClick={()=>copyText(getShareLink(fullLg),"lf2")} style={{...s.btnOut(copied==="lf2"?th.success:th.accent,{padding:"7px",fontSize:10}),color:copied==="lf2"?th.success:th.accent}}>{copied==="lf2"?"✓ Copied!":"Share Link"}</button>
                         {myOwnerName&&<button onClick={()=>{try{const base=window.location.href.split("?")[0];copyText(base+"?join="+fullLg.code+"&owner="+encodeURIComponent(myOwnerName),"pwa");}catch{}}}
