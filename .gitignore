@@ -47,3 +47,6 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# User data — persisted in workspace but not committed
+.ipl-data/

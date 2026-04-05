@@ -4,8 +4,10 @@ import path from "path";
 
 const router: IRouter = Router();
 
-// Store data OUTSIDE the project directory so redeployments never wipe it
-const DATA_DIR = process.env.DATA_DIR || path.join(process.env.HOME || "/home/runner", ".ipl-data");
+// Store data inside the workspace root — Replit persists this across container restarts.
+// /home/runner/workspace is the Replit-managed persistent volume (unlike ~ which is wiped on recycle).
+// DATA_DIR env var lets production deployments point elsewhere if needed.
+const DATA_DIR = process.env.DATA_DIR || "/home/runner/workspace/.ipl-data";
 try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch {}
 
 const LEAGUES_FILE = path.join(DATA_DIR, "leagues.json");
