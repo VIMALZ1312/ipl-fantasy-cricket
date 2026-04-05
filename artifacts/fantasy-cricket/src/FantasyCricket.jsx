@@ -481,10 +481,6 @@ export default function App(){
   const[seasonStats,setSeasonStats]=useState({players:{},knownMatches:{}});
   const[viewingPlayer,setViewingPlayer]=useState(null); // drill-down in season tab
   const[confirmDelete,setConfirmDelete]=useState(false);
-  /* Match info — toss + playing XI, fetched max 2x in toss window */
-  const[matchInfo,setMatchInfo]=useState(null);
-  const[matchInfoFetching,setMatchInfoFetching]=useState(false);
-  const matchInfoFetchCount=useRef(0);
   /* CricAPI matchId (UUID) — stored so completed matches can still be re-fetched */
   const matchIdRef=useRef(null);
   /* Standings manual fetch */
@@ -509,7 +505,6 @@ export default function App(){
   const currentOvRef=useRef(0); // current over count, updated on each score fetch — drives refresh interval
   const sfLastFetch=useRef(0); // timestamp of last fetch — for 60s cooldown
   const hasBooted=useRef(false); // prevents persist hooks from overwriting storage before boot completes
-  const matchTabFetchedRef=useRef(false); // auto-fetch toss once per match per session
 
   /* ── Boot loader: restore all persisted state on startup ── */
   useEffect(()=>{
@@ -671,24 +666,6 @@ export default function App(){
     }catch{setSfMsg("Archive failed. Try again.");}
   }
 
-  /* Fetch toss + playing XI from CricAPI match_info — max 2 calls per match */
-  async function fetchMatchInfo(t1,t2,mid){
-    if(matchInfoFetchCount.current>=2||matchInfoFetching)return;
-    setMatchInfoFetching(true);
-    try{
-      let url="/api/cricapi/matchinfo?t1="+t1+"&t2="+t2;
-      if(mid)url+="&mid="+encodeURIComponent(mid);
-      const r=await fetch(url);
-      if(!r.ok)return;
-      const d=await r.json();
-      if(d&&(d.tossWinner||d.players)){
-        setMatchInfo(d);
-        matchInfoFetchCount.current++;
-      }
-    }catch{}
-    finally{setMatchInfoFetching(false);}
-  }
-
   /* ── Persist teamName: localStorage + server so it survives any device/reload ── */
   useEffect(()=>{
     try{localStorage.setItem("ipl_teamName",teamName);}catch{}
@@ -720,26 +697,6 @@ export default function App(){
       .then(d=>{if(Array.isArray(d))setArchiveList(d);})
       .catch(()=>{});
   },[myOwnerName]);
-
-  /* Auto-fetch toss info when Match tab (tab 2) is opened in toss window */
-  useEffect(()=>{
-    if(tab!==2)return;
-    // Mirror the same match-selection logic as renderMatchTab
-    const lgMatch=league?.matchId?SC.find(s=>s.m===league.matchId):null;
-    const lm=(lgMatch&&(isActuallyLive(lgMatch)||lgMatch.d===getTodayStr()))?lgMatch:getFeaturedMatch();
-    if(!lm||matchInfo||matchInfoFetching||matchTabFetchedRef.current)return;
-    const ms=startUTC(lm).getTime();
-    const now=Date.now();
-    const inTossWindow=now>=ms-30*60*1000&&now<=ms+10*60*1000;
-    const matchLive=isActuallyLive(lm);
-    if((inTossWindow||matchLive)&&matchInfoFetchCount.current<2){
-      matchTabFetchedRef.current=true;
-      fetchMatchInfo(lm.t1,lm.t2,matchIdRef.current);
-    }
-  },[tab,league?.matchId]);
-
-  /* Reset match-tab auto-fetch flag when match changes */
-  useEffect(()=>{matchTabFetchedRef.current=false;},[league?.matchId]);
 
   /* Pre-fill league form owner with logged-in username */
   useEffect(()=>{
@@ -1223,7 +1180,7 @@ export default function App(){
       {[
         {icon:"🏏",label:"Team",badge:phase!=="home"&&sel.length>0?sel.length+"/11":null},
         {icon:"🏆",label:"League",badge:!league?"new":null},
-        {icon:"🪙",label:"Match",badge:matchInfo?"XI":null},
+        {icon:"🪙",label:"Match",badge:null},
         {icon:"📊",label:"Standings",badge:myRank>0?"#"+myRank:null},
         {icon:diagMode?"🔬":"📈",label:diagMode?"Diag":"Season",badge:nPlayers>0?nPlayers+"p":null,diag:true},
       ].map(({icon,label,badge},i)=>{
@@ -1567,9 +1524,7 @@ export default function App(){
     const c1=TC[lm.t1]||"#64748b",c2=TC[lm.t2]||"#64748b";
     const msec=startUTC(lm).getTime();
     const now2=Date.now();
-    const inTossWindow=now2>=msec-30*60*1000&&now2<=msec+10*60*1000;
     const liveNow2=isActuallyLive(lm),done2=isCompleted(lm);
-    const canFetch=(inTossWindow||liveNow2)&&matchInfoFetchCount.current<2;
     const rankGradients3=["linear-gradient(135deg,#FFD700,#FFA500)","linear-gradient(135deg,#C0C0C0,#A0A0A0)","linear-gradient(135deg,#CD7F32,#A0522D)"];
     return(
       <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
@@ -1609,114 +1564,6 @@ export default function App(){
             <div style={{fontFamily:"'DM Mono',monospace",fontSize:15,fontWeight:800,color:"#FCD34D"}}>{fmtStart(lm)}</div>
           </div>}
         </div>
-        {/* Toss & Playing XI card — shown 30min before match start and while LIVE */}
-        {(inTossWindow||liveNow2)&&(()=>{
-          const xiAvailable=matchInfo&&Object.keys(matchInfo.players||{}).length>0;
-          const canRefetch=(inTossWindow||liveNow2)&&matchInfo&&!xiAvailable&&matchInfoFetchCount.current<4;
-          const showFetchBtn=(inTossWindow||liveNow2)&&(!matchInfo||canRefetch)&&matchInfoFetchCount.current<4;
-          return(
-          <div style={{margin:"12px 14px 8px",background:"linear-gradient(135deg,rgba(99,102,241,0.06),rgba(45,212,191,0.04))",borderRadius:14,border:"1px solid "+th.accent+"25",overflow:"hidden"}}>
-            <div style={{padding:"10px 14px 8px",borderBottom:"1px solid "+th.sep,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-              <div style={{display:"flex",alignItems:"center",gap:8}}>
-                <span style={{fontSize:16}}>🪙</span>
-                <div>
-                  <div style={{fontSize:13,fontWeight:700,color:th.t1}}>Toss & Playing XI</div>
-                  <div style={{fontSize:10,color:th.t3}}>{matchInfoFetchCount.current}/4 fetches used</div>
-                </div>
-              </div>
-              {showFetchBtn&&<button onClick={()=>{matchInfoFetchCount.current=Math.min(matchInfoFetchCount.current,3);fetchMatchInfo(lm.t1,lm.t2,matchIdRef.current);}} disabled={matchInfoFetching}
-                style={{background:th.accent,color:"#fff",border:"none",borderRadius:8,padding:"6px 14px",fontSize:11,fontWeight:700,cursor:"pointer",opacity:matchInfoFetching?0.6:1}}>
-                {matchInfoFetching?"Fetching...":(matchInfo&&!xiAvailable?"Refresh XI":"Fetch XI")}
-              </button>}
-              {!inTossWindow&&!liveNow2&&!matchInfo&&<span style={{fontSize:10,color:th.t3,textAlign:"right",maxWidth:110,lineHeight:1.3}}>Available 30min before match</span>}
-              {matchInfoFetchCount.current>=4&&!xiAvailable&&<span style={{fontSize:10,color:th.t3}}>Max fetches used</span>}
-            </div>
-            {matchInfo?(()=>{
-              const tw=matchInfo.tossWinner||"",tc2=matchInfo.tossChoice||"";
-              const teamKeys2=Object.keys(matchInfo.players||{});
-              return(
-                <div style={{padding:"12px 14px"}}>
-                  {tw&&<div style={{display:"flex",alignItems:"center",gap:8,marginBottom:teamKeys2.length?10:0,padding:"8px 12px",background:th.warnBg,borderRadius:10,border:"1px solid "+th.warn+"25"}}>
-                    <span style={{fontSize:18}}>🪙</span>
-                    <div>
-                      <div style={{fontSize:12,fontWeight:700,color:th.warn}}>{tw.split(" ").slice(-2).join(" ")} won the toss</div>
-                      <div style={{fontSize:11,color:th.t2}}>Elected to <span style={{fontWeight:700,color:th.t1}}>{tc2}</span> first</div>
-                    </div>
-                  </div>}
-                  {teamKeys2.length===0&&(
-                    <div style={{marginTop:tw?10:0,padding:"10px 0 4px",textAlign:"center"}}>
-                      <div style={{fontSize:11,color:th.t2,lineHeight:1.6}}>
-                        {liveNow2?"Playing XI loading from live scorecard — tap Refresh XI.":"Playing XI not yet available. Will appear once the match begins."}
-                      </div>
-                    </div>
-                  )}
-                  {teamKeys2.slice(0,2).map(tName=>{
-                    const players2=matchInfo.players[tName]||[];
-                    const tCode2=Object.keys(TC).find(k=>tName.toLowerCase().includes(k.toLowerCase()))||null;
-                    const tC2=tCode2?TC[tCode2]:"#64748b";
-                    return(
-                      <div key={tName} style={{marginTop:10}}>
-                        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:5}}>
-                          <div style={{fontSize:10,fontWeight:700,color:tC2,textTransform:"uppercase",letterSpacing:"1px"}}>
-                            {tName.split(" ").slice(-2).join(" ")}
-                          </div>
-                          <div style={{fontSize:9,color:players2.length<11&&liveNow2?th.warn:th.t3}}>{players2.length}/11{players2.length<11&&liveNow2?" · live, updating":""}</div>
-                        </div>
-                        <div style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:"3px 6px"}}>
-                          {players2.map((p,idx)=>{
-                            const inMyXI=sel.some(s=>matchName(s.n,p.name));
-                            return(
-                              <div key={p.id||p.name} style={{display:"flex",alignItems:"center",gap:4,padding:"4px 7px",
-                                background:inMyXI?th.successBg:th.card2,
-                                border:"1px solid "+(inMyXI?th.success+"40":th.brd),borderRadius:6}}>
-                                <span style={{fontSize:9,color:th.t3,minWidth:12,fontWeight:700}}>{idx+1}</span>
-                                <span style={{fontSize:10,color:inMyXI?th.success:th.t1,fontWeight:inMyXI?700:500,flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{p.name||""}</span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {teamKeys2.length>0&&matchInfo.xiFromScorecard&&(
-                    <div style={{marginTop:8,fontSize:9,color:th.t3,textAlign:"center"}}>
-                      {liveNow2?"Live scorecard · count increases as match progresses · ":"Sourced from scorecard · "}green = in your XI
-                    </div>
-                  )}
-                </div>
-              );
-            })():(
-              <div style={{padding:"28px 14px",textAlign:"center"}}>
-                <div style={{fontSize:32,marginBottom:10}}>🪙</div>
-                <div style={{fontSize:12,color:th.t2,lineHeight:1.6}}>
-                  {inTossWindow?"Tap 'Fetch XI' to load toss result and playing XIs.":done2?"Match completed · toss info not cached.":"Toss info available ~30min before "+dispT(lm)+" IST."}
-                </div>
-              </div>
-            )}
-          </div>
-          );
-        })()}
-        {/* My picks vs Playing XI overlap — shown when XI is loaded, during toss window or live */}
-        {(inTossWindow||liveNow2)&&matchInfo&&Object.keys(matchInfo.players||{}).length>0&&sel.length===11&&(
-          <div style={{margin:"0 14px 12px",...s.card({padding:"11px 13px"})}}>
-            <div style={{fontSize:10,color:th.t3,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:8}}>Your XI vs Playing XI</div>
-            <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
-              {sel.map(p=>{
-                const allXI=Object.values(matchInfo.players||{}).flat().map(pp=>pp.name||"");
-                const inXI=allXI.some(n=>matchName(n,p.n));
-                return(
-                  <span key={p.n} style={{padding:"3px 9px",borderRadius:6,fontSize:10,fontWeight:600,
-                    background:inXI?th.successBg:"rgba(248,113,113,0.07)",
-                    color:inXI?th.success:"#F87171",
-                    border:"1px solid "+(inXI?th.success+"30":"rgba(248,113,113,0.2)")}}>
-                    {p.n.split(" ").slice(-1)[0]}
-                  </span>
-                );
-              })}
-            </div>
-            <div style={{fontSize:9,color:th.t3,marginTop:6}}>Green = playing · Red = not yet in scorecard</div>
-          </div>
-        )}
         {/* Second live match banner — shown when two matches are live simultaneously */}
         {lm2&&(()=>{
           const c1b=TC[lm2.t1]||"#64748b",c2b=TC[lm2.t2]||"#64748b";
@@ -2235,7 +2082,6 @@ export default function App(){
           </div>
           <div style={{padding:"10px 14px 14px",background:th.card,borderTop:"1px solid "+th.sep,textAlign:"center"}}>
             <div style={{fontSize:13,color:th.t2}}>Total: <b style={{color:isMe?th.accent:th.success,fontSize:18}}>{hasPStats?sorted.reduce((s,p)=>s+(getPlayerPts(p.n).total||0),0):drillTeam.points}</b> pts</div>
-            {!hasPStats&&!isMe&&<div style={{fontSize:10,color:th.t3,marginTop:4}}>Tap ⚡ Fetch My Points in Standings to load live scores</div>}
           </div>
         </div>
       );
