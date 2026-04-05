@@ -338,6 +338,8 @@ async function saveSeasonStats(stats,leagueCode){
   // 2. localStorage fallback
   try{localStorage.setItem("ipl_season_"+(leagueCode||"global"),JSON.stringify(stats));}catch{}
 }
+const SEASON_PRIZE=[30,15,10,5]; // rank-1 indexed; rank 5+ = ₹0
+const ENTRY_FEE=20; // ₹ per match joined
 function computeSeasonStats(stats){
   // Derive aggregate fields for each player from their match history
   const knownMatchIds=Object.keys(stats.knownMatches||{}).map(Number);
@@ -345,7 +347,7 @@ function computeSeasonStats(stats){
   const players={};
   for(const[name,p]of Object.entries(stats.players||{})){
     const matches=p.matches||{};
-    let total=0,wins=0,top3=0,zeros=0,played=0;
+    let total=0,wins=0,top3=0,zeros=0,played=0,winAmount=0;
     for(const[mid,m]of Object.entries(matches)){
       if(m.joined===false)continue;
       played++;
@@ -353,9 +355,12 @@ function computeSeasonStats(stats){
       if(m.rank===1)wins++;
       if(m.rank<=3)top3++;
       if((m.pts||0)===0&&m.done)zeros++;
+      winAmount+=(m.rank>=1&&m.rank<=SEASON_PRIZE.length)?SEASON_PRIZE[m.rank-1]:0;
     }
     const misses=totalMatchCount-played;
-    players[name]={matches,total,wins,top3,zeros,played,misses};
+    const entryFee=played*ENTRY_FEE;
+    const profit=winAmount-entryFee;
+    players[name]={matches,total,wins,top3,zeros,played,misses,winAmount,entryFee,profit};
   }
   return{...stats,players,totalMatchCount};
 }
@@ -621,8 +626,8 @@ export default function App(){
     const matchObj=SC.find(s=>s.m===lg.matchId);
     const done=matchObj?isCompleted(matchObj):false;
     const title=lg.matchTitle||("Match "+lg.matchId);
-    // Load current stats
-    const raw=await loadSeasonStats();
+    // Load current stats (use league code so all devices share the same server data)
+    const raw=await loadSeasonStats(lg.code);
     // Register this match as "known"
     raw.knownMatches=raw.knownMatches||{};
     raw.knownMatches[lg.matchId]={title,leagueCode:lg.code,done};
@@ -759,16 +764,16 @@ export default function App(){
   const crPct=credUsed/BUDGET*100;
   const rc=useMemo(()=>{const c={WK:0,BAT:0,AR:0,BWL:0};sel.forEach(p=>{if(c[p.r]!==undefined)c[p.r]++;});return c;},[sel]);
   const valErrs=useMemo(()=>{const e=[];if(sel.length!==11)e.push("Select "+(11-sel.length)+" more");if(!cap)e.push("Pick Captain");if(!vc)e.push("Pick VC");Object.entries(ROLE_LIM).forEach(([r,[mn,mx]])=>{const cnt=rc[r]||0;if(cnt<mn||cnt>mx)e.push(r+": "+cnt+" ("+mn+"-"+mx+")");});return e;},[sel,cap,vc,rc]);
-  // Fuzzy pStats lookup: exact match first, then last-name + first-initial match.
-  // Requires last name match AND same first initial to avoid
-  // "Swapnil Singh" → "Abhinandan Singh" false positives (S≠A).
+  // Fuzzy pStats lookup: exact match first, then last-name + first-3-letters match.
+  // Requires last name AND first 3 letters to match — prevents "Swapnil Singh"
+  // colliding with "Abhinandan Singh" (swa≠abh) while still catching "Phil"→"Philip".
   const pStatsKeysGlobal=Object.keys(pStats);
   function fuzzyPStats(name){
     if(pStats[name]!==undefined)return pStats[name];
     const lN3=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
-    const fI=n=>n.trim()[0]?.toLowerCase()||"";
-    const last=lN3(name),fi=fI(name);
-    const matches=pStatsKeysGlobal.filter(k=>lN3(k)===last&&fI(k)===fi);
+    const f3c=n=>n.trim().toLowerCase().slice(0,3);
+    const last=lN3(name),f3=f3c(name);
+    const matches=pStatsKeysGlobal.filter(k=>lN3(k)===last&&f3c(k)===f3);
     if(matches.length===1)return pStats[matches[0]];
     return undefined;
   }
@@ -904,11 +909,11 @@ export default function App(){
         const newPlayers=data?.players||{};
         const newKeys=Object.keys(newPlayers);
         const lN2=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
-        const fI2=n=>n.trim()[0]?.toLowerCase()||"";
+        const f3c2=n=>n.trim().toLowerCase().slice(0,3);
         const fuzzy2=n=>{
           if(newPlayers[n]!==undefined)return newPlayers[n];
-          // Last name + first initial (prevents Swapnil Singh→Abhinandan Singh)
-          const ms2=newKeys.filter(k=>lN2(k)===lN2(n)&&fI2(k)===fI2(n));
+          // Last name + first-3-letters (swa≠abh prevents Singh false positives)
+          const ms2=newKeys.filter(k=>lN2(k)===lN2(n)&&f3c2(k)===f3c2(n));
           return ms2.length===1?newPlayers[ms2[0]]:undefined;
         };
         const freshTotal=sel.reduce((sum,p)=>{
@@ -989,6 +994,13 @@ export default function App(){
       }
     }
     return()=>{clearInterval(lgRefreshRef.current);clearInterval(stdCdRef.current);clearTimeout(autoFetchRef.current);};
+  },[tab,league?.code]);
+
+  /* Auto-refresh season stats when user opens Season tab after a completed match */
+  useEffect(()=>{
+    if(tab!==3||!league||diagMode)return;
+    const lm=SC.find(s=>s.m===league.matchId);
+    if(lm&&isCompleted(lm))setTimeout(()=>fetchAndUpdateMyPoints(true),1500);
   },[tab,league?.code]);
 
   useEffect(()=>{
@@ -1185,11 +1197,11 @@ export default function App(){
         if(theirSel.length===11){
           const allKeys=Object.keys(data.players);
           const lN=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
-          const fI=n=>n.trim()[0]?.toLowerCase()||"";
+          const f3c=n=>n.trim().toLowerCase().slice(0,3);
           const fuzz=name=>{
             if(data.players[name])return data.players[name];
-            // Last name + first initial must match (prevents Swapnil Singh→Abhinandan Singh)
-            const ms=allKeys.filter(k=>lN(k)===lN(name)&&fI(k)===fI(name));
+            // Last name + first-3-letters must match (swa≠abh prevents Singh false positives)
+            const ms=allKeys.filter(k=>lN(k)===lN(name)&&f3c(k)===f3c(name));
             return ms.length===1?data.players[ms[0]]:{};
           };
           const theirTotal=theirSel.reduce((sum,p)=>{
@@ -2081,12 +2093,12 @@ export default function App(){
       const pStatsKeys=Object.keys(pStats);
       const normName=n=>n.toLowerCase().replace(/[^a-z]/g,"");
       const lastName=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
-      const firstInit=n=>n.trim()[0]?.toLowerCase()||"";
+      const first3=n=>n.trim().toLowerCase().slice(0,3);
       function fuzzyFindStats(playerName){
         if(pStats[playerName]!==undefined)return pStats[playerName];
-        // Match on last name + first initial (prevents Swapnil Singh→Abhinandan Singh)
-        const last=lastName(playerName),fi=firstInit(playerName);
-        const matches=pStatsKeys.filter(k=>lastName(k)===last&&firstInit(k)===fi);
+        // Match on last name + first-3-letters (swa≠abh prevents Singh false positives)
+        const last=lastName(playerName),f3=first3(playerName);
+        const matches=pStatsKeys.filter(k=>lastName(k)===last&&first3(k)===f3);
         if(matches.length===1)return pStats[matches[0]];
         // Not found → return empty object so calcPts gives 4pts (Playing XI baseline), never '-'
         return {};
@@ -2613,17 +2625,6 @@ export default function App(){
     const matchIds=Object.keys(knownMatches).map(Number).sort((a,b)=>a-b);
     const totalMatches=matchIds.length;
 
-    // Sort players by total points for the leaderboard
-    const ranked=Object.entries(players)
-      .sort((a,b)=>b[1].total-a[1].total);
-
-    // Quick stat winners
-    const mostWins=ranked.reduce((best,[n,p])=>p.wins>=(best?best[1].wins:0)?[n,p]:best,null);
-    const mostTop3=ranked.reduce((best,[n,p])=>p.top3>=(best?best[1].top3:0)?[n,p]:best,null);
-    const mostZeros=ranked.reduce((best,[n,p])=>p.zeros>=(best?best[1].zeros:0)?[n,p]:best,null);
-    const mostMisses=ranked.reduce((best,[n,p])=>p.misses>=(best?best[1].misses:0)?[n,p]:best,null);
-    const rankC=["#FCD34D","#9CA3AF","#CD7F32"];
-
     /* Player history drill-down */
     if(viewingPlayer){
       const p=players[viewingPlayer];
@@ -2676,6 +2677,12 @@ export default function App(){
       );
     }
 
+    // Sort season table by profit desc, then by total pts desc
+    const rankedByProfit=Object.entries(players).sort((a,b)=>{
+      const pd=(b[1].profit||0)-(a[1].profit||0);
+      return pd!==0?pd:(b[1].total||0)-(a[1].total||0);
+    });
+
     /* Main season view */
     return(
       <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
@@ -2696,7 +2703,7 @@ export default function App(){
           }} style={{background:"rgba(248,113,113,0.12)",border:"1px solid rgba(248,113,113,0.25)",borderRadius:8,padding:"5px 12px",color:"#F87171",fontSize:11,fontWeight:700,cursor:"pointer"}}>Sign Out</button>
         </div>
 
-        {ranked.length===0&&(
+        {rankedByProfit.length===0&&(
           <div style={{padding:"48px 24px",textAlign:"center"}}>
             <div style={{fontSize:40,marginBottom:12}}>📈</div>
             <div style={{fontSize:15,fontWeight:700,color:th.t1,marginBottom:6}}>No season data yet</div>
@@ -2704,61 +2711,69 @@ export default function App(){
           </div>
         )}
 
-        {ranked.length>0&&<>
-          {/* Season overview chips */}
-          <div style={{padding:"10px 14px 4px",display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:8}}>
-            {[
-              {label:"Most Wins",name:mostWins?.[0],val:mostWins?.[1].wins+"W","cl":"#FCD34D"},
-              {label:"Most Top-3",name:mostTop3?.[0],val:mostTop3?.[1].top3+" podiums",cl:th.accent},
-              {label:"Most Zeros",name:mostZeros?.[1].zeros>0?mostZeros?.[0]:"-",val:mostZeros?.[1].zeros>0?mostZeros?.[1].zeros+" zeros":"-",cl:"#F87171"},
-              {label:"Most Misses",name:mostMisses?.[1].misses>0?mostMisses?.[0]:"-",val:mostMisses?.[1].misses>0?mostMisses?.[1].misses+" skipped":"-",cl:th.t3},
-            ].map(({label,name,val,cl})=>(
-              <div key={label} style={{...s.card({padding:"10px 12px"})}}>
-                <div style={{fontSize:9,color:th.t3,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:3}}>{label}</div>
-                <div style={{fontSize:13,fontWeight:700,color:cl,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{name||"-"}</div>
-                <div style={{fontSize:10,color:th.t2,marginTop:1}}>{val||"-"}</div>
-              </div>
-            ))}
+        {rankedByProfit.length>0&&<>
+          {/* Prize legend */}
+          <div style={{margin:"10px 14px 0",padding:"8px 12px",background:th.card2,borderRadius:8,border:"1px solid "+th.brd}}>
+            <div style={{fontSize:9,color:th.t3,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:5}}>Prize structure · Entry ₹{ENTRY_FEE}/match</div>
+            <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+              {SEASON_PRIZE.map((v,i)=>(
+                <span key={i} style={{fontSize:10,color:i===0?"#FCD34D":i===1?"#9CA3AF":i===2?"#CD7F32":th.t2,fontWeight:600}}>
+                  #{i+1} ₹{v}
+                </span>
+              ))}
+              <span style={{fontSize:10,color:th.t3}}>5th+ ₹0</span>
+            </div>
           </div>
 
-          {/* Matches tracked */}
-          <div style={{padding:"8px 14px 4px"}}>
-            <span style={{fontSize:11,color:th.t3,fontWeight:600}}>SEASON LEADERBOARD · {totalMatches} match{totalMatches!==1?"es":""} tracked</span>
-          </div>
-
-          {/* Full leaderboard */}
-          {ranked.map(([name,p],i)=>{
-            const isMe=name===myOwnerName;
-            const rc=rankC[i]||th.t3;
-            return(
-              <div key={name} style={{...s.card({margin:"0 14px 6px",padding:"11px 13px",border:isMe?"1px solid "+th.accent+"40":th.brd})}}>
-                <div style={{display:"flex",alignItems:"center",gap:10}}>
-                  <div onClick={()=>setViewingPlayer(name)} style={{width:28,height:28,borderRadius:"50%",border:"2px solid "+rc,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800,color:rc,flexShrink:0,cursor:"pointer"}}>{i+1}</div>
-                  <div onClick={()=>setViewingPlayer(name)} style={{flex:1,minWidth:0,cursor:"pointer"}}>
-                    <div style={{display:"flex",alignItems:"center",gap:6}}>
-                      <span style={{fontSize:13,fontWeight:700,color:th.t1}}>{name}</span>
-                      {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontSize:8,fontWeight:700}}>YOU</span>}
+          {/* Compact season table */}
+          <div style={{margin:"10px 14px 0",borderRadius:10,border:"1px solid "+th.brd,overflow:"hidden"}}>
+            {/* Table header */}
+            <div style={{display:"grid",gridTemplateColumns:"22px 1fr 28px 40px 24px 38px 38px 50px",background:th.card2,borderBottom:"1px solid "+th.brd,padding:"6px 10px",gap:2,alignItems:"center"}}>
+              {["#","Team","MP","Pts","1st","Won","Fee","Profit"].map((h,i)=>(
+                <div key={h} style={{fontSize:8,color:th.t3,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.3px",textAlign:i===1?"left":"center"}}>{h}</div>
+              ))}
+            </div>
+            {/* Table rows */}
+            {rankedByProfit.map(([name,p],i)=>{
+              const isMe=name===myOwnerName;
+              const rankColor=i===0?"#FCD34D":i===1?"#9CA3AF":i===2?"#CD7F32":th.t3;
+              const profitColor=(p.profit||0)>0?th.success:(p.profit||0)<0?"#F87171":th.t3;
+              const profitStr=(p.profit||0)>=0?"+₹"+(p.profit||0):"-₹"+Math.abs(p.profit||0);
+              const bg=isMe?th.accent+"12":"transparent";
+              const borderBottom=i<rankedByProfit.length-1?"1px solid "+th.brd:"none";
+              return(
+                <div key={name} onClick={()=>setViewingPlayer(name)} style={{display:"grid",gridTemplateColumns:"22px 1fr 28px 40px 24px 38px 38px 50px",padding:"9px 10px",gap:2,alignItems:"center",background:bg,borderBottom,cursor:"pointer"}}>
+                  {/* Rank */}
+                  <div style={{fontSize:10,fontWeight:800,color:rankColor,textAlign:"center"}}>{i+1}</div>
+                  {/* Team name */}
+                  <div style={{minWidth:0}}>
+                    <div style={{display:"flex",alignItems:"center",gap:4}}>
+                      <span style={{fontSize:11,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{name}</span>
+                      {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"0px 3px",fontSize:7,fontWeight:700,flexShrink:0}}>YOU</span>}
                     </div>
-                    <div style={{display:"flex",gap:8,marginTop:3,flexWrap:"wrap"}}>
-                      <span style={{fontSize:10,color:"#FCD34D",fontWeight:600}}>{p.wins||0}W</span>
-                      <span style={{fontSize:10,color:th.accent}}>{p.top3||0} top-3</span>
-                      <span style={{fontSize:10,color:th.t3}}>{p.played||0} played</span>
-                      {(p.zeros||0)>0&&<span style={{fontSize:10,color:"#F87171"}}>{p.zeros} zero{p.zeros!==1?"s":""}</span>}
-                      {(p.misses||0)>0&&<span style={{fontSize:10,color:th.t3}}>{p.misses} miss{p.misses!==1?"es":""}</span>}
-                    </div>
+                    <div style={{fontSize:9,color:th.t3,marginTop:1}}>{p.wins||0}🥇 · {p.played||0} played</div>
                   </div>
-                  <div onClick={()=>setViewingPlayer(name)} style={{textAlign:"right",flexShrink:0,cursor:"pointer"}}>
-                    <div style={{fontSize:22,fontWeight:900,color:isMe?th.accent:th.success,lineHeight:1}}>{p.total||0}</div>
-                    <div style={{fontSize:9,color:th.t3}}>total pts</div>
-                  </div>
-                  <div style={{display:"flex",flexDirection:"column",gap:4,flexShrink:0}}>
-                    <button onClick={e=>{e.stopPropagation();setViewingPlayer(name);}} style={{background:"transparent",border:"none",padding:"4px 5px",cursor:"pointer",color:th.t3,fontSize:13}}>›</button>
-                    <button onClick={e=>{e.stopPropagation();if(window.confirm("Remove "+name+" from season stats? They can rejoin by joining a league again.")){deleteSeasonPlayer(name);}}} style={{background:"transparent",border:"none",padding:"4px 5px",cursor:"pointer",color:"rgba(248,113,113,0.4)",fontSize:13,lineHeight:1}}>🗑</button>
-                  </div>
+                  {/* MP */}
+                  <div style={{fontSize:11,fontWeight:600,color:th.t2,textAlign:"center"}}>{p.played||0}</div>
+                  {/* Pts */}
+                  <div style={{fontSize:11,fontWeight:700,color:th.success,textAlign:"center"}}>{p.total||0}</div>
+                  {/* 1st */}
+                  <div style={{fontSize:11,fontWeight:700,color:"#FCD34D",textAlign:"center"}}>{p.wins||0}</div>
+                  {/* Won */}
+                  <div style={{fontSize:11,fontWeight:600,color:th.t1,textAlign:"center"}}>₹{p.winAmount||0}</div>
+                  {/* Fee */}
+                  <div style={{fontSize:11,color:th.t3,textAlign:"center"}}>₹{p.entryFee||0}</div>
+                  {/* Profit */}
+                  <div style={{fontSize:12,fontWeight:800,color:profitColor,textAlign:"center"}}>{profitStr}</div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+
+          {/* Matches tracked label */}
+          <div style={{padding:"10px 14px 2px"}}>
+            <span style={{fontSize:10,color:th.t3,fontWeight:600}}>{totalMatches} MATCH{totalMatches!==1?"ES":""} TRACKED · TAP ROW FOR HISTORY</span>
+          </div>
 
           {/* Match history strip */}
           {matchIds.length>0&&<>
