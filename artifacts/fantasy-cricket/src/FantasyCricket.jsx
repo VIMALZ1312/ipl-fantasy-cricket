@@ -1301,6 +1301,9 @@ export default function App(){
       if(joinSel.length!==11||!joinCap||!joinVc){
         setLgErr("Build your 11-player team for this match first.");setLgLoading(false);return;
       }
+      // For upcoming matches always use the Playing XI baseline (4pts each + cap/vc bonus)
+      // Don't use teamTotal — it can be stale from pStats of a previously viewed match
+      joinTotal=joinSel.reduce((s,p)=>s+applyMul(4,p.n===joinCap,p.n===joinVc),0);
     }
     // Handle name collision - append number
     let finalOwner=owner;
@@ -1309,7 +1312,11 @@ export default function App(){
     const entry={ownerName:finalOwner,teamName,captain:joinCap,vc:joinVc,selected:joinSel,points:joinTotal,lastUpdated:Date.now()};
     const updated={...lg,teams:[...lg.teams,entry]};
     await LG.save(updated);
-    setLeague(updated);setMyOwnerName(finalOwner);setTab(2);
+    const freshJoin=await LG.refresh(updated.code).catch(()=>null);
+    setLeague(freshJoin||updated);
+    setMyOwnerName(finalOwner);
+    api("/api/leagues/all").then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d))setAllLocalLeagues(d);}).catch(()=>{});
+    setTab(2);
     setLgLoading(false);
   }
 
@@ -2593,7 +2600,8 @@ export default function App(){
     // Merge allLocalLeagues with the active league (active league has full team data incl. selected[])
     const mergedLeagues=(()=>{
       const byCode=new Map((allLocalLeagues||[]).map(l=>[l.code,l]));
-      if(league&&!byCode.has(league.code)){byCode.set(league.code,league);}
+      // Always override active league with fresh league state (refreshed on tab open + every 10s)
+      if(league) byCode.set(league.code,league);
       return [...byCode.values()];
     })();
 
@@ -2656,8 +2664,7 @@ export default function App(){
           const lStarted=lgMatch?isStarted(lgMatch):teamsHavePts;
           const isDoneToday=isDone&&lgMatch&&lgMatch.d===getTodayStr();
           const isExpanded=expandedLeagues.has(lg.code);
-          // lg.teams from allLocalLeagues is freshest (server-fetched). fullLg.teams is stale join-time state.
-          const teams=[...(lg.teams||fullLg?.teams||[])].sort((a,b)=>b.points-a.points);
+          const teams=[...(lg.teams||[])].sort((a,b)=>b.points-a.points);
           const myRankInThis=teams.findIndex(t=>t.ownerName===myOwnerName)+1;
           const spotsLeft=fullLg?Math.max(0,(fullLg.maxTeams||lg.maxTeams||10)-teams.length):0;
           const toggleExpand=(e)=>{e.stopPropagation();setExpandedLeagues(prev=>{const n=new Set(prev);n.has(lg.code)?n.delete(lg.code):n.add(lg.code);return n;});};
