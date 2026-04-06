@@ -1287,6 +1287,9 @@ export default function App(){
   async function fetchAndUpdateMyPoints(isAuto=false,lgArg=null){
     const lg=lgArg||league;
     if(!lg)return;
+    // Always stamp which card this fetch belongs to before any early return.
+    // This ensures messages (cooldown, future-match, errors) show on the correct card.
+    setSfMsgCode(lg.code);
     // 60-second cooldown — only applies to MANUAL fetches (auto-fetches bypass it;
     // they are already rate-limited by the interval timer)
     const now=Date.now();
@@ -1355,7 +1358,7 @@ export default function App(){
         savedTeam={selected:leagueEntry.selected,captain:leagueEntry.captain,vc:leagueEntry.vc};
       } else {
         setSfMsg("Build & save your XI for this match in the Team tab first.");
-        setTimeout(()=>setSfMsg(""),4000);return;
+        setTimeout(()=>setSfMsg(""),4000);setSfLoadingCode(null);return;
       }
     }
 
