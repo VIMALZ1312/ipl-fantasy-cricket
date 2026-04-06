@@ -1054,6 +1054,21 @@ export default function App(){
       raw.players=raw.players||{};
       raw.knownMatches=raw.knownMatches||{};
       let changed=Object.keys(existing.players||{}).some(k=>k!==normalizeOwner(k)); // changed if any key was normalized
+
+      // ── Purge stale entries from the cache ──
+      // The server may have cached data from a match that is now live or not yet settled.
+      // Remove any knownMatch (and its per-player records) that doesn't pass the completion check.
+      Object.keys(raw.knownMatches).forEach(key=>{
+        const mid=Number(key);
+        const lmPurge=SC.find(s=>s.m===mid);
+        const shouldPurge=!lmPurge||!isCompleted(lmPurge)||Date.now()<startUTC(lmPurge).getTime()+4.5*60*60*1000;
+        if(shouldPurge){
+          delete raw.knownMatches[key];
+          Object.values(raw.players).forEach(pl=>{if(pl.matches?.[key]){delete pl.matches[key];}});
+          changed=true;
+        }
+      });
+
       allLeagues.forEach(lg=>{
         if(!lg.matchId||!lg.teams?.length)return;
         const teamsWithPts=lg.teams.filter(t=>(t.points||0)>0);
