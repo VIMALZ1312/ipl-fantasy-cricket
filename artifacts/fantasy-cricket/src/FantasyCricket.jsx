@@ -2209,7 +2209,7 @@ export default function App(){
           const stats=calcPts(stats_raw);
           const isCp=playerName===drillTeam.captain;
           const isVc=playerName===drillTeam.vc;
-          return{total:applyMul(stats.base,isCp,isVc),base:stats.base,hasData:Object.keys(stats_raw).length>0};
+          return{total:applyMul(stats.base,isCp,isVc),base:stats.base,hasData:stats_raw!=null&&Object.keys(stats_raw).length>0};
         }
         return{total:null,base:null,hasData:false};
       };
