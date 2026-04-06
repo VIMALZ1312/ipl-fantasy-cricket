@@ -158,11 +158,20 @@ router.post("/finalscores/:leagueCode", async (req, res) => {
     const key = `finalpts:${req.params.leagueCode}`;
     const existing = await dbGet(key) as { teams?: any[]; finalizedAt?: number } | null;
     const incoming: any[] = req.body.teams || [];
-    // Merge: incoming always wins (latest successful score fetch wins)
+    // Merge: only upgrade points — never overwrite a non-zero score with zero.
+    // This prevents stale re-fetches from wiping out correct finalized data.
     const merged = [...(existing?.teams || [])];
     for (const t of incoming) {
       const idx = merged.findIndex((e: any) => e.ownerName === t.ownerName);
-      if (idx >= 0) merged[idx] = t; else merged.push(t);
+      if (idx >= 0) {
+        const prev = merged[idx];
+        // Only update if the new points are higher, or the existing record has 0/missing points
+        if ((t.points ?? 0) > (prev.points ?? 0) || (prev.points ?? 0) === 0) {
+          merged[idx] = t;
+        }
+      } else {
+        merged.push(t);
+      }
     }
     await dbSet(key, { teams: merged, finalizedAt: Date.now() });
     res.json({ ok: true });

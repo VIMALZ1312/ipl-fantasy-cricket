@@ -1309,7 +1309,43 @@ export default function App(){
       setSfMsg("Today's match starts at "+dispT(lm)+" IST. Check back then.");
       setTimeout(()=>setSfMsg(""),3000);return;
     }
-    // isCompleted = true is fine — fetch final scores
+
+    // ── Completed match: serve from stored finalpts — NEVER re-hit CricAPI ──
+    // Once final scores are locked (finalpts: DB key), they are the source of truth.
+    // Re-fetching from CricAPI for old completed matches returns stale/incomplete data
+    // which overwrites correct scores with zeroes. Prevent that entirely.
+    if(isCompleted(lm)){
+      setSfLoadingCode(lg.code);setSfMsgCode(lg.code);setSfMsg("Loading final scores...");
+      try{
+        const fpr=await api("/api/finalscores/"+lg.code);
+        if(fpr.ok){
+          const fp=await fpr.json();
+          // Only trust stored finalpts if EVERY team in this league has non-zero points.
+          // If any team has 0 it means the data was written incomplete — fall through to CricAPI.
+          const allTeamsHavePts=fp&&Array.isArray(fp.teams)&&
+            lg.teams.every(t=>fp.teams.find(f=>f.ownerName===t.ownerName)?.points>0);
+          if(allTeamsHavePts){
+            // Merge stored final scores into the current league object and update UI
+            const merged=lg.teams.map(t=>{
+              const ft=fp.teams.find(f=>f.ownerName===t.ownerName);
+              return ft?{...t,points:ft.points,captain:ft.captain||t.captain,vc:ft.vc||t.vc}:t;
+            });
+            const upd={...lg,teams:merged};
+            await LG.save(upd);
+            const fresh=await LG.refresh(lg.code);
+            setLeague(fresh||upd);
+            updateSeasonStatsFromLeague(fresh||upd);
+            api("/api/leagues/all").then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d)&&d.length>0)setAllLocalLeagues(d);}).catch(()=>{});
+            const myFt=fp.teams.find(f=>f.ownerName===myOwnerName);
+            setSfMsg("✓ Final scores loaded"+(myFt?" · "+myFt.points+" pts":""));
+            setTimeout(()=>setSfMsg(""),4000);
+            setSfLoadingCode(null);return;
+          }
+        }
+      }catch{}
+      // No finalpts in DB yet — fall through to CricAPI fetch to get them for the first time
+      setSfMsg("Fetching final scores...");
+    }
 
     // Load saved team — first try personal DB key, then fall back to own entry in league
     let savedTeam=await ST.load(lm.m);
@@ -2540,7 +2576,7 @@ export default function App(){
                 <div style={{display:"flex",alignItems:"center",gap:10}}>
                   <div style={{flex:1,minWidth:0}}>
                     <div style={{display:"flex",alignItems:"center",gap:4,flexWrap:"wrap",marginBottom:3}}>
-                      {isActive&&<span style={{fontSize:8,background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontWeight:700}}>ACTIVE</span>}
+                      {isActive&&!isDone&&!isLive&&<span style={{fontSize:8,background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontWeight:700}}>ACTIVE</span>}
                       {isLive&&<span style={{fontSize:8,background:th.successBg,color:th.success,borderRadius:3,padding:"1px 5px",fontWeight:700}}>🟢 LIVE</span>}
                       {isDone&&<span style={{fontSize:8,background:"rgba(139,92,246,0.15)",color:"#A78BFA",borderRadius:3,padding:"1px 5px",fontWeight:700}}>DONE</span>}
                       {!isLive&&!isDone&&lgMatch&&<span style={{fontSize:8,background:th.card2,color:th.t3,borderRadius:3,padding:"1px 5px",fontWeight:600}}>UPCOMING</span>}
