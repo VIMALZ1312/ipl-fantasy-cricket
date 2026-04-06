@@ -138,6 +138,7 @@ function miniPts(s: any): number {
   }
   const ct = s.ct || 0;
   p += ct * 8 + (ct >= 3 ? 4 : 0) + (s.st || 0) * 12;
+  p += (s.roDirect || 0) * 12 + (s.roIndirect || 0) * 6;
   return p;
 }
 
@@ -185,7 +186,7 @@ async function fetchCricbuzzPlayers(t1: string, t2: string): Promise<Record<stri
     if (!scRes.ok) { console.log(`[CB] scard HTTP ${scRes.status}`); return null; }
     const sc: any = await scRes.json();
 
-    const blank = { r:0, b:0, "4s":0, "6s":0, sr:0, out:false, ov:0, w:0, eco:0, m:0, lb:0, ct:0, st:0 };
+    const blank = { r:0, b:0, "4s":0, "6s":0, sr:0, out:false, ov:0, w:0, eco:0, m:0, lb:0, ct:0, st:0, roDirect:0, roIndirect:0 };
     const players: Record<string, any> = {};
     // Actual Cricbuzz API field names (verified against live response):
     //   scorecard[]  →  innings array (lowercase, not scoreCard)
@@ -236,6 +237,16 @@ async function fetchCricbuzzPlayers(t1: string, t2: string): Promise<Record<stri
             const fn = cbShortToFull(m[1].trim(), scorecard) || m[1].trim();
             const fp = players[fn] || {};
             players[fn] = { ...blank, ...fp, lb: (fp.lb || 0) + 1 };
+          }
+        } else if (ol.startsWith("run out")) {
+          // "run out (Fielder1/Fielder2)" — first=direct +12, second=indirect +6
+          const m = outdec.match(/run out \((.+?)\)/i);
+          if (m) {
+            const parts = m[1].split("/");
+            const direct   = parts[0]?.trim();
+            const indirect = parts[1]?.trim();
+            if (direct)   { const fn=cbShortToFull(direct,  scorecard)||direct;   const fp=players[fn]||{}; players[fn]={...blank,...fp,roDirect:  (fp.roDirect  ||0)+1}; }
+            if (indirect) { const fn=cbShortToFull(indirect, scorecard)||indirect; const fp=players[fn]||{}; players[fn]={...blank,...fp,roIndirect:(fp.roIndirect||0)+1}; }
           }
         }
       }

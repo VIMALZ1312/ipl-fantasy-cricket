@@ -2345,6 +2345,12 @@ export default function App(){
           const isLive=lgMatch?isActuallyLive(lgMatch):false;
           const isDone=lgMatch?isCompleted(lgMatch):false;
           const isDoneToday=isDone&&lgMatch&&lgMatch.d===getTodayStr();
+          const isLatestDone=(()=>{
+            const anyLive=sortedStandings.some(x=>{const m=SC.find(s=>s.m===x.matchId);return m&&isActuallyLive(m);});
+            if(anyLive)return false;
+            const best=sortedStandings.reduce((b,x)=>{const m=SC.find(s=>s.m===x.matchId);if(!m||!isCompleted(m))return b;return(!b||m.d>b.d)?{code:x.code,d:m.d}:b;},null);
+            return isDone&&best?.code===lg.code;
+          })();
           const isExpanded=expandedLeagues.has(lg.code);
           const teams=[...(fullLg?.teams||lg.teams||[])].sort((a,b)=>b.points-a.points);
           const myRankInThis=teams.findIndex(t=>t.ownerName===myOwnerName)+1;
@@ -2499,7 +2505,7 @@ export default function App(){
                     ))}
                   </div>
                   {/* Footer — for active LIVE or completed-today league */}
-                  {isActive&&fullLg&&(isLive||isDoneToday)&&(
+                  {isActive&&fullLg&&(isLive||isLatestDone)&&(
                     <div style={{padding:"8px 14px 12px",background:th.card,borderTop:"1px solid "+th.sep}}>
                       <button onClick={()=>fetchAndUpdateMyPoints(false)} disabled={sfLoading}
                         style={{...s.btn(sfLoading?"#374151":isLive?th.success:"#6366F1",{width:"100%",padding:"10px",fontSize:12,marginBottom:sfMsg?4:6,opacity:sfLoading?0.7:1})}}>
