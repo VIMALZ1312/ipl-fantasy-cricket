@@ -1,10 +1,35 @@
 import { Router } from "express";
+import { Pool } from "pg";
 const router = Router();
 
 const KEY       = process.env.CRICAPI_KEY  || "";
 const BASE      = "https://api.cricapi.com/v1";
 const RAPID_KEY = process.env.RAPIDAPI_KEY || "";
 const CB_BASE   = "https://cricbuzz-cricket.p.rapidapi.com";
+
+// ── Persistent DB — every successful scorecard fetch is saved here immediately ──
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_URL?.includes("localhost") ? false : { rejectUnauthorized: false },
+  max: 3,
+});
+
+async function dbGet(key: string): Promise<any | null> {
+  try {
+    const res = await pool.query("SELECT data FROM ipl_store WHERE key = $1", [key]);
+    return res.rows[0]?.data ?? null;
+  } catch { return null; }
+}
+
+async function dbSet(key: string, data: unknown): Promise<void> {
+  try {
+    await pool.query(
+      `INSERT INTO ipl_store (key, data, updated_at) VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
+      [key, JSON.stringify(data)]
+    );
+  } catch (e: any) { console.error("[cricapi dbSet]", e.message); }
+}
 
 // ── Server-side cache — shared across ALL users, dramatically cuts API calls ──
 // Each CricAPI key gets 100 calls/day free. Without cache, every user fetch = 2 calls.
@@ -406,10 +431,21 @@ router.get("/cricapi/score", async (req, res) => {
           info: "Match had no result (rain/abandoned) — no scorecard available.",
         });
       }
-      // For completed matches the scorecard may no longer be available from CricAPI.
-      // Return a graceful "already complete" payload instead of a hard error so the
-      // client can display the stored final scores without showing a red error banner.
+      // For completed matches: CricAPI has purged the scorecard, but we may have
+      // saved it to our own DB during a live fetch earlier in the day. Try that first.
       if (found.ms === "result" || found.matchEnded === true) {
+        const stored = await dbGet(`raw_scorecard:${found.id}`);
+        if (stored && stored.players && Object.keys(stored.players).length > 0) {
+          console.log(`[DB] Serving stored scorecard for ${t1} vs ${t2} (CricAPI expired)`);
+          return res.json({
+            matchStatus: "Complete",
+            score: stored.score || "",
+            players: stored.players,
+            matchName: found.name,
+            matchId: found.id,
+            fromDb: true,
+          });
+        }
         return res.json({
           matchStatus: "Complete",
           scorecardUnavailable: true,
@@ -540,6 +576,14 @@ router.get("/cricapi/score", async (req, res) => {
       } catch (e: any) {
         console.error("[CB backup] merge error:", e.message);
       }
+    }
+
+    // ── Persist every successful fetch to DB immediately ──────────────────────
+    // This means even a live/mid-match fetch is saved. When CricAPI expires the
+    // scorecard after the match, we serve from our own DB — no data is ever lost.
+    if (Object.keys(players).length > 0) {
+      dbSet(`raw_scorecard:${found.id}`, { players, score, matchStatus, savedAt: Date.now() })
+        .catch(() => {}); // fire-and-forget, never block the response
     }
 
     return res.json({ matchStatus, score, players, matchName: found.name, matchId: found.id });
