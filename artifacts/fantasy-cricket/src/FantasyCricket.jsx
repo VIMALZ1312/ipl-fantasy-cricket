@@ -154,9 +154,9 @@ function calcPts(stats){
   // ── BATTING ──
   if(didBat||balls>0){
     if(runs){pts+=runs;log.push({l:runs+"r",p:runs});}
-    // Boundary bonus: +1 per four, +2 per six (Dream11 standard)
-    if(fours){pts+=fours;log.push({l:fours+"x4",p:fours});}
-    if(sixes){pts+=sixes*2;log.push({l:sixes+"x6",p:sixes*2});}
+    // Boundary bonus: +4 per four, +6 per six (Dream11 T20 official)
+    if(fours){pts+=fours*4;log.push({l:fours+"x4",p:fours*4});}
+    if(sixes){pts+=sixes*6;log.push({l:sixes+"x6",p:sixes*6});}
     // Milestone: only ONE bonus (century overrides 50/25)
     const ms=runs>=100?[16,"100"]:runs>=75?[12,"75+"]:runs>=50?[8,"50"]:runs>=25?[4,"25"]:null;
     if(ms){pts+=ms[0];log.push({l:ms[1],p:ms[0]});}
@@ -164,24 +164,26 @@ function calcPts(stats){
     // SR bonus/penalty: requires 10+ balls faced (Dream11 standard — no exceptions)
     const sr=balls>=10?(strikeRate!==null?strikeRate:runs/balls*100):null;
     if(sr!==null){
-      const sp=sr>=170?6:sr>=150?4:sr>=130?2:sr<70&&sr>=60?-2:sr<60&&sr>=50?-4:sr<50?-6:0;
+      const sp=sr>=170?6:sr>150?4:sr>=130?2:sr<70&&sr>=60?-2:sr<60&&sr>=50?-4:sr<50?-6:0;
       if(sp){pts+=sp;log.push({l:"SR "+sr.toFixed(1),p:sp});}
     }
   }
 
   // ── BOWLING ──
   if(didBowl||oversBowled>0||wickets>0){
-    if(wickets){pts+=wickets*25;log.push({l:wickets+"w",p:wickets*25});}
+    // Wicket: +30 each (Dream11 T20 official)
+    if(wickets){pts+=wickets*30;log.push({l:wickets+"w",p:wickets*30});}
     if(lbwBowled){pts+=lbwBowled*8;log.push({l:"LBW/Bowled",p:lbwBowled*8});}
-    const h=wickets>=5?[16,"5w haul"]:wickets>=4?[8,"4w haul"]:wickets>=3?[4,"3w haul"]:null;
+    // Haul bonus: 3w=+4, 4w=+8, 5w=+12 (Dream11 T20 official)
+    const h=wickets>=5?[12,"5w haul"]:wickets>=4?[8,"4w haul"]:wickets>=3?[4,"3w haul"]:null;
     if(h){pts+=h[0];log.push({l:h[1],p:h[0]});}
-    // Maiden: 8pts each (Dream11 standard)
-    if(maidens){pts+=maidens*8;log.push({l:"Maiden",p:maidens*8});}
-    // Economy: use Cricbuzz value directly if available, else skip (avoids bad calc)
+    // Maiden: +12 each (Dream11 T20 official)
+    if(maidens){pts+=maidens*12;log.push({l:"Maiden",p:maidens*12});}
+    // Economy: use CricAPI value directly; thresholds per Dream11 T20 official rules
     const eco=economyRate!==null?economyRate:(oversBowled>=2&&stats.runsConceded!==undefined?stats.runsConceded/oversBowled:null);
-    const minOvers=eco!==null;
-    if(eco!==null&&minOvers){
-      const ep=eco<5?6:eco<6?4:eco<=7?2:eco>=12?-6:eco>=11?-4:eco>=10?-2:0;
+    if(eco!==null){
+      // Dream11: "Above 12" → -6, "11.01-12" → -4, "10-11" → -2, "6-7" → +2, "5-5.99" → +4, "below 5" → +6
+      const ep=eco<5?6:eco<6?4:eco<=7?2:eco>12?-6:eco>11?-4:eco>=10?-2:0;
       if(ep){pts+=ep;log.push({l:"Eco "+eco.toFixed(2),p:ep});}
     }
   }
