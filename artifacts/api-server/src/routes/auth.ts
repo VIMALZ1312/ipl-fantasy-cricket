@@ -75,6 +75,31 @@ router.post("/auth/login", async (req, res) => {
   res.json({ ok: true, username: u });
 });
 
+router.post("/auth/reset-password", async (req, res) => {
+  await ready;
+  const { username, newPassword, adminKey } = req.body as {
+    username?: string; newPassword?: string; adminKey?: string;
+  };
+  const expectedKey = process.env.ADMIN_RESET_KEY || "ipl2026reset";
+  if (!adminKey || adminKey !== expectedKey) {
+    res.status(403).json({ error: "Invalid admin reset code" });
+    return;
+  }
+  if (!username?.trim() || !newPassword?.trim()) {
+    res.status(400).json({ error: "Username and new password are required" });
+    return;
+  }
+  const u = username.trim().toUpperCase();
+  const result = await pool.query("SELECT 1 FROM ipl_users WHERE username=$1", [u]);
+  if (!result.rows[0]) {
+    res.status(404).json({ error: "No account with that name" });
+    return;
+  }
+  const hash = await bcrypt.hash(newPassword, 10);
+  await pool.query("UPDATE ipl_users SET password_hash=$1 WHERE username=$2", [hash, u]);
+  res.json({ ok: true });
+});
+
 router.post("/auth/logout", (req, res) => {
   req.session.destroy(() => res.json({ ok: true }));
 });

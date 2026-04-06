@@ -1058,6 +1058,11 @@ export default function App(){
         if(!lg.matchId||!lg.teams?.length)return;
         const teamsWithPts=lg.teams.filter(t=>(t.points||0)>0);
         if(teamsWithPts.length===0)return; // No scores fetched for this league, skip
+        // Skip live / not-yet-done matches — their scores are still changing
+        const lmSeason=SC.find(s=>s.m===lg.matchId);
+        if(!lmSeason||!isCompleted(lmSeason))return;
+        // Wait ~30 min after estimated match finish (start + 4.5 h) before including in Season table
+        if(Date.now()<startUTC(lmSeason).getTime()+4.5*60*60*1000)return;
         const ranked=[...lg.teams].sort((a,b)=>(b.points||0)-(a.points||0));
         const title=lg.matchTitle||lg.name||("League "+lg.code);
         const key=lg.matchId;
@@ -2428,37 +2433,28 @@ export default function App(){
                   )}
                   {/* sfMsg — only for active; green=success, yellow=warning, red=error */}
                   {isActive&&sfMsg&&!lStarted&&<div style={{margin:"6px 14px 0",padding:"6px 10px",background:sfMsg.startsWith("✓")?th.successBg:sfMsg.includes("⚠")||sfMsg.includes("Scorecard")?"rgba(245,158,11,0.07)":"rgba(248,113,113,0.07)",border:"1px solid "+(sfMsg.startsWith("✓")?th.success+"30":sfMsg.includes("⚠")||sfMsg.includes("Scorecard")?"rgba(245,158,11,0.25)":"rgba(248,113,113,0.2)"),borderRadius:7,fontSize:10,color:sfMsg.startsWith("✓")?th.success:sfMsg.includes("⚠")||sfMsg.includes("Scorecard")?"#F59E0B":"#F87171",fontWeight:600,textAlign:"center"}}>{sfMsg}</div>}
-                  {/* Compare bar — only for active */}
-                  {isActive&&compareSelected.length===2&&(
-                    <div style={{padding:"6px 14px"}}>
-                      <button onClick={()=>{
-                        const leagueRankedX=[...(fullLg?.teams||[])].sort((a,b)=>b.points-a.points);
-                        const[aName,bName]=compareSelected;
-                        const teamA=leagueRankedX.find(t=>t.ownerName===aName);
-                        const teamB=leagueRankedX.find(t=>t.ownerName===bName);
-                        if(teamA&&teamB){setCompareTeams({teamA,teamB});setCompareSelected([]);}
-                      }} style={s.btn("#7C3AED",{width:"100%",padding:"8px",fontSize:11})}>
-                        ⚔ Compare: {compareSelected[0]} vs {compareSelected[1]}
-                      </button>
-                    </div>
-                  )}
-                  {isActive&&compareSelected.length>0&&<div style={{padding:"2px 14px 4px",display:"flex",justifyContent:"flex-end"}}>
-                    <button onClick={()=>setCompareSelected([])} style={{background:"transparent",border:"none",color:th.t3,fontSize:10,cursor:"pointer"}}>☐ Clear ({compareSelected.length}/2)</button>
-                  </div>}
                   {/* Leaderboard */}
                   <div style={{padding:"6px 14px 8px"}}>
                     {teams.map((team,i)=>{
                       const isMe=team.ownerName===myOwnerName;
                       const rc2=rankC[i]||th.t3;
                       const isWinner=i===0&&isDone&&team.points>0;
-                      const isSelected=isActive&&compareSelected.includes(team.ownerName);
+                      const canClick=isMe||(lStarted||isDone);
+                      function handleTeamClick(){
+                        if(isMe){setDrillTeam({...team,_leagueCode:lg.code});}
+                        else if(lStarted||isDone){
+                          const myTeam=teams.find(t=>t.ownerName===myOwnerName);
+                          if(myTeam)setCompareTeams({teamA:myTeam,teamB:team});
+                          else setDrillTeam({...team,_leagueCode:lg.code});
+                        }
+                      }
                       return(
                         <div key={team.ownerName+i}
-                          onClick={()=>{if(isMe||(lStarted||isDone))setDrillTeam({...team,_leagueCode:lg.code});}}
+                          onClick={canClick?handleTeamClick:undefined}
                           style={{display:"flex",alignItems:"center",gap:8,padding:"8px 10px",marginBottom:4,
                             background:isMe?th.accentBg:th.card,borderRadius:10,
-                            border:"1.5px solid "+(isSelected?"#A78BFA":isMe?th.accent+"50":isWinner?"rgba(255,215,0,0.25)":th.brd),
-                            cursor:(isMe||(lStarted||isDone))?"pointer":"default",position:"relative",overflow:"hidden"}}>
+                            border:"1.5px solid "+(isMe?th.accent+"50":isWinner?"rgba(255,215,0,0.25)":th.brd),
+                            cursor:canClick?"pointer":"default",position:"relative",overflow:"hidden"}}>
                           {i<3&&<div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:rankG[i],opacity:0.9}}/>}
                           <div style={{width:22,height:22,borderRadius:"50%",flexShrink:0,background:i<3?rankG[i]:th.card2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:800,color:i<3?"#1a1a1a":th.t3,marginLeft:4}}>
                             {isWinner?"🏆":i+1}
@@ -2479,16 +2475,8 @@ export default function App(){
                             <div style={{fontSize:18,fontWeight:900,color:isWinner?"#FFD700":isMe?th.accent:th.success,lineHeight:1}}>{team.points}</div>
                             <div style={{fontSize:8,color:th.t3}}>pts</div>
                           </div>
-                          {(team.selected||[]).length>0&&(isMe||(lStarted||isDone))&&(
-                            <button onClick={e=>{e.stopPropagation();setDrillTeam({...team,_leagueCode:lg.code});}}
-                              style={{background:th.accent+"20",color:th.accent,border:"1px solid "+th.accent+"30",borderRadius:5,padding:"3px 7px",fontSize:9,cursor:"pointer",fontWeight:700,flexShrink:0}}>XI</button>
-                          )}
-                          {(team.selected||[]).length>0&&!isMe&&!lStarted&&!isDone&&<span style={{fontSize:8,color:th.t3,flexShrink:0}}>🔒</span>}
-                          {isActive&&<button
-                            onClick={e=>{e.stopPropagation();setCompareSelected(prev=>prev.includes(team.ownerName)?prev.filter(n=>n!==team.ownerName):prev.length<2?[...prev,team.ownerName]:prev);}}
-                            style={{width:18,height:18,borderRadius:4,border:"1.5px solid "+(isSelected?th.accent:th.t3+"50"),background:isSelected?th.accent:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,color:"#fff",fontSize:10,fontWeight:700,padding:0}}>
-                            {isSelected?"✓":""}
-                          </button>}
+                          {canClick&&<span style={{color:th.t3,fontSize:13,flexShrink:0}}>›</span>}
+                          {!canClick&&(team.selected||[]).length>0&&<span style={{fontSize:8,color:th.t3,flexShrink:0}}>🔒</span>}
                         </div>
                       );
                     })}
@@ -2934,6 +2922,7 @@ export default function App(){
 
   if(!loggedInUser){
     const isReg=loginForm.mode==="register";
+    const isForgot=loginForm.mode==="forgot";
     async function doAuth(){
       const u=loginForm.username.trim().toUpperCase();
       const p=loginForm.password.trim();
@@ -2948,16 +2937,27 @@ export default function App(){
         setLoggedInUser(d.username);
         setMyOwnerName(d.username);
         setAuthChecking(false);
-        // Trigger full boot after login
         hasBooted.current=false;
         const prefs=await ST.loadAllPrefs();
         const lgCode=prefs?.activeLeagueCode||null;
         if(lgCode){const lg=await LG.load(lgCode);if(lg){setLeague(lg);}}
         const ids=await ST.listMatchIds();
         if(ids.length)setSavedIds(ids);
-        // Migrate any old localStorage data
         ST.migrateLocal().catch(()=>{});
         hasBooted.current=true;
+      }catch(e){setLoginForm(f=>({...f,loading:false,err:"Network error — try again"}));}
+    }
+    async function doReset(){
+      const u=loginForm.username.trim().toUpperCase();
+      const p=loginForm.password.trim();
+      const k=(loginForm.adminKey||"").trim();
+      if(!u||!p||!k){setLoginForm(f=>({...f,err:"Please fill in all fields"}));return;}
+      setLoginForm(f=>({...f,loading:true,err:""}));
+      try{
+        const r=await api("/api/auth/reset-password",{method:"POST",body:JSON.stringify({username:u,newPassword:p,adminKey:k})});
+        const d=await r.json();
+        if(!r.ok){setLoginForm(f=>({...f,loading:false,err:d.error||"Reset failed"}));return;}
+        setLoginForm(f=>({...f,mode:"login",loading:false,err:"",password:"",adminKey:""}));
       }catch(e){setLoginForm(f=>({...f,loading:false,err:"Network error — try again"}));}
     }
     return(
@@ -2970,7 +2970,7 @@ export default function App(){
             <div style={{fontSize:12,color:th.t3,marginTop:4}}>Private league for the squad</div>
           </div>
           <div style={{background:th.card,borderRadius:16,padding:"24px 20px",border:"1px solid "+th.brd}}>
-            <div style={{display:"flex",background:th.card2,borderRadius:10,padding:2,marginBottom:20}}>
+            {!isForgot&&<div style={{display:"flex",background:th.card2,borderRadius:10,padding:2,marginBottom:20}}>
               {["login","register"].map(m=>(
                 <button key={m} onClick={()=>setLoginForm(f=>({...f,mode:m,err:""}))}
                   style={{flex:1,padding:"8px",border:"none",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",
@@ -2978,28 +2978,45 @@ export default function App(){
                   {m==="login"?"Sign In":"Register"}
                 </button>
               ))}
-            </div>
+            </div>}
+            {isForgot&&<div style={{display:"flex",alignItems:"center",gap:8,marginBottom:18}}>
+              <button onClick={()=>setLoginForm(f=>({...f,mode:"login",err:"",adminKey:""}))} style={{background:"transparent",border:"none",color:th.accent,fontSize:13,cursor:"pointer",padding:0}}>← Back</button>
+              <span style={{fontSize:13,fontWeight:700,color:th.t1}}>Reset Password</span>
+            </div>}
             {loginForm.err&&<div style={{background:"rgba(248,113,113,0.1)",border:"1px solid rgba(248,113,113,0.3)",borderRadius:8,padding:"8px 12px",color:"#F87171",fontSize:12,marginBottom:14}}>{loginForm.err}</div>}
             <div style={{marginBottom:12}}>
               <div style={{fontSize:10,fontWeight:700,color:th.t3,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:5}}>Your Name</div>
               <input value={loginForm.username} onChange={e=>setLoginForm(f=>({...f,username:e.target.value.toUpperCase()}))}
-                onKeyDown={e=>e.key==="Enter"&&doAuth()}
+                onKeyDown={e=>e.key==="Enter"&&(isForgot?doReset():doAuth())}
                 placeholder="e.g. VIMAL"
                 style={{width:"100%",background:th.card2,border:"1px solid "+th.brd,borderRadius:10,padding:"11px 13px",color:th.t1,fontSize:14,fontWeight:700,boxSizing:"border-box",outline:"none",letterSpacing:"1px"}}/>
             </div>
-            <div style={{marginBottom:20}}>
-              <div style={{fontSize:10,fontWeight:700,color:th.t3,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:5}}>Password</div>
+            <div style={{marginBottom:isForgot?12:20}}>
+              <div style={{fontSize:10,fontWeight:700,color:th.t3,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:5}}>{isForgot?"New Password":"Password"}</div>
               <input type="password" value={loginForm.password} onChange={e=>setLoginForm(f=>({...f,password:e.target.value}))}
-                onKeyDown={e=>e.key==="Enter"&&doAuth()}
-                placeholder="Enter password"
+                onKeyDown={e=>e.key==="Enter"&&(isForgot?doReset():doAuth())}
+                placeholder={isForgot?"Enter new password":"Enter password"}
                 style={{width:"100%",background:th.card2,border:"1px solid "+th.brd,borderRadius:10,padding:"11px 13px",color:th.t1,fontSize:13,boxSizing:"border-box",outline:"none"}}/>
             </div>
-            <button onClick={doAuth} disabled={loginForm.loading}
-              style={{width:"100%",background:th.accent,color:"#fff",border:"none",borderRadius:12,padding:"13px",fontSize:14,fontWeight:800,cursor:loginForm.loading?"not-allowed":"pointer",opacity:loginForm.loading?0.7:1}}>
-              {loginForm.loading?"Please wait...":(isReg?"Create Account →":"Sign In →")}
+            {isForgot&&<div style={{marginBottom:20}}>
+              <div style={{fontSize:10,fontWeight:700,color:th.t3,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:5}}>Admin Reset Code</div>
+              <input type="password" value={loginForm.adminKey||""} onChange={e=>setLoginForm(f=>({...f,adminKey:e.target.value}))}
+                onKeyDown={e=>e.key==="Enter"&&doReset()}
+                placeholder="Get this from the group admin"
+                style={{width:"100%",background:th.card2,border:"1px solid "+th.brd,borderRadius:10,padding:"11px 13px",color:th.t1,fontSize:13,boxSizing:"border-box",outline:"none"}}/>
+            </div>}
+            <button onClick={isForgot?doReset:doAuth} disabled={loginForm.loading}
+              style={{width:"100%",background:isForgot?"#7C3AED":th.accent,color:"#fff",border:"none",borderRadius:12,padding:"13px",fontSize:14,fontWeight:800,cursor:loginForm.loading?"not-allowed":"pointer",opacity:loginForm.loading?0.7:1}}>
+              {loginForm.loading?"Please wait...":(isForgot?"Reset Password →":isReg?"Create Account →":"Sign In →")}
             </button>
             {isReg&&<div style={{fontSize:10,color:th.t3,marginTop:12,textAlign:"center",lineHeight:1.5}}>
               This creates your account for the squad's fantasy league. Use a name your friends will recognise.
+            </div>}
+            {!isForgot&&loginForm.mode==="login"&&<div style={{textAlign:"center",marginTop:14}}>
+              <button onClick={()=>setLoginForm(f=>({...f,mode:"forgot",err:"",password:"",adminKey:""}))}
+                style={{background:"transparent",border:"none",color:th.t3,fontSize:11,cursor:"pointer",textDecoration:"underline"}}>
+                Forgot password?
+              </button>
             </div>}
           </div>
         </div>
