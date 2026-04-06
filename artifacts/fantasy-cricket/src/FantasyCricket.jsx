@@ -1930,7 +1930,10 @@ export default function App(){
         {joinableMatches.map(m=>{
           const c1=TC[m.t1]||"#64748b",c2=TC[m.t2]||"#64748b";
           const live2=isActuallyLive(m),today=m.d===getTodayStr();
-          const alreadyIn=league&&league.matchId===m.m&&!!myOwnerName&&league.teams.some(t=>t.ownerName===myOwnerName);
+          const alreadyIn=!!myOwnerName&&(
+            (league&&league.matchId===m.m&&league.teams?.some(t=>t.ownerName===myOwnerName))||
+            (allLocalLeagues.some(l=>l.matchId===m.m&&l.teams?.some(t=>t.ownerName===myOwnerName)))
+          );
           const teamReady=match&&match.m===m.m&&sel.length===11&&cap&&vc;
           return(
             <div key={m.m} style={{...s.card({margin:"0 14px 8px",padding:"12px 14px",border:alreadyIn?"1px solid "+th.accent+"50":"1px solid "+th.brd})}}>
