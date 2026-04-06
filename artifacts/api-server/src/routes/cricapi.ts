@@ -381,6 +381,11 @@ router.get("/cricapi/score", async (req, res) => {
       scData = await scRes.json();
       if (scData.status === "success") cacheSet(scCacheKey, scData);
     }
+    // Detect rain-abandoned / no-result match from cricScore status text or matchEnded flag
+    const rawFoundStatus: string = found.status || found.ms || "";
+    const isNoResult = /no result|abandoned|cancelled|called off/i.test(rawFoundStatus) ||
+                       (found.matchEnded === true && /no result|abandoned/i.test(rawFoundStatus));
+
     if (scData.status !== "success") {
       const isRateLimit = (scData.info?.hitsToday ?? 0) >= (scData.info?.hitsLimit ?? 100);
       if (isRateLimit) {
@@ -389,15 +394,28 @@ router.get("/cricapi/score", async (req, res) => {
           rateLimit: true,
         });
       }
+      // Rain-abandoned / no-result — scorecard won't exist; return specific flag
+      if (isNoResult) {
+        return res.json({
+          matchStatus: "No Result",
+          noResult: true,
+          scorecardUnavailable: true,
+          score: found.score || "",
+          players: {},
+          matchId: found.id,
+          info: "Match had no result (rain/abandoned) — no scorecard available.",
+        });
+      }
       // For completed matches the scorecard may no longer be available from CricAPI.
       // Return a graceful "already complete" payload instead of a hard error so the
       // client can display the stored final scores without showing a red error banner.
-      if (found.ms === "result") {
+      if (found.ms === "result" || found.matchEnded === true) {
         return res.json({
           matchStatus: "Complete",
           scorecardUnavailable: true,
           score: "",
           players: {},
+          matchId: found.id,
           info: "Scorecard no longer available from CricAPI for this completed match.",
         });
       }

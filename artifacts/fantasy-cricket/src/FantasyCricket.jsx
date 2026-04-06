@@ -249,6 +249,10 @@ async function fetchLive(match,names,storedMatchId){
     score:data.score||"",
     players:mapped,
     matchId:data.matchId||storedMatchId||null,
+    // Pass through so the caller can detect expired/unavailable scorecards
+    ...(data.scorecardUnavailable?{scorecardUnavailable:true}:{}),
+    // Pass through no-result flag (rain-abandoned matches)
+    ...(data.noResult?{noResult:true}:{}),
   };
   return{text:JSON.stringify(result),ti:0,to:0};
 }
@@ -1289,7 +1293,7 @@ export default function App(){
         setLgLoading(false);return;
       }
       joinSel=saved.selected;joinCap=saved.captain;joinVc=saved.vc;
-      joinTotal=saved.selected.reduce((s,p)=>{const{base}=calcPts(fuzzyPStats(p.n)||{});return s+applyMul(base,p.n===joinCap,p.n===joinVc);},0);
+      joinTotal=saved.selected.reduce((s,p)=>{const{base}=calcPts(fuzzyPStats(p.n));return s+applyMul(base,p.n===joinCap,p.n===joinVc);},0);
     } else {
       if(joinSel.length!==11||!joinCap||!joinVc){
         setLgErr("Build your 11-player team for this match first.");setLgLoading(false);return;
@@ -1431,6 +1435,11 @@ export default function App(){
       }
       if(data.matchId)matchIdRef.current=data.matchId;
       if(data.score)currentOvRef.current=parseCurrentOvers(data.score); // update overs for auto-interval
+      // Rain-abandoned / no-result match — no scorecard will ever exist
+      if(data.noResult){
+        setSfMsg("🌧 Match abandoned (no result) — no fantasy scores for this match.");
+        setTimeout(()=>setSfMsg(""),6000);setSfLoadingCode(null);return;
+      }
       // Graceful handling: completed match whose scorecard CricAPI no longer serves
       // In this case check if we already have stored final points — if so, just reassure the user.
       if(data.scorecardUnavailable){
@@ -1438,9 +1447,9 @@ export default function App(){
         if(myStored&&(myStored.points||0)>0){
           setSfMsg("✓ Final scores already saved ("+myStored.points+" pts)");
         }else{
-          setSfMsg("Scorecard no longer available for this match. Final scores may have been loaded by another player.");
+          setSfMsg("⚠️ Scorecard no longer available — load scores on match day, not next morning.");
         }
-        setTimeout(()=>setSfMsg(""),5000);setSfLoadingCode(null);return;
+        setTimeout(()=>setSfMsg(""),6000);setSfLoadingCode(null);return;
       }
       // Guard: if no player data returned at all, CricAPI scorecard not ready yet
       const playerKeys=Object.keys(data.players);
@@ -1463,7 +1472,7 @@ export default function App(){
       const fuzz=name=>{
         if(data.players[name])return data.players[name];
         const ms=allKeys.filter(k=>lN(k)===lN(name)&&f3c(k)===f3c(name));
-        return ms.length===1?data.players[ms[0]]:{};
+        return ms.length===1?data.players[ms[0]]:null;
       };
       // Calculate fresh total with the fetched stats
       const myCap=savedTeam.captain,myVC=savedTeam.vc;
@@ -1473,7 +1482,8 @@ export default function App(){
         return st&&Object.keys(st).length>0&&(st.r>0||st.b>0||st.ov>0||st.w>0||st.ct>0||st.st>0);
       }).length;
       const freshTotal=savedTeam.selected.reduce((sum,p)=>{
-        const{base}=calcPts(fuzz(p.n)||{});
+        // null → player not in scorecard → 0 pts (no XI bonus for non-playing XI)
+        const{base}=calcPts(fuzz(p.n));
         return sum+applyMul(base,p.n===myCap,p.n===myVC);
       },0);
       // Update MY entry
@@ -1491,7 +1501,7 @@ export default function App(){
         const theirSel=t.selected||[];
         if(theirSel.length===11){
           const theirTotal=theirSel.reduce((sum,p)=>{
-            const{base}=calcPts(fuzz(p.n)||{});
+            const{base}=calcPts(fuzz(p.n));
             return sum+applyMul(base,p.n===t.captain,p.n===t.vc);
           },0);
           return{...t,points:theirTotal,lastUpdated:Date.now()};
