@@ -161,9 +161,9 @@ function calcPts(stats){
     const ms=runs>=100?[16,"100"]:runs>=75?[12,"75+"]:runs>=50?[8,"50"]:runs>=25?[4,"25"]:null;
     if(ms){pts+=ms[0];log.push({l:ms[1],p:ms[0]});}
     if(runs===0&&isOut){pts-=2;log.push({l:"Duck",p:-2});}
-    // SR: use Cricbuzz-fetched value if available, else calculate from balls
-    const sr=strikeRate!==null?strikeRate:(balls>=10?runs/balls*100:null);
-    if(sr!==null&&(strikeRate!==null?true:balls>=10)){
+    // SR bonus/penalty: requires 10+ balls faced (Dream11 standard — no exceptions)
+    const sr=balls>=10?(strikeRate!==null?strikeRate:runs/balls*100):null;
+    if(sr!==null){
       const sp=sr>=170?6:sr>=150?4:sr>=130?2:sr<70&&sr>=60?-2:sr<60&&sr>=50?-4:sr<50?-6:0;
       if(sp){pts+=sp;log.push({l:"SR "+sr.toFixed(1),p:sp});}
     }
