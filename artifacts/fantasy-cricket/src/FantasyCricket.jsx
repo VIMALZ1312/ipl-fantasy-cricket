@@ -1874,39 +1874,6 @@ export default function App(){
       if(seen.has(m.m))return false;seen.add(m.m);return true;
     }).slice(0,10);
 
-    /* Archive view — read-only frozen standings for a past league */
-    if(archiveView){
-      const arcRanked=[...(archiveView.teams||[])].sort((a,b)=>b.points-a.points);
-      const arcRankG=["linear-gradient(135deg,#FFD700,#FFA500)","linear-gradient(135deg,#C0C0C0,#A0A0A0)","linear-gradient(135deg,#CD7F32,#A0522D)"];
-      const arcRankC=["#FCD34D","#9CA3AF","#CD7F32"];
-      return(
-        <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
-          {s.hdr(archiveView.name,"Archived · "+new Date(archiveView.archivedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}),()=>setArchiveView(null))}
-          <div style={{padding:"6px 14px 4px"}}>
-            <div style={{fontSize:10,color:th.t2,fontStyle:"italic"}}>{archiveView.matchTitle}</div>
-          </div>
-          <div style={{padding:"0 14px 8px",display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:4}}>
-            {arcRanked.map((t,i)=>{
-              const rc=arcRankC[i]||th.t3;
-              return(
-                <div key={t.ownerName} style={{background:th.card,borderRadius:12,border:"1px solid "+(i===0?"rgba(255,215,0,0.25)":th.brd),padding:"11px 12px",position:"relative",overflow:"hidden"}}>
-                  {i<3&&<div style={{position:"absolute",top:0,left:0,right:0,height:2,background:arcRankG[i]}}/>}
-                  <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:6}}>
-                    <div style={{width:22,height:22,borderRadius:"50%",flexShrink:0,background:i<3?arcRankG[i]:th.card2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800,color:i<3?"#1a1a1a":th.t3}}>{i===0?"🏆":i+1}</div>
-                    <div style={{width:22,height:22,borderRadius:"50%",flexShrink:0,background:rc+"25",border:"1.5px solid "+rc+"50",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:rc}}>{(t.ownerName||"?").charAt(0).toUpperCase()}</div>
-                  </div>
-                  <div style={{fontSize:11,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{t.teamName||t.ownerName}</div>
-                  <div style={{fontSize:9,color:th.t2,marginBottom:4,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{t.ownerName}</div>
-                  <div style={{fontSize:22,fontWeight:900,color:i===0?"#FCD34D":th.success,lineHeight:1}}>{t.points}</div>
-                  <div style={{fontSize:8,color:th.warn,marginTop:3}}>C: {t.captain?.split(" ").pop()||"-"}</div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      );
-    }
-
     /* Create private league sub-view */
     if(lgView==="create")return(
       <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
@@ -2028,44 +1995,6 @@ export default function App(){
           </div>
         </div>}
 
-        {/* Archive current league button — only shown when match is complete */}
-        {league&&(()=>{
-          const lm2=SC.find(s=>s.m===league.matchId);
-          if(!lm2||!isCompleted(lm2))return null;
-          const alreadyArc=archiveList.some(a=>a.leagueCode===league.code);
-          return(
-            <div style={{padding:"8px 14px 0"}}>
-              <button onClick={archiveLeague} style={{...s.btnOut(alreadyArc?th.success:th.warn,{width:"100%",padding:"9px",fontSize:11}),color:alreadyArc?th.success:th.warn}}>
-                {alreadyArc?"📦 League Archived ✓":"📦 Archive This League's Result"}
-              </button>
-            </div>
-          );
-        })()}
-
-        {/* Past archived leagues */}
-        {archiveList.length>0&&<>
-          <div style={{padding:"10px 14px 4px",marginTop:4}}>
-            <span style={{fontSize:11,color:th.t3,fontWeight:600}}>PAST ARCHIVES</span>
-          </div>
-          {[...archiveList].sort((a,b)=>b.archivedAt-a.archivedAt).map(arc=>(
-            <div key={arc.leagueCode} onClick={()=>setArchiveView(arc)}
-              style={{...s.card({margin:"0 14px 8px",padding:"11px 14px",cursor:"pointer",border:"1px solid "+th.brd})}}>
-              <div style={{display:"flex",alignItems:"center",gap:10}}>
-                <span style={{fontSize:20,flexShrink:0}}>📦</span>
-                <div style={{flex:1,minWidth:0}}>
-                  <div style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{arc.name}</div>
-                  <div style={{fontSize:10,color:th.t2,marginTop:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{arc.matchTitle}</div>
-                  <div style={{fontSize:9,color:th.t3,marginTop:1}}>{new Date(arc.archivedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</div>
-                </div>
-                {arc.teams?.[0]&&<div style={{textAlign:"right",flexShrink:0}}>
-                  <div style={{fontSize:9,fontWeight:700,color:"#FCD34D"}}>🏆 {arc.teams[0].ownerName}</div>
-                  <div style={{fontSize:14,fontWeight:800,color:th.success}}>{arc.teams[0].points}</div>
-                </div>}
-                <span style={{color:th.t3,fontSize:14,flexShrink:0}}>›</span>
-              </div>
-            </div>
-          ))}
-        </>}
       </div>
     );
   }
@@ -2747,30 +2676,6 @@ export default function App(){
           );
         })}
 
-        {/* Archive list — past manually-archived leagues */}
-        {archiveList.length>0&&(
-          <div style={{margin:"4px 14px 0"}}>
-            <div style={{fontSize:9,fontWeight:700,color:th.t3,textTransform:"uppercase",letterSpacing:"1px",marginBottom:6}}>ARCHIVED RESULTS</div>
-            {[...archiveList].sort((a,b)=>b.archivedAt-a.archivedAt).map(arc=>(
-              <div key={arc.leagueCode} onClick={()=>setArchiveView(arc)}
-                style={{...s.card({marginBottom:8,padding:"10px 14px",cursor:"pointer",border:"1px solid "+th.brd})}}>
-                <div style={{display:"flex",alignItems:"center",gap:10}}>
-                  <span style={{fontSize:18,flexShrink:0}}>📦</span>
-                  <div style={{flex:1,minWidth:0}}>
-                    <div style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{arc.name}</div>
-                    <div style={{fontSize:10,color:th.t2,marginTop:1}}>{arc.matchTitle}</div>
-                    <div style={{fontSize:9,color:th.t3,marginTop:1}}>{new Date(arc.archivedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</div>
-                  </div>
-                  {arc.teams?.[0]&&<div style={{textAlign:"right",flexShrink:0}}>
-                    <div style={{fontSize:9,fontWeight:700,color:"#FCD34D"}}>🏆 {arc.teams[0].ownerName}</div>
-                    <div style={{fontSize:14,fontWeight:800,color:th.success}}>{arc.teams[0].points}</div>
-                  </div>}
-                  <span style={{color:th.t3,fontSize:14,flexShrink:0}}>›</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     );
   }
@@ -2958,7 +2863,7 @@ export default function App(){
       return(
         <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
           {s.hdr(viewingPlayer,"Season history",()=>setViewingPlayer(null),
-            seasonAdmin
+            myOwnerName==="ADIPOLYGON"
               ?<button onClick={()=>{if(window.confirm("Remove "+viewingPlayer+" from season stats? They can rejoin by playing again.")){deleteSeasonPlayer(viewingPlayer);}}} style={{background:"transparent",border:"1px solid rgba(248,113,113,0.25)",borderRadius:7,padding:"4px 9px",color:"rgba(248,113,113,0.6)",fontSize:11,cursor:"pointer",flexShrink:0}}>Remove</button>
               :s.nightBtn()
           )}
@@ -2998,8 +2903,8 @@ export default function App(){
                       <div style={{fontSize:18,fontWeight:800,color:h.joined?th.success:th.t3,lineHeight:1}}>{h.joined?h.pts:"-"}</div>
                       <div style={{fontSize:9,color:th.t3}}>pts</div>
                     </div>
-                    {/* Delete this player's entry — admin only */}
-                    {seasonAdmin&&h.joined&&<button onClick={()=>{if(window.confirm("Remove this match entry for "+viewingPlayer+"?"))deletePlayerMatch(viewingPlayer,h.mid);}} style={{background:"transparent",border:"none",color:"rgba(248,113,113,0.6)",fontSize:16,cursor:"pointer",padding:"2px 4px",flexShrink:0,lineHeight:1}}>✕</button>}
+                    {/* Delete this player's entry — ADIPOLYGON always, others need admin mode */}
+                    {myOwnerName==="ADIPOLYGON"&&h.joined&&<button onClick={()=>{if(window.confirm("Remove this match entry for "+viewingPlayer+"?"))deletePlayerMatch(viewingPlayer,h.mid);}} style={{background:"transparent",border:"none",color:"rgba(248,113,113,0.6)",fontSize:16,cursor:"pointer",padding:"2px 4px",flexShrink:0,lineHeight:1}}>✕</button>}
                   </div>
                 </div>
               );
