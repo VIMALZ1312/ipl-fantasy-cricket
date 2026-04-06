@@ -1,0 +1,268 @@
+import { Router, type IRouter } from "express";
+import { Pool } from "pg";
+
+const router: IRouter = Router();
+
+// ── PostgreSQL connection pool ──────────────────────────────────────────────
+// DATABASE_URL is injected by Replit for both dev and production automatically.
+// This pool persists across restarts/redeploys — data survives forever.
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_URL?.includes("localhost") ? false : { rejectUnauthorized: false },
+  max: 5,
+});
+
+// ── Bootstrap: create table once if it doesn't exist ───────────────────────
+const ready: Promise<void> = pool
+  .query(`
+    CREATE TABLE IF NOT EXISTS ipl_store (
+      key        TEXT PRIMARY KEY,
+      data       JSONB        NOT NULL,
+      updated_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+    )
+  `)
+  .then(() => { /* table ready */ })
+  .catch((err) => { console.error("ipl_store table init failed:", err.message); });
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+async function dbGet(key: string): Promise<Record<string, unknown> | null> {
+  await ready;
+  const res = await pool.query("SELECT data FROM ipl_store WHERE key = $1", [key]);
+  return (res.rows[0]?.data as Record<string, unknown>) ?? null;
+}
+
+async function dbSet(key: string, data: unknown): Promise<void> {
+  await ready;
+  await pool.query(
+    `INSERT INTO ipl_store (key, data, updated_at)
+     VALUES ($1, $2::jsonb, NOW())
+     ON CONFLICT (key) DO UPDATE
+       SET data = EXCLUDED.data, updated_at = NOW()`,
+    [key, JSON.stringify(data)]
+  );
+}
+
+// ── League endpoints ─────────────────────────────────────────────────────────
+
+router.get("/league/:code", async (req, res) => {
+  try {
+    const code = req.params.code.toUpperCase().trim();
+    const lg   = await dbGet(`league:${code}`);
+    if (!lg) { res.status(404).json({ error: "League not found" }); return; }
+    res.json(lg);
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.post("/league/:code", async (req, res) => {
+  try {
+    const code = req.params.code.toUpperCase().trim();
+    const lg   = req.body as { code?: string; teams?: { ownerName: string }[] };
+    if (!lg || !lg.code) { res.status(400).json({ error: "Invalid league data" }); return; }
+
+    const existing = await dbGet(`league:${code}`) as typeof lg | null;
+
+    if (existing?.teams) {
+      const merged = [...existing.teams];
+      (lg.teams ?? []).forEach(t => {
+        const idx = merged.findIndex(e => e.ownerName === t.ownerName);
+        if (idx >= 0) merged[idx] = t; else merged.push(t);
+      });
+      lg.teams = merged;
+    }
+
+    await dbSet(`league:${code}`, lg);
+    res.json({ ok: true, teams: lg.teams?.length ?? 0 });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+// ── User prefs endpoints ─────────────────────────────────────────────────────
+
+router.get("/prefs/:key", async (req, res) => {
+  try {
+    const val = await dbGet(`prefs:${req.params.key}`);
+    res.json(val ?? null);
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.post("/prefs/:key", async (req, res) => {
+  try {
+    await dbSet(`prefs:${req.params.key}`, req.body);
+    res.json({ ok: true });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+// ── Season stats endpoints ───────────────────────────────────────────────────
+
+router.get("/season/:leagueCode", async (req, res) => {
+  try {
+    const val = await dbGet(`season:${req.params.leagueCode}`);
+    res.json(val ?? { players: {}, knownMatches: {} });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.post("/season/:leagueCode", async (req, res) => {
+  try {
+    await dbSet(`season:${req.params.leagueCode}`, req.body);
+    res.json({ ok: true });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+// ── Match scores — shared so all users see same player points ────────────────
+
+router.post("/scores/:leagueCode", async (req, res) => {
+  try {
+    const key      = `score:${req.params.leagueCode}`;
+    const existing = await dbGet(key) as { matchId?: string } | null;
+    await dbSet(key, {
+      players:     req.body.players,
+      matchStatus: req.body.matchStatus,
+      score:       req.body.score,
+      matchId:     req.body.matchId || existing?.matchId || null,
+      updatedAt:   Date.now(),
+    });
+    res.json({ ok: true });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.get("/scores/:leagueCode", async (req, res) => {
+  try {
+    const val = await dbGet(`score:${req.params.leagueCode}`);
+    res.json(val ?? null);
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+// ── Finalized team points — permanent record for completed matches ────────────
+// Written the first time any user fetches scores after a match is complete.
+// These points are authoritative and override the raw league data in /leagues/all.
+// Never goes back to zero once written.
+
+router.post("/finalscores/:leagueCode", async (req, res) => {
+  try {
+    const key = `finalpts:${req.params.leagueCode}`;
+    const existing = await dbGet(key) as { teams?: any[]; finalizedAt?: number } | null;
+    const incoming: any[] = req.body.teams || [];
+    // Merge: only upgrade points — never overwrite a non-zero score with zero.
+    // This prevents stale re-fetches from wiping out correct finalized data.
+    const merged = [...(existing?.teams || [])];
+    for (const t of incoming) {
+      const idx = merged.findIndex((e: any) => e.ownerName === t.ownerName);
+      if (idx >= 0) {
+        const prev = merged[idx];
+        // Only update if the new points are higher, or the existing record has 0/missing points
+        if ((t.points ?? 0) > (prev.points ?? 0) || (prev.points ?? 0) === 0) {
+          merged[idx] = t;
+        }
+      } else {
+        merged.push(t);
+      }
+    }
+    await dbSet(key, { teams: merged, finalizedAt: Date.now() });
+    res.json({ ok: true });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.get("/finalscores/:leagueCode", async (req, res) => {
+  try {
+    const val = await dbGet(`finalpts:${req.params.leagueCode}`);
+    res.json(val ?? null);
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+// ── Archive endpoints ────────────────────────────────────────────────────────
+// Stores a frozen snapshot of final league standings for each owner.
+// Archives are additive only — never deletes existing league data.
+
+router.post("/archives/:ownerKey", async (req, res) => {
+  try {
+    const ownerKey = req.params.ownerKey;
+    const entry = req.body as { leagueCode: string; name: string; matchTitle: string; teams: unknown[]; archivedAt: number };
+    if (!entry?.leagueCode) { res.status(400).json({ error: "Missing leagueCode" }); return; }
+    const existing = await dbGet(`archivelist:${ownerKey}`) as typeof entry[] | null;
+    const list = Array.isArray(existing) ? [...existing] : [];
+    const idx = list.findIndex((e: any) => e.leagueCode === entry.leagueCode);
+    if (idx >= 0) list[idx] = entry; else list.push(entry);
+    await dbSet(`archivelist:${ownerKey}`, list);
+    res.json({ ok: true, count: list.length });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.get("/archives/:ownerKey", async (req, res) => {
+  try {
+    const val = await dbGet(`archivelist:${req.params.ownerKey}`);
+    res.json(Array.isArray(val) ? val : []);
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+// ── GET /leagues/all — list all leagues from ipl_store ──────────────────────
+// Returns a lightweight summary of all leagues (code, name, matchTitle, teams list).
+// Finalized points (finalpts:*) always override raw league points so completed
+// match scores never revert to zero across sessions or devices.
+router.get("/leagues/all", async (req, res) => {
+  try {
+    await ready;
+    const [lgRows, fpRows] = await Promise.all([
+      pool.query("SELECT key, data FROM ipl_store WHERE key LIKE 'league:%' ORDER BY updated_at DESC LIMIT 50"),
+      pool.query("SELECT key, data FROM ipl_store WHERE key LIKE 'finalpts:%'"),
+    ]);
+    // Build map of leagueCode → finalized teams
+    const finalMap = new Map<string, any[]>();
+    for (const r of fpRows.rows as any[]) {
+      const code = r.key.replace("finalpts:", "");
+      finalMap.set(code, (r.data as any)?.teams || []);
+    }
+    const leagues = lgRows.rows.map((r: any) => {
+      const d = r.data as Record<string, any>;
+      const code = d.code || r.key.replace("league:", "");
+      const finalTeams = finalMap.get(code) || [];
+      return {
+        code,
+        name: d.name || d.matchTitle || d.code,
+        matchTitle: d.matchTitle || "",
+        matchId: d.matchId || null,
+        createdAt: d.createdAt || 0,
+        teams: (d.teams || []).map((t: any) => {
+          // Use finalized points when available — they never go back to zero
+          const ft = finalTeams.find((f: any) => f.ownerName === t.ownerName);
+          return {
+            ownerName: t.ownerName,
+            teamName: t.teamName,
+            points: ft?.points ?? t.points ?? 0,
+            selected: t.selected || [],
+            captain: ft?.captain ?? t.captain ?? t.cap ?? null,
+            vc: ft?.vc ?? t.vc ?? null,
+          };
+        }),
+      };
+    });
+    res.json(leagues);
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+export default router;
