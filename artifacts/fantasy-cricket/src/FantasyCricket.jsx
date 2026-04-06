@@ -688,6 +688,7 @@ export default function App(){
     const key=String(matchId);
     if(raw.players?.[playerName]?.matches?.[key]){
       raw.players[playerName].matches[key].pts=Number(newPts);
+      raw.players[playerName].matches[key]._manualOverride=true; // lock against auto-rebuild
     }
     await saveSeasonStats(raw);
     setSeasonStats(computeSeasonStats(raw));
@@ -697,6 +698,7 @@ export default function App(){
     const key=String(matchId);
     if(raw.players?.[playerName]?.matches?.[key]){
       raw.players[playerName].matches[key].rank=Number(newRank);
+      raw.players[playerName].matches[key]._manualOverride=true; // lock against auto-rebuild
     }
     await saveSeasonStats(raw);
     setSeasonStats(computeSeasonStats(raw));
@@ -1083,7 +1085,8 @@ export default function App(){
             const ex=normalizedExisting[nk].matches?.[mid];
             if(!ex||(m._teamCount||0)>=(ex._teamCount||0)){
               if(!normalizedExisting[nk].matches)normalizedExisting[nk].matches={};
-              normalizedExisting[nk].matches[mid]=m;
+              // Preserve manual overrides — never overwrite them during normalisation
+              if(!ex?._manualOverride)normalizedExisting[nk].matches[mid]=m;
             }
           });
         } else {
@@ -1098,11 +1101,15 @@ export default function App(){
       // ── Purge stale entries from the cache ──
       // The server may have cached data from a match that is now live or not yet settled.
       // Remove any knownMatch (and its per-player records) that doesn't pass the completion check.
+      // NEVER purge entries that have been manually overridden by the admin.
       Object.keys(raw.knownMatches).forEach(key=>{
         const mid=Number(key);
         const lmPurge=SC.find(s=>s.m===mid);
         const shouldPurge=!lmPurge||!isCompleted(lmPurge)||Date.now()<startUTC(lmPurge).getTime()+4.5*60*60*1000;
         if(shouldPurge){
+          // Check if any player has a manual override for this match — if so, preserve it
+          const hasOverride=Object.values(raw.players).some(pl=>pl.matches?.[key]?._manualOverride);
+          if(hasOverride)return;
           delete raw.knownMatches[key];
           Object.values(raw.players).forEach(pl=>{if(pl.matches?.[key]){delete pl.matches[key];}});
           changed=true;
@@ -1134,6 +1141,8 @@ export default function App(){
             const name=normalizeOwner(team.ownerName);
             if(!raw.players[name])raw.players[name]={matches:{}};
             const existingMatch=raw.players[name].matches[key];
+            // Never overwrite a manually-edited entry
+            if(existingMatch?._manualOverride)return;
             // Only overwrite if this league has more data (more participants = more accurate ranking)
             if(!existingMatch||ranked.length>=(existingMatch._teamCount||0)){
               raw.players[name].matches[key]={
@@ -2912,8 +2921,8 @@ export default function App(){
       const history=matchIds.map(mid=>{
         const m=p.matches?.[mid];
         const km=knownMatches[mid];
-        if(!m||m.joined===false)return{mid,title:km?.title||"Match "+mid,pts:0,rank:null,joined:false};
-        return{mid,title:km?.title||m.title||"Match "+mid,pts:m.pts||0,rank:m.rank,joined:true,done:m.done,captain:m.captain,vc:m.vc};
+        if(!m||m.joined===false)return{mid,title:km?.title||"Match "+mid,pts:0,rank:null,joined:false,_manualOverride:false};
+        return{mid,title:km?.title||m.title||"Match "+mid,pts:m.pts||0,rank:m.rank,joined:true,done:m.done,captain:m.captain,vc:m.vc,_manualOverride:m._manualOverride||false};
       });
       return(
         <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
@@ -2943,7 +2952,10 @@ export default function App(){
                       {h.joined&&h.rank?<span style={{fontSize:11,fontWeight:800,color:rankColor}}>#{h.rank}</span>:<span style={{fontSize:11,color:th.t3}}>-</span>}
                     </div>
                     <div style={{flex:1,minWidth:0}}>
-                      <div style={{fontSize:12,fontWeight:600,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{h.title}</div>
+                      <div style={{fontSize:12,fontWeight:600,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:4}}>
+                        <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",flex:1}}>{h.title}</span>
+                        {h._manualOverride&&<span title="Manually locked — auto-refresh won't overwrite" style={{fontSize:9,color:"#FBBF24",flexShrink:0}}>🔒</span>}
+                      </div>
                       {h.joined&&h.captain&&<div style={{fontSize:10,color:th.t2,marginTop:1}}>C: {h.captain?.split(" ").pop()} · VC: {h.vc?.split(" ").pop()}</div>}
                       {!h.joined&&<div style={{fontSize:10,color:"#F87171",marginTop:1}}>Did not join</div>}
                     </div>
