@@ -471,6 +471,10 @@ export default function App(){
   const[saveMsg,setSaveMsg]=useState("");
   const[savedTeams,setSavedTeams]=useState({});
   const[savedIds,setSavedIds]=useState([]);
+  // Playing XI from CricAPI — cached by matchId so we don't re-fetch on navigation
+  const[xiInfo,setXiInfo]=useState({});   // matchId → {isPlaying fn, count, toss, source, loaded}
+  const[loadingXI,setLoadingXI]=useState(false);
+  const[xiFilter,setXiFilter]=useState(false); // when true, show only confirmed XI players
   const[lockSecs,setLockSecs]=useState(null);
   const[locked,setLocked]=useState(false);
   const[startSecs,setStartSecs]=useState(null);
@@ -883,7 +887,7 @@ export default function App(){
   function toggleCap(n){if(locked)return;if(vc===n)setVC(null);setCap(c=>c===n?null:n);}
   function toggleVC(n){if(locked)return;if(cap===n)setCap(null);setVC(v=>v===n?null:n);}
   async function openMatch(s){
-    setMatch(s);setRoleTab("ALL");setTeamTab("ALL");setSortBy("cr");setConfirmClear(false);setErr("");setExpanded(null);
+    setMatch(s);setRoleTab("ALL");setTeamTab("ALL");setSortBy("cr");setConfirmClear(false);setErr("");setXiFilter(false);setExpanded(null);
     const saved=savedTeams[s.m]||(await ST.load(s.m));
     if(saved?.selected?.length){
       setSel(saved.selected);setCap(saved.captain||null);setVC(saved.vc||null);
@@ -922,6 +926,42 @@ export default function App(){
     }
   }
   function clearTeam(){setSel([]);setCap(null);setVC(null);setConfirmClear(false);if(match){setSavedTeams(p=>{const n={...p};delete n[match.m];return n;});setSavedIds(ids=>ids.filter(id=>id!==match.m));ST.del(match.m);}}
+  /* Fetch playing XI from CricAPI matchinfo, map to our squad names via matchName.
+     Results are cached by matchId so navigation away and back doesn't re-fetch. */
+  async function fetchXI(){
+    if(!match||loadingXI)return;
+    const cKey=match.m;
+    if(xiInfo[cKey]?.loaded)return; // already fetched for this match
+    setLoadingXI(true);
+    try{
+      const mid=matchIdRef.current||"";
+      const url="/api/cricapi/matchinfo?t1="+match.t1+"&t2="+match.t2+(mid?"&mid="+encodeURIComponent(mid):"");
+      const r=await api(url);
+      if(r.ok){
+        const d=await r.json();
+        const t1list=(d.players?.[match.t1]||[]).map(p=>p.name);
+        const t2list=(d.players?.[match.t2]||[]).map(p=>p.name);
+        const allApiNames=[...t1list,...t2list];
+        if(allApiNames.length>0){
+          // isPlaying maps our squad name → true/false using matchName (with edit-distance tolerance)
+          const isPlaying=sqName=>allApiNames.some(apiName=>matchName(apiName,sqName));
+          const toss=d.tossWinner&&d.tossChoice?d.tossWinner+" chose to "+d.tossChoice:"";
+          setXiInfo(prev=>({...prev,[cKey]:{isPlaying,count:allApiNames.length,toss,source:d.xiFromScorecard?"Scorecard":"Match Info",loaded:true}}));
+          setXiFilter(true); // auto-enable filter when XI is available
+        } else {
+          // XI not available yet — match may not have started or scorecard not ready
+          setXiInfo(prev=>({...prev,[cKey]:{isPlaying:null,count:0,toss:"",source:"",loaded:true}}));
+        }
+      } else {
+        // API error (404 = match not in live feed, etc.) — show yellow "not available" banner
+        setXiInfo(prev=>({...prev,[cKey]:{isPlaying:null,count:0,toss:"",source:"",loaded:true}}));
+      }
+    }catch(e){
+      // Network error — still show the yellow banner
+      setXiInfo(prev=>({...prev,[cKey]:{isPlaying:null,count:0,toss:"",source:"",loaded:true}}));
+    }
+    setLoadingXI(false);
+  }
   function startLive(){
     if(valErrs.length){setErr(valErrs[0]);return;}
     setErr("");saveTeam();
@@ -1552,12 +1592,14 @@ export default function App(){
   function renderTeamTab(){
     /* PICK screen — Dream11-style two-column layout */
     if(phase==="pick"&&match){
+      const xiEntry=xiInfo[match.m];
       const t1p=(SQUADS[match.t1]||[]).map(p=>({...p,team:match.t1}));
       const t2p=(SQUADS[match.t2]||[]).map(p=>({...p,team:match.t2}));
       const sortFn=(a,b)=>sortBy==="cr"?b.c-a.c:sortBy==="cr_asc"?a.c-b.c:a.n.localeCompare(b.n);
       const filterRole=(arr)=>roleTab==="ALL"?arr:arr.filter(p=>p.r===roleTab);
-      const left=filterRole(t1p).sort(sortFn);
-      const right=filterRole(t2p).sort(sortFn);
+      const filterXI=(arr)=>xiFilter&&xiEntry?.isPlaying?arr.filter(p=>xiEntry.isPlaying(p.n)):arr;
+      const left=filterXI(filterRole(t1p)).sort(sortFn);
+      const right=filterXI(filterRole(t2p)).sort(sortFn);
       const maxRows=Math.max(left.length,right.length);
       const c1=TC[match.t1]||"#64748b", c2=TC[match.t2]||"#64748b";
       function PlayerCell({player,side}){
@@ -1565,11 +1607,14 @@ export default function App(){
         const inTeam=!!sel.find(p=>p.n===player.n);
         const tC=TC[player.team]||"#64748b";
         const isLeft=side==="left";
+        const playing=xiEntry?.isPlaying?.(player.n)??null; // null=unknown, true=playing, false=not in XI
         return(
-          <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:isLeft?"flex-start":"flex-end",padding:"6px 8px",borderBottom:"1px solid "+th.sep,background:inTeam?tC+"14":th.card,position:"relative",minWidth:0}}>
+          <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:isLeft?"flex-start":"flex-end",padding:"6px 8px",borderBottom:"1px solid "+th.sep,background:inTeam?tC+"14":th.card,position:"relative",minWidth:0,opacity:playing===false?0.45:1}}>
             <div style={{display:"flex",alignItems:"center",gap:5,width:"100%",flexDirection:isLeft?"row":"row-reverse"}}>
               {/* Role badge */}
               <div style={{fontSize:8,fontWeight:700,color:RC[player.r],background:RC[player.r]+"18",borderRadius:3,padding:"1px 4px",flexShrink:0}}>{player.r}</div>
+              {/* Playing dot */}
+              {playing===true&&<div style={{width:6,height:6,borderRadius:"50%",background:"#22c55e",flexShrink:0,boxShadow:"0 0 4px #22c55e"}}/>}
               {/* Name */}
               <div style={{fontSize:10,fontWeight:600,color:th.t1,lineHeight:1.3,flex:1,textAlign:isLeft?"left":"right"}}>{player.n}{player.os?" 🌍":""}</div>
             </div>
@@ -1608,7 +1653,7 @@ export default function App(){
               <span style={{fontSize:11,color:"#8B949E"}}>Budget: {credLeft.toFixed(1)} cr</span>
             </div>
           </div>
-          {/* Role tabs */}
+          {/* Role tabs + XI button */}
           <div style={{background:th.card,borderBottom:"1px solid "+th.sep,display:"flex",flexShrink:0,padding:"6px 10px",gap:4,overflowX:"auto"}}>
             {["ALL","WK","BAT","AR","BWL"].map(r=>{
               const on=roleTab===r;const cnt=r==="ALL"?sel.length:(rc[r]||0);
@@ -1623,7 +1668,22 @@ export default function App(){
             {[["cr","Pts"],["cr_asc","Budget"],["name","A-Z"]].map(([v,l])=>(
               <button key={v} onClick={()=>setSortBy(v)} style={{background:sortBy===v?th.accentBg:"transparent",color:sortBy===v?th.accent:th.t3,border:"none",borderRadius:12,padding:"3px 7px",fontSize:10,fontWeight:600,cursor:"pointer",flexShrink:0}}>{l}</button>
             ))}
+            {/* Playing XI button — visible for all matches (locked or not) */}
+            <button onClick={fetchXI} disabled={loadingXI||xiEntry?.loaded} style={{background:xiEntry?.count>0?(xiFilter?"#22c55e22":"rgba(34,197,94,0.08)"):"transparent",border:"1px solid "+(xiEntry?.count>0?"#22c55e50":th.brd),borderRadius:20,padding:"3px 8px",fontSize:10,fontWeight:600,color:xiEntry?.count>0?"#22c55e":th.t2,cursor:loadingXI||xiEntry?.loaded?"default":"pointer",flexShrink:0,display:"flex",alignItems:"center",gap:3}}>
+              {"🏏"}{loadingXI?"⏳":xiEntry?.count>0?(xiFilter?" XI only":" XI"):" XI"}
+            </button>
+            {/* Toggle XI filter when XI is loaded */}
+            {xiEntry?.count>0&&<button onClick={()=>setXiFilter(f=>!f)} style={{background:xiFilter?"#22c55e22":"transparent",border:"1px solid "+(xiFilter?"#22c55e50":th.brd),borderRadius:20,padding:"3px 8px",fontSize:10,fontWeight:600,color:xiFilter?"#22c55e":th.t2,cursor:"pointer",flexShrink:0}}>
+              {xiFilter?"All":"Filter"}
+            </button>}
           </div>
+          {/* Toss / XI source banner */}
+          {xiEntry?.loaded&&xiEntry.count===0&&<div style={{background:"rgba(252,211,77,0.08)",borderBottom:"1px solid rgba(252,211,77,0.12)",padding:"4px 14px",textAlign:"center",fontSize:10,color:th.warn,flexShrink:0}}>Playing XI not announced yet — showing full squads. Tap 🏏 XI after toss to filter.</div>}
+          {xiEntry?.count>0&&<div style={{background:"rgba(34,197,94,0.07)",borderBottom:"1px solid rgba(34,197,94,0.12)",padding:"4px 14px",fontSize:10,color:"#22c55e",flexShrink:0,display:"flex",alignItems:"center",gap:6}}>
+            <span style={{fontWeight:700}}>🏏 Playing XI loaded</span>
+            {xiEntry.toss&&<span style={{color:th.t2}}>· {xiEntry.toss}</span>}
+            <span style={{marginLeft:"auto",color:th.t3}}>via {xiEntry.source}</span>
+          </div>}
           {/* Two-column team header */}
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",background:"#0D1117",borderBottom:"1px solid "+th.sep,flexShrink:0}}>
             <div style={{padding:"6px 10px",borderRight:"1px solid "+th.sep,display:"flex",alignItems:"center",gap:6}}>
