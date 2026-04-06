@@ -647,9 +647,11 @@ export default function App(){
     // Rank teams
     const ranked=[...lg.teams].sort((a,b)=>b.points-a.points);
     ranked.forEach((team,i)=>{
-      const name=team.ownerName;
+      const name=normalizeOwner(team.ownerName); // normalize casing to prevent duplicate rows
       if(!raw.players[name])raw.players[name]={matches:{}};
       raw.players[name].matches=raw.players[name].matches||{};
+      // Never overwrite a manually-locked entry
+      if(raw.players[name].matches[lg.matchId]?._manualOverride)return;
       raw.players[name].matches[lg.matchId]={
         pts:team.points||0,rank:i+1,title,done,
         leagueCode:lg.code,teamName:team.teamName,
@@ -664,10 +666,13 @@ export default function App(){
   /* Remove a player from season stats permanently */
   async function deleteSeasonPlayer(name){
     const raw=await loadSeasonStats();
+    const nk=normalizeOwner(name);
+    // Delete both the normalized and original key to ensure stale variants are removed
     delete raw.players[name];
+    if(nk!==name)delete raw.players[nk];
     await saveSeasonStats(raw);
     setSeasonStats(computeSeasonStats(raw));
-    if(viewingPlayer===name)setViewingPlayer(null);
+    if(viewingPlayer===name||viewingPlayer===nk)setViewingPlayer(null);
   }
   async function deleteSeasonMatch(matchId){
     const raw=await loadSeasonStats();
@@ -864,10 +869,17 @@ export default function App(){
   function toggleCap(n){if(locked)return;if(vc===n)setVC(null);setCap(c=>c===n?null:n);}
   function toggleVC(n){if(locked)return;if(cap===n)setCap(null);setVC(v=>v===n?null:n);}
   async function openMatch(s){
-    setMatch(s);setPhase("pick");setRoleTab("ALL");setTeamTab("ALL");setSortBy("cr");setConfirmClear(false);setErr("");setExpanded(null);
+    setMatch(s);setRoleTab("ALL");setTeamTab("ALL");setSortBy("cr");setConfirmClear(false);setErr("");setExpanded(null);
     const saved=savedTeams[s.m]||(await ST.load(s.m));
-    if(saved?.selected?.length){setSel(saved.selected);setCap(saved.captain||null);setVC(saved.vc||null);}
-    else{setSel([]);setCap(null);setVC(null);}
+    if(saved?.selected?.length){
+      setSel(saved.selected);setCap(saved.captain||null);setVC(saved.vc||null);
+      // If user already has a team in a league for this match, go straight to live view
+      const alreadyInLeague=league?.matchId===s.m&&league.teams?.some(t=>t.ownerName===myOwnerName);
+      setPhase(alreadyInLeague?"live":"pick");
+    } else {
+      setSel([]);setCap(null);setVC(null);
+      setPhase("pick");
+    }
     // teamName is global — never reset it per match
   }
   function saveTeam(){
@@ -1723,12 +1735,13 @@ export default function App(){
             </div>
           )}
         </div>
-        <div style={{padding:"8px 14px 4px"}}><span style={{fontSize:11,color:th.t3}}>Tap a match to build your team</span></div>
+        <div style={{padding:"8px 14px 4px"}}><span style={{fontSize:11,color:th.t3}}>{league&&myOwnerName?"Tap your active match to view your team — or pick a future match":"Tap a match to build your team"}</span></div>
         {SC.map(s2=>{
           const today=s2.d===getTodayStr();
           const live2=isActuallyLive(s2),done=isCompleted(s2),saved=savedIds.includes(s2.m);
+          const isMyLeague=league?.matchId===s2.m&&league.teams?.some(t=>t.ownerName===myOwnerName);
           const c1=TC[s2.t1]||"#64748b",c2=TC[s2.t2]||"#64748b";
-          return <div key={s2.m} onClick={()=>openMatch(s2)} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",cursor:"pointer",borderBottom:"1px solid "+th.sep,background:today&&!done?th.accentBg:done?"transparent":"transparent",opacity:done?0.5:1}}>
+          return <div key={s2.m} onClick={()=>openMatch(s2)} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",cursor:"pointer",borderBottom:"1px solid "+th.sep,background:isMyLeague?th.accentBg:today&&!done?th.accentBg:done?"transparent":"transparent",opacity:done?0.5:1}}>
             <div style={{width:26,height:26,borderRadius:7,background:th.card,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:700,color:done?th.t3:th.t3,flexShrink:0}}>{s2.m}</div>
             <div style={{flex:1,minWidth:0}}>
               <div style={{display:"flex",alignItems:"center",gap:4,flexWrap:"wrap"}}>
@@ -1738,7 +1751,8 @@ export default function App(){
                 {done&&<span style={{background:th.pill,color:th.t3,borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:600}}>DONE</span>}
                 {!done&&today&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:700}}>TODAY</span>}
                 {!done&&live2&&<span style={{background:th.successBg,color:th.success,borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:700}}>LIVE</span>}
-                {saved&&<span style={{background:th.accentBg,color:th.accent,borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:600}}>Saved</span>}
+                {isMyLeague&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:700}}>My Team ›</span>}
+                {!isMyLeague&&saved&&<span style={{background:th.accentBg,color:th.accent,borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:600}}>Saved</span>}
               </div>
               <div style={{fontSize:10,color:th.t3,marginTop:2}}>{s2.d} · {dispT(s2)} IST · {s2.v}</div>
             </div>
