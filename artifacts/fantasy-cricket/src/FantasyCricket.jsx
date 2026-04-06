@@ -494,6 +494,7 @@ export default function App(){
   /* Season stats + delete */
   const[seasonStats,setSeasonStats]=useState({players:{},knownMatches:{}});
   const[viewingPlayer,setViewingPlayer]=useState(null); // drill-down in season tab
+  const[seasonAdmin,setSeasonAdmin]=useState(false);    // admin mode (ADIPOLYGON only)
   const[confirmDelete,setConfirmDelete]=useState(false);
   /* CricAPI matchId (UUID) — stored so completed matches can still be re-fetched */
   const matchIdRef=useRef(null);
@@ -667,6 +668,45 @@ export default function App(){
     await saveSeasonStats(raw);
     setSeasonStats(computeSeasonStats(raw));
     if(viewingPlayer===name)setViewingPlayer(null);
+  }
+  async function deleteSeasonMatch(matchId){
+    const raw=await loadSeasonStats();
+    const key=String(matchId);
+    delete raw.knownMatches[key];
+    Object.values(raw.players||{}).forEach(pl=>{if(pl.matches?.[key])delete pl.matches[key];});
+    await saveSeasonStats(raw);
+    setSeasonStats(computeSeasonStats(raw));
+  }
+  async function clearAllSeasonData(){
+    const empty={players:{},knownMatches:{}};
+    await saveSeasonStats(empty);
+    setSeasonStats(computeSeasonStats(empty));
+    setViewingPlayer(null);
+  }
+  async function editPlayerMatchPts(playerName,matchId,newPts){
+    const raw=await loadSeasonStats();
+    const key=String(matchId);
+    if(raw.players?.[playerName]?.matches?.[key]){
+      raw.players[playerName].matches[key].pts=Number(newPts);
+    }
+    await saveSeasonStats(raw);
+    setSeasonStats(computeSeasonStats(raw));
+  }
+  async function editPlayerMatchRank(playerName,matchId,newRank){
+    const raw=await loadSeasonStats();
+    const key=String(matchId);
+    if(raw.players?.[playerName]?.matches?.[key]){
+      raw.players[playerName].matches[key].rank=Number(newRank);
+    }
+    await saveSeasonStats(raw);
+    setSeasonStats(computeSeasonStats(raw));
+  }
+  async function deletePlayerMatch(playerName,matchId){
+    const raw=await loadSeasonStats();
+    const key=String(matchId);
+    if(raw.players?.[playerName]?.matches?.[key])delete raw.players[playerName].matches[key];
+    await saveSeasonStats(raw);
+    setSeasonStats(computeSeasonStats(raw));
   }
 
   /* Archive current league — frozen snapshot saved to DB per owner, additive only */
@@ -2486,13 +2526,15 @@ export default function App(){
           const isActive=league?.code===lg.code;
           const fullLg=isActive?league:null;
           const lgMatch=SC.find(s=>s.m===lg.matchId);
+          // If match has dropped off the live schedule, infer done/started from whether teams have scores
+          const teamsHavePts=(lg.teams||[]).some(t=>(t.points||0)>0);
           const isLive=lgMatch?isActuallyLive(lgMatch):false;
-          const isDone=lgMatch?isCompleted(lgMatch):false;
+          const isDone=lgMatch?isCompleted(lgMatch):teamsHavePts;
+          const lStarted=lgMatch?isStarted(lgMatch):teamsHavePts;
           const isDoneToday=isDone&&lgMatch&&lgMatch.d===getTodayStr();
           const isExpanded=expandedLeagues.has(lg.code);
           const teams=[...(fullLg?.teams||lg.teams||[])].sort((a,b)=>b.points-a.points);
           const myRankInThis=teams.findIndex(t=>t.ownerName===myOwnerName)+1;
-          const lStarted=lgMatch?isStarted(lgMatch):false;
           const spotsLeft=fullLg?Math.max(0,fullLg.maxTeams-fullLg.teams.length):0;
           const toggleExpand=(e)=>{e.stopPropagation();setExpandedLeagues(prev=>{const n=new Set(prev);n.has(lg.code)?n.delete(lg.code):n.add(lg.code);return n;});};
 
@@ -2888,13 +2930,16 @@ export default function App(){
                 </div>
               ))}
             </div>
+            {seasonAdmin&&<div style={{marginBottom:10,padding:"7px 10px",background:"rgba(248,113,113,0.07)",border:"1px solid rgba(248,113,113,0.2)",borderRadius:8,fontSize:10,color:"#F87171",fontWeight:600}}>⚙ Admin mode · tap rank/pts to edit · ✕ to remove entry</div>}
             {/* Match-by-match history */}
             {history.map(h=>{
               const rankColor=h.rank===1?"#FCD34D":h.rank===2?"#9CA3AF":h.rank===3?"#CD7F32":th.t2;
               return(
                 <div key={h.mid} style={{...s.card({padding:"10px 12px",marginBottom:6,opacity:h.joined?1:0.45})}}>
                   <div style={{display:"flex",alignItems:"center",gap:10}}>
-                    <div style={{width:32,height:32,borderRadius:"50%",border:"2px solid "+(h.joined?rankColor:th.brd),display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
+                    {/* Rank circle — tappable in admin mode */}
+                    <div onClick={seasonAdmin&&h.joined?()=>{const v=window.prompt("New rank for this match:",String(h.rank||""));if(v!==null&&!isNaN(+v)&&+v>0)editPlayerMatchRank(viewingPlayer,h.mid,+v);}:undefined}
+                      style={{width:32,height:32,borderRadius:"50%",border:"2px solid "+(h.joined?rankColor:th.brd),display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,cursor:seasonAdmin&&h.joined?"pointer":"default"}}>
                       {h.joined&&h.rank?<span style={{fontSize:11,fontWeight:800,color:rankColor}}>#{h.rank}</span>:<span style={{fontSize:11,color:th.t3}}>-</span>}
                     </div>
                     <div style={{flex:1,minWidth:0}}>
@@ -2902,10 +2947,14 @@ export default function App(){
                       {h.joined&&h.captain&&<div style={{fontSize:10,color:th.t2,marginTop:1}}>C: {h.captain?.split(" ").pop()} · VC: {h.vc?.split(" ").pop()}</div>}
                       {!h.joined&&<div style={{fontSize:10,color:"#F87171",marginTop:1}}>Did not join</div>}
                     </div>
-                    <div style={{textAlign:"right",flexShrink:0}}>
+                    {/* Pts — tappable in admin mode */}
+                    <div onClick={seasonAdmin&&h.joined?()=>{const v=window.prompt("New points for this entry:",String(h.pts));if(v!==null&&!isNaN(+v))editPlayerMatchPts(viewingPlayer,h.mid,+v);}:undefined}
+                      style={{textAlign:"right",flexShrink:0,cursor:seasonAdmin&&h.joined?"pointer":"default",padding:seasonAdmin&&h.joined?"2px 6px":"0",border:seasonAdmin&&h.joined?"1px solid "+th.success+"40":"none",borderRadius:6}}>
                       <div style={{fontSize:18,fontWeight:800,color:h.joined?th.success:th.t3,lineHeight:1}}>{h.joined?h.pts:"-"}</div>
                       <div style={{fontSize:9,color:th.t3}}>pts</div>
                     </div>
+                    {/* Delete this player's entry — admin only */}
+                    {seasonAdmin&&h.joined&&<button onClick={()=>{if(window.confirm("Remove this match entry for "+viewingPlayer+"?"))deletePlayerMatch(viewingPlayer,h.mid);}} style={{background:"transparent",border:"none",color:"rgba(248,113,113,0.6)",fontSize:16,cursor:"pointer",padding:"2px 4px",flexShrink:0,lineHeight:1}}>✕</button>}
                   </div>
                 </div>
               );
@@ -2924,7 +2973,12 @@ export default function App(){
     /* Main season view */
     return(
       <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
-        {s.hdr("IPL 2026 Season","Cumulative standings · all matches",null,s.nightBtn())}
+        {s.hdr("IPL 2026 Season","Cumulative standings · all matches",null,
+          <div style={{display:"flex",gap:6,alignItems:"center"}}>
+            {myOwnerName==="ADIPOLYGON"&&<button onClick={()=>setSeasonAdmin(a=>!a)} style={{background:seasonAdmin?"rgba(248,113,113,0.15)":"rgba(255,255,255,0.07)",border:"1px solid "+(seasonAdmin?"rgba(248,113,113,0.3)":"rgba(255,255,255,0.12)"),borderRadius:8,padding:"5px 9px",color:seasonAdmin?"#F87171":"#8B949E",fontSize:12,cursor:"pointer",fontWeight:700,flexShrink:0}}>{seasonAdmin?"Exit Admin":"⚙"}</button>}
+            {s.nightBtn()}
+          </div>
+        )}
 
         {/* Signed-in account bar */}
         <div style={{margin:"8px 14px 4px",padding:"9px 13px",background:th.card2,borderRadius:10,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
@@ -3045,6 +3099,31 @@ export default function App(){
               );
             });
           })()}
+          {/* Admin: tracked matches list + Clear All */}
+          {seasonAdmin&&matchIds.length>0&&(
+            <div style={{margin:"12px 14px 4px",borderRadius:10,border:"1px solid rgba(248,113,113,0.25)",overflow:"hidden"}}>
+              <div style={{background:"rgba(248,113,113,0.08)",padding:"8px 12px",borderBottom:"1px solid rgba(248,113,113,0.2)",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                <span style={{fontSize:10,fontWeight:700,color:"#F87171",textTransform:"uppercase",letterSpacing:"0.5px"}}>Admin · {matchIds.length} Tracked Match{matchIds.length!==1?"es":""}</span>
+                <button onClick={()=>{if(window.confirm("⚠ Clear ALL season data for all players? This cannot be undone."))clearAllSeasonData();}} style={{background:"rgba(248,113,113,0.15)",border:"1px solid rgba(248,113,113,0.35)",borderRadius:6,padding:"3px 10px",color:"#F87171",fontSize:10,fontWeight:700,cursor:"pointer"}}>Clear All Data</button>
+              </div>
+              {matchIds.map(mid=>{
+                const km=knownMatches[mid];
+                return(
+                  <div key={mid} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",borderBottom:"1px solid "+th.sep,background:th.card}}>
+                    <div style={{flex:1,minWidth:0}}>
+                      <div style={{fontSize:11,fontWeight:600,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{km?.title||"Match "+mid}</div>
+                      <div style={{fontSize:9,color:th.t3,marginTop:1}}>ID {mid} · {km?.leagueCode||"?"}</div>
+                    </div>
+                    <button onClick={()=>{if(window.confirm("Remove match '"+( km?.title||mid)+"' from ALL players?"))deleteSeasonMatch(mid);}} style={{background:"transparent",border:"1px solid rgba(248,113,113,0.3)",borderRadius:6,padding:"3px 9px",color:"#F87171",fontSize:10,cursor:"pointer",fontWeight:700,flexShrink:0}}>✕ Remove</button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {seasonAdmin&&matchIds.length===0&&<div style={{margin:"12px 14px 4px",padding:"10px 14px",background:"rgba(248,113,113,0.06)",border:"1px solid rgba(248,113,113,0.15)",borderRadius:10,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+            <span style={{fontSize:11,color:"#F87171"}}>No matches tracked yet</span>
+            <button onClick={()=>{if(window.confirm("Clear all player data?"))clearAllSeasonData();}} style={{background:"rgba(248,113,113,0.15)",border:"1px solid rgba(248,113,113,0.35)",borderRadius:6,padding:"3px 10px",color:"#F87171",fontSize:10,fontWeight:700,cursor:"pointer"}}>Clear All Data</button>
+          </div>}
         </>}
       </div>
     );
