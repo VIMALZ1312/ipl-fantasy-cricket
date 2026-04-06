@@ -2088,97 +2088,220 @@ export default function App(){
     }
 
 
-    /* ── Team comparison view ── */
+    /* ── Team comparison view — Dream11 style ── */
     if(compareTeams){
-      const{teamA,teamB}=compareTeams;
+      const{teamA,teamB,lgCode}=compareTeams;
       const sA=new Set((teamA.selected||[]).map(p=>p.n));
       const sB=new Set((teamB.selected||[]).map(p=>p.n));
-      const common=[...(teamA.selected||[])].filter(p=>sB.has(p.n));
+      const hasPts=Object.keys(pStats).length>0;
+      function getP(name,cap,vc){const{base}=calcPts(fuzzyPStats(name));return applyMul(base,name===cap,name===vc);}
+      function getBase(name){return calcPts(fuzzyPStats(name)).base;}
+
+      // Totals
+      const totA=hasPts?(teamA.selected||[]).reduce((s,p)=>s+getP(p.n,teamA.captain,teamA.vc),0):teamA.points;
+      const totB=hasPts?(teamB.selected||[]).reduce((s,p)=>s+getP(p.n,teamB.captain,teamB.vc),0):teamB.points;
+      const diff=Math.abs(totA-totB);const aWins=totA>=totB;
+
+      // Categorise players
       const onlyA=[...(teamA.selected||[])].filter(p=>!sB.has(p.n));
       const onlyB=[...(teamB.selected||[])].filter(p=>!sA.has(p.n));
-      const hasPts=Object.keys(pStats).length>0;
-      function getP(name,cap,vc){
-        if(!hasPts)return null;
-        const{base}=calcPts(fuzzyPStats(name));
-        return applyMul(base,name===cap,name===vc);
-      }
-      function PlayerRow({p,cap,vc,highlight}){
-        const tC=TC[p.team]||"#64748b";
-        const isCap=p.n===cap,isVC=p.n===vc;
-        const pts=getP(p.n,cap,vc);
+      const common=[...(teamA.selected||[])].filter(p=>sB.has(p.n));
+      const commonDiffCap=common.filter(p=>{
+        const isCapA=p.n===teamA.captain,isVCA=p.n===teamA.vc;
+        const isCapB=p.n===teamB.captain,isVCB=p.n===teamB.vc;
+        return isCapA!==isCapB||isVCA!==isVCB;
+      });
+      const commonSame=common.filter(p=>{
+        return (p.n===teamA.captain)===(p.n===teamB.captain)&&(p.n===teamA.vc)===(p.n===teamB.vc);
+      });
+
+      // Sort unique players by pts desc and zip into pairs
+      const srtA=hasPts?[...onlyA].sort((a,b)=>getP(b.n,teamA.captain,teamA.vc)-getP(a.n,teamA.captain,teamA.vc)):onlyA;
+      const srtB=hasPts?[...onlyB].sort((a,b)=>getP(b.n,teamB.captain,teamB.vc)-getP(a.n,teamB.captain,teamB.vc)):onlyB;
+      const diffPairs=Array.from({length:Math.max(srtA.length,srtB.length)}).map((_,i)=>({a:srtA[i]||null,b:srtB[i]||null}));
+
+      // Sub-totals
+      const diffPtsA=hasPts?srtA.reduce((s,p)=>s+getP(p.n,teamA.captain,teamA.vc),0):null;
+      const diffPtsB=hasPts?srtB.reduce((s,p)=>s+getP(p.n,teamB.captain,teamB.vc),0):null;
+      const capPtsA=hasPts?commonDiffCap.reduce((s,p)=>s+getP(p.n,teamA.captain,teamA.vc),0):null;
+      const capPtsB=hasPts?commonDiffCap.reduce((s,p)=>s+getP(p.n,teamB.captain,teamB.vc),0):null;
+      const commonPts=hasPts?commonSame.reduce((s,p)=>s+getP(p.n,teamA.captain,teamA.vc),0):null;
+
+      // Ranks
+      const cmpLg=[...(allLocalLeagues||[])].find(l=>l.code===lgCode)||league;
+      const cmpRanked=[...(cmpLg?.teams||[])].sort((a,b)=>b.points-a.points);
+      const rankA=cmpRanked.findIndex(t=>t.ownerName===teamA.ownerName)+1;
+      const rankB=cmpRanked.findIndex(t=>t.ownerName===teamB.ownerName)+1;
+
+      // ── Face-off row (left player | pts gap | right player) ──
+      function FaceRow({pa,pb}){
+        const ptsA=pa&&hasPts?getP(pa.n,teamA.captain,teamA.vc):null;
+        const ptsB=pb&&hasPts?getP(pb.n,teamB.captain,teamB.vc):null;
+        const baseA=pa&&hasPts?getBase(pa.n):null;
+        const baseB=pb&&hasPts?getBase(pb.n):null;
+        const isCapA=pa&&pa.n===teamA.captain,isVCA=pa&&pa.n===teamA.vc;
+        const isCapB=pb&&pb.n===teamB.captain,isVCB=pb&&pb.n===teamB.vc;
+        const tCA=pa?TC[pa.team]||"#64748b":"transparent";
+        const tCB=pb?TC[pb.team]||"#64748b":"transparent";
+        const Cap=({c,v})=>c?<span style={{background:th.warn,color:"#000",borderRadius:"50%",width:15,height:15,display:"inline-flex",alignItems:"center",justifyContent:"center",fontSize:7,fontWeight:900,flexShrink:0,lineHeight:1}}>C</span>:v?<span style={{background:"rgba(252,211,77,0.15)",color:th.warn,border:"1px solid "+th.warn+"50",borderRadius:"50%",width:15,height:15,display:"inline-flex",alignItems:"center",justifyContent:"center",fontSize:7,fontWeight:800,flexShrink:0,lineHeight:1}}>VC</span>:null;
         return(
-          <div style={{display:"flex",alignItems:"center",gap:9,padding:"8px 14px",borderBottom:"1px solid "+th.sep,position:"relative",background:highlight?highlight:th.card}}>
-            <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:tC,borderRadius:"2px 0 0 2px"}}/>
-            <div style={{width:28,height:28,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"35",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginLeft:5}}><RoleIcon role={p.r} size={12}/></div>
-            <div style={{flex:1,minWidth:0}}>
-              <div style={{display:"flex",alignItems:"center",gap:4}}>
-                <span style={{fontSize:12,fontWeight:600,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{p.n}</span>
-                {isCap&&<span style={{background:th.warn,color:th.hdr,borderRadius:3,padding:"1px 4px",fontSize:8,fontWeight:800}}>C</span>}
-                {isVC&&<span style={{background:th.warnBg,color:th.warn,border:"1px solid "+th.warn+"30",borderRadius:3,padding:"1px 4px",fontSize:8,fontWeight:700}}>VC</span>}
-              </div>
-              <div style={{fontSize:10,color:tC,fontWeight:600,marginTop:1}}>{p.team} · <span style={{color:th.t3,fontWeight:400}}>{p.r}</span></div>
+          <div style={{display:"flex",alignItems:"center",borderBottom:"1px solid "+th.sep,minHeight:54,background:th.card}}>
+            {/* Left player */}
+            <div style={{flex:1,padding:"7px 6px 7px 12px",minWidth:0,borderLeft:"3px solid "+tCA}}>
+              {pa&&<>
+                <div style={{display:"flex",alignItems:"center",gap:4}}>
+                  <Cap c={isCapA} v={isVCA}/>
+                  <span style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{pa.n.split(" ").slice(-1)[0]}</span>
+                </div>
+                <div style={{fontSize:10,marginTop:2}}><span style={{color:tCA,fontWeight:600}}>{pa.team}</span> · <span style={{color:th.t3}}>{pa.r}</span></div>
+              </>}
             </div>
-            {pts!==null&&<div style={{fontSize:17,fontWeight:800,color:isCap?th.warn:th.success,flexShrink:0}}>{pts}</div>}
+            {/* Points in centre */}
+            <div style={{display:"flex",alignItems:"center",flexShrink:0,padding:"0 4px"}}>
+              <div style={{textAlign:"right",minWidth:38}}>
+                {ptsA!==null?<>
+                  <div style={{fontSize:17,fontWeight:900,color:isCapA?th.warn:"#E6EDF3",lineHeight:1}}>{ptsA}</div>
+                  {(isCapA||isVCA)&&<div style={{fontSize:8,color:th.t3}}>×{isCapA?2:1.5} {baseA}</div>}
+                </>:pa?<div style={{fontSize:11,color:th.t3}}>-</div>:<div/>}
+              </div>
+              <div style={{width:1,background:th.sep,height:32,margin:"0 6px"}}/>
+              <div style={{textAlign:"left",minWidth:38}}>
+                {ptsB!==null?<>
+                  <div style={{fontSize:17,fontWeight:900,color:isCapB?th.warn:"#E6EDF3",lineHeight:1}}>{ptsB}</div>
+                  {(isCapB||isVCB)&&<div style={{fontSize:8,color:th.t3}}>×{isCapB?2:1.5} {baseB}</div>}
+                </>:pb?<div style={{fontSize:11,color:th.t3}}>-</div>:<div/>}
+              </div>
+            </div>
+            {/* Right player */}
+            <div style={{flex:1,padding:"7px 12px 7px 6px",minWidth:0,textAlign:"right",borderRight:"3px solid "+tCB}}>
+              {pb&&<>
+                <div style={{display:"flex",alignItems:"center",justifyContent:"flex-end",gap:4}}>
+                  <span style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{pb.n.split(" ").slice(-1)[0]}</span>
+                  <Cap c={isCapB} v={isVCB}/>
+                </div>
+                <div style={{fontSize:10,marginTop:2}}><span style={{color:tCB,fontWeight:600}}>{pb.team}</span> · <span style={{color:th.t3}}>{pb.r}</span></div>
+              </>}
+            </div>
           </div>
         );
       }
-      function Section({title,bg,players,cap,vc}){
-        if(!players.length)return null;
-        return(<>
-          <div style={{padding:"6px 14px 4px",background:bg,display:"flex",alignItems:"center",gap:8}}>
-            <span style={{fontSize:10,fontWeight:700,color:th.t2,textTransform:"uppercase",letterSpacing:"0.8px"}}>{title}</span>
-            <span style={{fontSize:10,color:th.t3}}>({players.length})</span>
+
+      function SecHdr({title,subtitle,subColor}){
+        return(
+          <div style={{padding:"12px 14px 6px",textAlign:"center",borderTop:"1px solid "+th.sep,background:th.bg}}>
+            <div style={{fontSize:13,fontWeight:800,color:th.t1}}>{title}</div>
+            {subtitle&&<div style={{fontSize:11,color:subColor||th.t3,marginTop:3}}>{subtitle}</div>}
           </div>
-          {players.map(p=><PlayerRow key={p.n} p={p} cap={cap} vc={vc} highlight={bg}/>)}
-        </>);
+        );
       }
-      const lm=SC.find(s=>s.m===league?.matchId);
-      const totA=hasPts?(teamA.selected||[]).reduce((s,p)=>s+(getP(p.n,teamA.captain,teamA.vc)||0),0):teamA.points;
-      const totB=hasPts?(teamB.selected||[]).reduce((s,p)=>s+(getP(p.n,teamB.captain,teamB.vc)||0),0):teamB.points;
+
       return(
         <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
           {s.hdr("Compare Teams",null,()=>setCompareTeams(null))}
-          {/* Head-to-head banner */}
-          <div style={{background:"#0D1117",padding:"10px 14px",display:"grid",gridTemplateColumns:"1fr auto 1fr",gap:8,alignItems:"center"}}>
-            <div style={{textAlign:"left"}}>
-              <div style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{teamA.teamName}</div>
-              <div style={{fontSize:10,color:th.t3}}>{teamA.ownerName}</div>
-              <div style={{fontSize:22,fontWeight:900,color:totA>=totB?th.success:th.t2,marginTop:2}}>{totA}</div>
+
+          {/* Profile banner */}
+          <div style={{background:"#0D1117",padding:"14px 14px 10px"}}>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:12}}>
+              {/* A — left */}
+              <div>
+                <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
+                  <div style={{width:38,height:38,borderRadius:"50%",background:th.accent+"28",border:"2px solid "+th.accent+"55",display:"flex",alignItems:"center",justifyContent:"center",fontSize:15,fontWeight:900,color:th.accent,flexShrink:0}}>
+                    {(teamA.ownerName||"?").charAt(0)}
+                  </div>
+                  <div style={{minWidth:0}}>
+                    <div style={{fontSize:13,fontWeight:800,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{teamA.ownerName}</div>
+                    <div style={{fontSize:10,color:th.t3,background:"rgba(255,255,255,0.05)",borderRadius:4,padding:"1px 6px",display:"inline-block",marginTop:2}}>{teamA.teamName||"Team"}</div>
+                  </div>
+                </div>
+                {rankA>0&&<div style={{fontSize:11,fontWeight:700,color:aWins?th.accent:th.t3}}>#{rankA}</div>}
+              </div>
+              {/* B — right */}
+              <div style={{textAlign:"right"}}>
+                <div style={{display:"flex",alignItems:"center",justifyContent:"flex-end",gap:8,marginBottom:4}}>
+                  <div style={{minWidth:0}}>
+                    <div style={{fontSize:13,fontWeight:800,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{teamB.ownerName}</div>
+                    <div style={{fontSize:10,color:th.t3,background:"rgba(255,255,255,0.05)",borderRadius:4,padding:"1px 6px",display:"inline-block",marginTop:2}}>{teamB.teamName||"Team"}</div>
+                  </div>
+                  <div style={{width:38,height:38,borderRadius:"50%",background:th.success+"28",border:"2px solid "+th.success+"55",display:"flex",alignItems:"center",justifyContent:"center",fontSize:15,fontWeight:900,color:th.success,flexShrink:0}}>
+                    {(teamB.ownerName||"?").charAt(0)}
+                  </div>
+                </div>
+                {rankB>0&&<div style={{fontSize:11,fontWeight:700,color:!aWins?th.success:th.t3}}>#{rankB}</div>}
+              </div>
             </div>
-            <div style={{textAlign:"center",padding:"6px 10px",background:"rgba(255,255,255,0.04)",borderRadius:8}}>
-              <div style={{fontSize:9,color:th.t3,marginBottom:2}}>COMMON</div>
-              <div style={{fontSize:18,fontWeight:900,color:th.warn}}>{common.length}</div>
-              <div style={{fontSize:9,color:th.t3,marginTop:2}}>players</div>
-            </div>
-            <div style={{textAlign:"right"}}>
-              <div style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{teamB.teamName}</div>
-              <div style={{fontSize:10,color:th.t3}}>{teamB.ownerName}</div>
-              <div style={{fontSize:22,fontWeight:900,color:totB>totA?th.success:th.t2,marginTop:2}}>{totB}</div>
+            {/* Total points */}
+            <div style={{textAlign:"center",borderTop:"1px solid rgba(255,255,255,0.06)",paddingTop:10}}>
+              <div style={{fontSize:10,color:"#8B949E",marginBottom:6,textTransform:"uppercase",letterSpacing:"1px"}}>Total Points</div>
+              <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+                <span style={{fontSize:32,fontWeight:900,color:aWins?th.accent:"#8B949E",lineHeight:1}}>{totA}</span>
+                <span style={{fontSize:20,color:"#484F58",fontWeight:300,lineHeight:1}}>/</span>
+                <span style={{fontSize:32,fontWeight:900,color:!aWins?th.success:"#8B949E",lineHeight:1}}>{totB}</span>
+              </div>
+              {diff>0&&<div style={{fontSize:12,fontWeight:700,color:aWins?"#F87171":th.success,marginTop:6}}>
+                {aWins?"You are winning by "+diff+" pts":teamB.ownerName+" is winning by "+diff+" pts"}
+              </div>}
+              {!hasPts&&<div style={{fontSize:10,color:th.t3,marginTop:6}}>Load scores to see per-player breakdown ↓</div>}
             </div>
           </div>
-          {/* Captain/VC diff */}
-          <div style={{background:th.card,borderBottom:"1px solid "+th.sep,padding:"8px 14px",display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
-            {[["Captain",teamA.captain,teamB.captain,teamA,teamB],["Vice Capt",teamA.vc,teamB.vc,teamA,teamB]].map(([lbl,a,b,ta,tb])=>{
-              const same=a===b;
-              const ptA=a?getP(a,ta.captain,ta.vc):null;
-              const ptB=b?getP(b,tb.captain,tb.vc):null;
+
+          {/* Different Players */}
+          {(onlyA.length>0||onlyB.length>0)&&<>
+            <SecHdr
+              title="Different Players"
+              subtitle={diffPtsA!==null&&diffPtsB!==null&&diffPtsA!==diffPtsB?(diffPtsA>diffPtsB?"Your":"Opponent's")+" players scored "+Math.abs(diffPtsA-diffPtsB)+" pts more":null}
+              subColor={diffPtsA!==null&&diffPtsB!==null?(diffPtsA>diffPtsB?th.accent:"#F87171"):null}
+            />
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",padding:"2px 12px 4px",background:th.bg}}>
+              <div style={{fontSize:9,fontWeight:700,color:th.t3}}>{teamA.ownerName}</div>
+              <div style={{fontSize:9,fontWeight:700,color:th.t3,textAlign:"right"}}>{teamB.ownerName}</div>
+            </div>
+            {diffPairs.map(({a,b},i)=><FaceRow key={i} pa={a} pb={b}/>)}
+          </>}
+
+          {/* Common with different C/VC */}
+          {commonDiffCap.length>0&&<>
+            <SecHdr
+              title="Common Players · Different C/VC"
+              subtitle={capPtsA!==null&&capPtsB!==null&&capPtsA!==capPtsB?(capPtsA>capPtsB?"Your":"Opponent's")+" players scored "+Math.abs(capPtsA-capPtsB)+" pts more":null}
+              subColor={capPtsA!==null&&capPtsB!==null?(capPtsA>capPtsB?th.accent:"#F87171"):null}
+            />
+            {commonDiffCap.map((p,i)=>{
+              const pB=(teamB.selected||[]).find(q=>q.n===p.n)||p;
+              return <FaceRow key={i} pa={p} pb={pB}/>;
+            })}
+          </>}
+
+          {/* Common players — same C/VC */}
+          {commonSame.length>0&&<>
+            <SecHdr
+              title={"Common Players · "+commonSame.length+" players"}
+              subtitle={commonPts!==null?commonPts+" pts (same for both)":null}
+            />
+            {commonSame.map(p=>{
+              const tC=TC[p.team]||"#64748b";
+              const isCap=p.n===teamA.captain,isVC=p.n===teamA.vc;
+              const pts=hasPts?getP(p.n,teamA.captain,teamA.vc):null;
+              const base=hasPts?getBase(p.n):null;
               return(
-                <div key={lbl} style={{background:same?th.successBg:"rgba(248,113,113,0.05)",borderRadius:8,padding:"7px 10px",border:"1px solid "+(same?th.success+"25":"rgba(248,113,113,0.15)")}}>
-                  <div style={{fontSize:9,color:th.t3,fontWeight:700,textTransform:"uppercase",marginBottom:4}}>{lbl}</div>
-                  <div style={{fontSize:10,color:th.t1,fontWeight:600,marginBottom:1}}>{a?.split(" ").slice(-1)[0]||"-"} {ptA!==null&&<span style={{color:th.warn}}>({ptA})</span>}</div>
-                  <div style={{fontSize:9,color:th.t3,marginBottom:3}}>vs</div>
-                  <div style={{fontSize:10,color:th.t1,fontWeight:600}}>{b?.split(" ").slice(-1)[0]||"-"} {ptB!==null&&<span style={{color:th.warn}}>({ptB})</span>}</div>
-                  <div style={{marginTop:4,fontSize:8,fontWeight:700,color:same?th.success:"#F87171"}}>{same?"✓ Same pick":"✗ Different"}</div>
+                <div key={p.n} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",borderBottom:"1px solid "+th.sep,background:th.card,position:"relative"}}>
+                  <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:tC,borderRadius:"2px 0 0 2px"}}/>
+                  <div style={{width:28,height:28,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"35",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginLeft:5}}><RoleIcon role={p.r} size={12}/></div>
+                  <div style={{flex:1,minWidth:0}}>
+                    <div style={{display:"flex",alignItems:"center",gap:4}}>
+                      <span style={{fontSize:12,fontWeight:600,color:th.t1}}>{p.n}</span>
+                      {isCap&&<span style={{background:th.warn,color:"#000",borderRadius:3,padding:"1px 5px",fontSize:8,fontWeight:900}}>C</span>}
+                      {isVC&&<span style={{background:th.warnBg,color:th.warn,border:"1px solid "+th.warn+"50",borderRadius:3,padding:"1px 5px",fontSize:8,fontWeight:800}}>VC</span>}
+                    </div>
+                    <div style={{fontSize:10,marginTop:1}}><span style={{color:tC,fontWeight:600}}>{p.team}</span> · <span style={{color:th.t3}}>{p.r}</span></div>
+                  </div>
+                  {pts!==null&&<div style={{textAlign:"right",flexShrink:0}}>
+                    <div style={{fontSize:18,fontWeight:800,color:isCap?th.warn:th.success,lineHeight:1}}>{pts}</div>
+                    {(isCap||isVC)&&<div style={{fontSize:8,color:th.t3}}>×{isCap?2:1.5} {base}</div>}
+                  </div>}
                 </div>
               );
             })}
-          </div>
-          {/* Player sections */}
-          <Section title={"Common players"} bg={th.warnBg+"55"} players={common} cap={teamA.captain} vc={teamA.vc}/>
-          {onlyA.length>0&&<div style={{padding:"6px 14px 0",marginTop:4}}><span style={{fontSize:10,fontWeight:700,color:"#818CF8",textTransform:"uppercase",letterSpacing:"0.8px"}}>Only in {teamA.ownerName}</span><span style={{fontSize:10,color:th.t3}}> ({onlyA.length})</span></div>}
-          {onlyA.map(p=><PlayerRow key={p.n} p={p} cap={teamA.captain} vc={teamA.vc} highlight={"rgba(129,140,248,0.06)"}/>)}
-          {onlyB.length>0&&<div style={{padding:"6px 14px 0",marginTop:4}}><span style={{fontSize:10,fontWeight:700,color:th.success,textTransform:"uppercase",letterSpacing:"0.8px"}}>Only in {teamB.ownerName}</span><span style={{fontSize:10,color:th.t3}}> ({onlyB.length})</span></div>}
-          {onlyB.map(p=><PlayerRow key={p.n} p={p} cap={teamB.captain} vc={teamB.vc} highlight={"rgba(45,212,191,0.06)"}/>)}
+          </>}
         </div>
       );
     }
@@ -2444,8 +2567,13 @@ export default function App(){
                         if(isMe){setDrillTeam({...team,_leagueCode:lg.code});}
                         else if(lStarted||isDone){
                           const myTeam=teams.find(t=>t.ownerName===myOwnerName);
-                          if(myTeam)setCompareTeams({teamA:myTeam,teamB:team});
-                          else setDrillTeam({...team,_leagueCode:lg.code});
+                          if(myTeam){
+                            setCompareTeams({teamA:myTeam,teamB:team,lgCode:lg.code});
+                            // Auto-load stored scores so points show immediately
+                            if(Object.keys(pStats).length===0){
+                              fetch("/api/scores/"+lg.code).then(r=>r.ok?r.json():null).then(d=>{if(d?.players)setPStats(d.players);}).catch(()=>{});
+                            }
+                          } else setDrillTeam({...team,_leagueCode:lg.code});
                         }
                       }
                       return(
