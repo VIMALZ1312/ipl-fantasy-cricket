@@ -2514,14 +2514,19 @@ export default function App(){
       return [...byCode.values()];
     })();
 
-    // Sort: live first → upcoming/today → done most recent
+    // Sort: live → today (not yet done) → future by date → done (newest first)
     const sortedStandings=[...mergedLeagues].sort((a,b)=>{
       const aM=SC.find(s=>s.m===a.matchId),bM=SC.find(s=>s.m===b.matchId);
       const aLive=aM?isActuallyLive(aM):false,bLive=bM?isActuallyLive(bM):false;
       if(aLive!==bLive)return aLive?-1:1;
       const aDone=aM?isCompleted(aM):false,bDone=bM?isCompleted(bM):false;
-      if(!aDone&&bDone)return -1;if(aDone&&!bDone)return 1;
-      return (b.createdAt||0)-(a.createdAt||0);
+      if(!aDone&&bDone)return -1;
+      if(aDone&&!bDone)return 1;
+      if(aDone&&bDone)return (b.createdAt||0)-(a.createdAt||0); // past: newest first
+      // Both upcoming/today: sort by match start time — sooner match first
+      const aStart=aM?startUTC(aM).getTime():Infinity;
+      const bStart=bM?startUTC(bM).getTime():Infinity;
+      return aStart-bStart;
     });
 
     const rankG=["linear-gradient(135deg,#FFD700,#FFA500)","linear-gradient(135deg,#C0C0C0,#A0A0A0)","linear-gradient(135deg,#CD7F32,#A0522D)"];
