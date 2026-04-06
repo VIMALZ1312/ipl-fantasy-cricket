@@ -1103,10 +1103,12 @@ export default function App(){
         }
       }).catch(()=>{});
       // Poll server every 30s (live) / 60s (done) to pick up other users' fetched scores
-      const interval=live?30*1000:60*1000;
+      const interval=live?30*1000:!isDone?10*1000:60*1000; // upcoming: 10s so new joiners appear fast
       lgRefreshRef.current=setInterval(async()=>{
         const f=await LG.refresh(league.code);
         if(f)setLeague(f);
+        // Also refresh full league list so new joiners appear immediately
+        api("/api/leagues/all").then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d))setAllLocalLeagues(d);}).catch(()=>{});
         fetch("/api/scores/"+league.code).then(r=>r.ok?r.json():null).then(d=>{
           if(d?.players&&Object.keys(d.players).length>0)setPStats(d.players);
         }).catch(()=>{});
@@ -2654,9 +2656,10 @@ export default function App(){
           const lStarted=lgMatch?isStarted(lgMatch):teamsHavePts;
           const isDoneToday=isDone&&lgMatch&&lgMatch.d===getTodayStr();
           const isExpanded=expandedLeagues.has(lg.code);
-          const teams=[...(fullLg?.teams||lg.teams||[])].sort((a,b)=>b.points-a.points);
+          // lg.teams from allLocalLeagues is freshest (server-fetched). fullLg.teams is stale join-time state.
+          const teams=[...(lg.teams||fullLg?.teams||[])].sort((a,b)=>b.points-a.points);
           const myRankInThis=teams.findIndex(t=>t.ownerName===myOwnerName)+1;
-          const spotsLeft=fullLg?Math.max(0,fullLg.maxTeams-fullLg.teams.length):0;
+          const spotsLeft=fullLg?Math.max(0,(fullLg.maxTeams||lg.maxTeams||10)-teams.length):0;
           const toggleExpand=(e)=>{e.stopPropagation();setExpandedLeagues(prev=>{const n=new Set(prev);n.has(lg.code)?n.delete(lg.code):n.add(lg.code);return n;});};
 
           return(
