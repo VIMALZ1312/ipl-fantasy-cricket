@@ -80,6 +80,19 @@ router.post("/league/:code", async (req, res) => {
   }
 });
 
+// ── DELETE /league/:code — admin only (enforced client-side by owner check) ──
+router.delete("/league/:code", async (req, res) => {
+  try {
+    const code = req.params.code.toUpperCase().trim();
+    await pool.query("DELETE FROM ipl_store WHERE key = $1", [`league:${code}`]);
+    await pool.query("DELETE FROM ipl_store WHERE key = $1", [`finalpts:${code}`]);
+    await pool.query("DELETE FROM ipl_store WHERE key = $1", [`scores:${code}`]);
+    res.json({ ok: true, deleted: code });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
 // ── User prefs endpoints ─────────────────────────────────────────────────────
 
 router.get("/prefs/:key", async (req, res) => {

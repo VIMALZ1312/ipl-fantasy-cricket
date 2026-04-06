@@ -522,6 +522,7 @@ export default function App(){
   /* Standings manual fetch */
   const[sfLoadingCode,setSfLoadingCode]=useState(null); // league code currently fetching (null = idle)
   const[sfMsgCode,setSfMsgCode]=useState(null);         // league code the last sfMsg belongs to
+  const[deletingCode,setDeletingCode]=useState(null);   // league code pending delete confirmation
   const[diagMode,setDiagMode]=useState(false);
   const[diagTaps,setDiagTaps]=useState(0);
   const[diagResults,setDiagResults]=useState([]);
@@ -2683,6 +2684,20 @@ export default function App(){
                   </div>
                   <div style={{display:"flex",alignItems:"center",gap:6,flexShrink:0}}>
                     {isActive&&isLive&&<button onClick={e=>{e.stopPropagation();refreshLeague();}} style={{background:"rgba(45,212,191,0.1)",border:"1px solid rgba(45,212,191,0.25)",borderRadius:6,padding:"3px 8px",color:th.success,fontSize:12,cursor:"pointer",fontWeight:700}}>↻</button>}
+                    {myOwnerName==="ADIPOLYGON"&&(
+                      deletingCode===lg.code
+                        ?<>
+                          <button onClick={async e=>{e.stopPropagation();
+                            await api("/api/league/"+lg.code,{method:"DELETE"}).catch(()=>{});
+                            setDeletingCode(null);
+                            // remove from local state
+                            setStandings(prev=>prev.filter(s=>s.code!==lg.code));
+                            if(league?.code===lg.code)setLeague(null);
+                          }} style={{background:"#DC2626",border:"none",borderRadius:6,padding:"3px 8px",color:"#fff",fontSize:11,cursor:"pointer",fontWeight:700}}>Yes, delete</button>
+                          <button onClick={e=>{e.stopPropagation();setDeletingCode(null);}} style={{background:th.card2,border:"1px solid "+th.brd,borderRadius:6,padding:"3px 8px",color:th.t2,fontSize:11,cursor:"pointer"}}>Cancel</button>
+                        </>
+                        :<button onClick={e=>{e.stopPropagation();setDeletingCode(lg.code);}} style={{background:"rgba(220,38,38,0.1)",border:"1px solid rgba(220,38,38,0.3)",borderRadius:6,padding:"3px 7px",color:"#F87171",fontSize:13,cursor:"pointer"}} title="Delete league">🗑</button>
+                    )}
                     <span style={{fontSize:13,color:th.t3,userSelect:"none"}}>{isExpanded?"▲":"▼"}</span>
                   </div>
                 </div>
