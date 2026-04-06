@@ -1394,10 +1394,18 @@ export default function App(){
       });
       const upd={...lg,teams:updatedTeams};
       await LG.save(upd);
+      // For completed matches — permanently lock the final points so they never go back to zero.
+      // Written to a separate DB key (finalpts:) which /api/leagues/all always prefers over raw data.
+      if(isCompleted(lm)&&data.matchStatus==="Complete"){
+        const finalTeams=updatedTeams.map(t=>({ownerName:t.ownerName,teamName:t.teamName,points:t.points||0,captain:t.captain||null,vc:t.vc||null}));
+        fetch("/api/finalscores/"+lg.code,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({teams:finalTeams})}).catch(()=>{});
+      }
       // Also pull fresh data from storage so we see other players' latest points
       const fresh=await LG.refresh(lg.code);
       setLeague(fresh||upd);
       updateSeasonStatsFromLeague(fresh||upd);
+      // Refresh allLocalLeagues AFTER save so Standings shows updated points immediately
+      api("/api/leagues/all").then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d)&&d.length>0)setAllLocalLeagues(d);}).catch(()=>{});
       const matchWarn=matchedCount===0?" ⚠️ 0/11 players scored yet (team may not match today's XI)":(matchedCount<6?" ("+matchedCount+"/11 players active)":"");
       setSfMsg("✓ "+freshTotal+" pts · "+data.matchStatus+matchWarn);
       setTimeout(()=>setSfMsg(""),4000);

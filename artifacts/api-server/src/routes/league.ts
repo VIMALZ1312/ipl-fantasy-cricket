@@ -148,6 +148,38 @@ router.get("/scores/:leagueCode", async (req, res) => {
   }
 });
 
+// ── Finalized team points — permanent record for completed matches ────────────
+// Written the first time any user fetches scores after a match is complete.
+// These points are authoritative and override the raw league data in /leagues/all.
+// Never goes back to zero once written.
+
+router.post("/finalscores/:leagueCode", async (req, res) => {
+  try {
+    const key = `finalpts:${req.params.leagueCode}`;
+    const existing = await dbGet(key) as { teams?: any[]; finalizedAt?: number } | null;
+    const incoming: any[] = req.body.teams || [];
+    // Merge: incoming always wins (latest successful score fetch wins)
+    const merged = [...(existing?.teams || [])];
+    for (const t of incoming) {
+      const idx = merged.findIndex((e: any) => e.ownerName === t.ownerName);
+      if (idx >= 0) merged[idx] = t; else merged.push(t);
+    }
+    await dbSet(key, { teams: merged, finalizedAt: Date.now() });
+    res.json({ ok: true });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.get("/finalscores/:leagueCode", async (req, res) => {
+  try {
+    const val = await dbGet(`finalpts:${req.params.leagueCode}`);
+    res.json(val ?? null);
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
 // ── Archive endpoints ────────────────────────────────────────────────────────
 // Stores a frozen snapshot of final league standings for each owner.
 // Archives are additive only — never deletes existing league data.
@@ -179,22 +211,43 @@ router.get("/archives/:ownerKey", async (req, res) => {
 
 // ── GET /leagues/all — list all leagues from ipl_store ──────────────────────
 // Returns a lightweight summary of all leagues (code, name, matchTitle, teams list).
-// Used by the client to show a server-side My Leagues quick-switch.
+// Finalized points (finalpts:*) always override raw league points so completed
+// match scores never revert to zero across sessions or devices.
 router.get("/leagues/all", async (req, res) => {
   try {
     await ready;
-    const rows = await pool.query(
-      "SELECT key, data FROM ipl_store WHERE key LIKE 'league:%' ORDER BY updated_at DESC LIMIT 50"
-    );
-    const leagues = rows.rows.map((r: any) => {
+    const [lgRows, fpRows] = await Promise.all([
+      pool.query("SELECT key, data FROM ipl_store WHERE key LIKE 'league:%' ORDER BY updated_at DESC LIMIT 50"),
+      pool.query("SELECT key, data FROM ipl_store WHERE key LIKE 'finalpts:%'"),
+    ]);
+    // Build map of leagueCode → finalized teams
+    const finalMap = new Map<string, any[]>();
+    for (const r of fpRows.rows as any[]) {
+      const code = r.key.replace("finalpts:", "");
+      finalMap.set(code, (r.data as any)?.teams || []);
+    }
+    const leagues = lgRows.rows.map((r: any) => {
       const d = r.data as Record<string, any>;
+      const code = d.code || r.key.replace("league:", "");
+      const finalTeams = finalMap.get(code) || [];
       return {
-        code: d.code || r.key.replace("league:", ""),
+        code,
         name: d.name || d.matchTitle || d.code,
         matchTitle: d.matchTitle || "",
         matchId: d.matchId || null,
-        teams: (d.teams || []).map((t: any) => ({ ownerName: t.ownerName, teamName: t.teamName, points: t.points ?? 0, selected: t.selected || [], captain: t.captain || t.cap || null, vc: t.vc || null })),
         createdAt: d.createdAt || 0,
+        teams: (d.teams || []).map((t: any) => {
+          // Use finalized points when available — they never go back to zero
+          const ft = finalTeams.find((f: any) => f.ownerName === t.ownerName);
+          return {
+            ownerName: t.ownerName,
+            teamName: t.teamName,
+            points: ft?.points ?? t.points ?? 0,
+            selected: t.selected || [],
+            captain: ft?.captain ?? t.captain ?? t.cap ?? null,
+            vc: ft?.vc ?? t.vc ?? null,
+          };
+        }),
       };
     });
     res.json(leagues);
