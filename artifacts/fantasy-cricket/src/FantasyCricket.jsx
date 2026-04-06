@@ -2443,11 +2443,11 @@ export default function App(){
                       const isSelected=isActive&&compareSelected.includes(team.ownerName);
                       return(
                         <div key={team.ownerName+i}
-                          onClick={()=>{if(lStarted||isDone)setDrillTeam({...team,_leagueCode:lg.code});}}
+                          onClick={()=>{if(isMe||(lStarted||isDone))setDrillTeam({...team,_leagueCode:lg.code});}}
                           style={{display:"flex",alignItems:"center",gap:8,padding:"8px 10px",marginBottom:4,
                             background:isMe?th.accentBg:th.card,borderRadius:10,
                             border:"1.5px solid "+(isSelected?"#A78BFA":isMe?th.accent+"50":isWinner?"rgba(255,215,0,0.25)":th.brd),
-                            cursor:(lStarted||isDone)?"pointer":"default",position:"relative",overflow:"hidden"}}>
+                            cursor:(isMe||(lStarted||isDone))?"pointer":"default",position:"relative",overflow:"hidden"}}>
                           {i<3&&<div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:rankG[i],opacity:0.9}}/>}
                           <div style={{width:22,height:22,borderRadius:"50%",flexShrink:0,background:i<3?rankG[i]:th.card2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:800,color:i<3?"#1a1a1a":th.t3,marginLeft:4}}>
                             {isWinner?"🏆":i+1}
@@ -2468,11 +2468,11 @@ export default function App(){
                             <div style={{fontSize:18,fontWeight:900,color:isWinner?"#FFD700":isMe?th.accent:th.success,lineHeight:1}}>{team.points}</div>
                             <div style={{fontSize:8,color:th.t3}}>pts</div>
                           </div>
-                          {(team.selected||[]).length>0&&(lStarted||isDone)&&(
+                          {(team.selected||[]).length>0&&(isMe||(lStarted||isDone))&&(
                             <button onClick={e=>{e.stopPropagation();setDrillTeam({...team,_leagueCode:lg.code});}}
                               style={{background:th.accent+"20",color:th.accent,border:"1px solid "+th.accent+"30",borderRadius:5,padding:"3px 7px",fontSize:9,cursor:"pointer",fontWeight:700,flexShrink:0}}>XI</button>
                           )}
-                          {(team.selected||[]).length>0&&!lStarted&&!isDone&&<span style={{fontSize:8,color:th.t3,flexShrink:0}}>🔒</span>}
+                          {(team.selected||[]).length>0&&!isMe&&!lStarted&&!isDone&&<span style={{fontSize:8,color:th.t3,flexShrink:0}}>🔒</span>}
                           {isActive&&<button
                             onClick={e=>{e.stopPropagation();setCompareSelected(prev=>prev.includes(team.ownerName)?prev.filter(n=>n!==team.ownerName):prev.length<2?[...prev,team.ownerName]:prev);}}
                             style={{width:18,height:18,borderRadius:4,border:"1.5px solid "+(isSelected?th.accent:th.t3+"50"),background:isSelected?th.accent:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,color:"#fff",fontSize:10,fontWeight:700,padding:0}}>
