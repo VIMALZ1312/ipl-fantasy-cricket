@@ -113,7 +113,7 @@ function miniPts(s: any): number {
   if (!s) return 0;
   let p = 4; // XI participation
   const r = s.r || 0, b = s.b || 0;
-  p += r + (s["4s"] || 0) + (s["6s"] || 0) * 2;
+  p += r + (s["4s"] || 0) * 4 + (s["6s"] || 0) * 6;
   if      (r >= 100) p += 16;
   else if (r >=  75) p += 12;
   else if (r >=  50) p +=  8;
