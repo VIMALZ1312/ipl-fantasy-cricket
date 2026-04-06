@@ -1401,15 +1401,26 @@ export default function App(){
       setPStats(data.players);
       try{fetch("/api/scores/"+lg.code,{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({players:data.players,matchStatus:data.matchStatus||"",score:data.score||"",matchId:data.matchId||matchIdRef.current||null})});}catch{}
+      // ── Shared fuzzy name resolver ────────────────────────────────────────────
+      // ALL teams (mine + others) use the same matcher: exact → last name + first-3-chars fallback.
+      // This handles cases like stored "Raghuvanshi" vs CricAPI "Aryan Raghuvanshi".
+      const allKeys=Object.keys(data.players);
+      const lN=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
+      const f3c=n=>n.trim().toLowerCase().slice(0,3);
+      const fuzz=name=>{
+        if(data.players[name])return data.players[name];
+        const ms=allKeys.filter(k=>lN(k)===lN(name)&&f3c(k)===f3c(name));
+        return ms.length===1?data.players[ms[0]]:{};
+      };
       // Calculate fresh total with the fetched stats
       const myCap=savedTeam.captain,myVC=savedTeam.vc;
-      // Count how many of my players actually appeared in the scorecard (have non-zero stats)
+      // Count how many of my players appeared in the scorecard (via fuzzy match)
       const matchedCount=savedTeam.selected.filter(p=>{
-        const st=data.players[p.n];
-        return st&&(st.r>0||st.b>0||st.ov>0||st.w>0||st.ct>0||st.st>0);
+        const st=fuzz(p.n);
+        return st&&Object.keys(st).length>0&&(st.r>0||st.b>0||st.ov>0||st.w>0||st.ct>0||st.st>0);
       }).length;
       const freshTotal=savedTeam.selected.reduce((sum,p)=>{
-        const{base}=calcPts(data.players[p.n]||{});
+        const{base}=calcPts(fuzz(p.n));
         return sum+applyMul(base,p.n===myCap,p.n===myVC);
       },0);
       // Update MY entry
@@ -1420,21 +1431,12 @@ export default function App(){
       // Recalculate points for ALL teams using shared scorecard data
       const updatedTeams=lg.teams.map(t=>{
         if(t.ownerName===owner){
-          // My team — use saved XI
+          // My team — use saved XI with fuzzy name resolution
           return{...t,points:freshTotal,captain:myCap,vc:myVC,selected:savedTeam.selected,lastUpdated:Date.now()};
         }
-        // Other teams — recalculate if they have a saved XI (with fuzzy name match)
+        // Other teams — recalculate if they have a saved XI
         const theirSel=t.selected||[];
         if(theirSel.length===11){
-          const allKeys=Object.keys(data.players);
-          const lN=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
-          const f3c=n=>n.trim().toLowerCase().slice(0,3);
-          const fuzz=name=>{
-            if(data.players[name])return data.players[name];
-            // Last name + first-3-letters must match (swa≠abh prevents Singh false positives)
-            const ms=allKeys.filter(k=>lN(k)===lN(name)&&f3c(k)===f3c(name));
-            return ms.length===1?data.players[ms[0]]:{};
-          };
           const theirTotal=theirSel.reduce((sum,p)=>{
             const{base}=calcPts(fuzz(p.n));
             return sum+applyMul(base,p.n===t.captain,p.n===t.vc);
@@ -1446,10 +1448,14 @@ export default function App(){
       const upd={...lg,teams:updatedTeams};
       await LG.save(upd);
       // For completed matches — permanently lock the final points so they never go back to zero.
-      // Written to a separate DB key (finalpts:) which /api/leagues/all always prefers over raw data.
+      // Only write finalpts when ALL teams in the league have scored (no zeros) — this prevents
+      // incomplete/mismatched scorecard data from corrupting stored final scores.
       if(isCompleted(lm)&&data.matchStatus==="Complete"){
-        const finalTeams=updatedTeams.map(t=>({ownerName:t.ownerName,teamName:t.teamName,points:t.points||0,captain:t.captain||null,vc:t.vc||null}));
-        fetch("/api/finalscores/"+lg.code,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({teams:finalTeams})}).catch(()=>{});
+        const allScored=updatedTeams.filter(t=>t.selected?.length===11).every(t=>(t.points||0)>0);
+        if(allScored){
+          const finalTeams=updatedTeams.map(t=>({ownerName:t.ownerName,teamName:t.teamName,points:t.points||0,captain:t.captain||null,vc:t.vc||null}));
+          fetch("/api/finalscores/"+lg.code,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({teams:finalTeams})}).catch(()=>{});
+        }
       }
       // Also pull fresh data from storage so we see other players' latest points
       const fresh=await LG.refresh(lg.code);
