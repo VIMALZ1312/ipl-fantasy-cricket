@@ -24,3 +24,9 @@ id = "anyzHBXZ54sXln5eEjHqQ"
 uri = "file://ipl_fantasy_complete.txt"
 type = "text"
 title = "IPL Fantasy — Complete Source (10 files)"
+
+[[outputs]]
+id = "DiPl_XZ7FMGPkI-zexFmz"
+uri = "file://fantasy-cricket-app.tar.gz"
+type = "unspecified"
+title = "Fantasy Cricket App — Full Source"
