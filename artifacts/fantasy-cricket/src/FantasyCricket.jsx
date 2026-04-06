@@ -817,8 +817,8 @@ export default function App(){
         const r=await api("/api/leagues/all");
         if(r.ok){
           const srvLeagues=await r.json();
-          if(Array.isArray(srvLeagues)&&srvLeagues.length>0){
-            setAllLocalLeagues(srvLeagues);
+          if(Array.isArray(srvLeagues)){
+            setAllLocalLeagues(srvLeagues); // trust DB even if empty
             return;
           }
         }
@@ -1396,7 +1396,7 @@ export default function App(){
             const fresh=await LG.refresh(lg.code);
             setLeague(fresh||upd);
             updateSeasonStatsFromLeague(fresh||upd);
-            api("/api/leagues/all").then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d)&&d.length>0)setAllLocalLeagues(d);}).catch(()=>{});
+            api("/api/leagues/all").then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d))setAllLocalLeagues(d);}).catch(()=>{});
             const myFt=fp.teams.find(f=>f.ownerName===myOwnerName);
             setSfMsg("✓ Final scores loaded"+(myFt?" · "+myFt.points+" pts":""));
             setTimeout(()=>setSfMsg(""),4000);
@@ -1526,7 +1526,7 @@ export default function App(){
       setLeague(fresh||upd);
       updateSeasonStatsFromLeague(fresh||upd);
       // Refresh allLocalLeagues AFTER save so Standings shows updated points immediately
-      api("/api/leagues/all").then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d)&&d.length>0)setAllLocalLeagues(d);}).catch(()=>{});
+      api("/api/leagues/all").then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d))setAllLocalLeagues(d);}).catch(()=>{});
       const matchWarn=matchedCount===0?" ⚠️ 0/11 players scored yet (team may not match today's XI)":(matchedCount<6?" ("+matchedCount+"/11 players active)":"");
       setSfMsg("✓ "+freshTotal+" pts · "+data.matchStatus+matchWarn);
       setTimeout(()=>setSfMsg(""),4000);
@@ -2690,7 +2690,8 @@ export default function App(){
                           <button onClick={async e=>{e.stopPropagation();
                             await api("/api/league/"+lg.code,{method:"DELETE"}).catch(()=>{});
                             setDeletingCode(null);
-                            // remove from local state
+                            lsDel("ipl_lg_"+lg.code);
+                            delete LR[lg.code];
                             setAllLocalLeagues(prev=>prev.filter(s=>s.code!==lg.code));
                             if(league?.code===lg.code)setLeague(null);
                           }} style={{background:"#DC2626",border:"none",borderRadius:6,padding:"3px 8px",color:"#fff",fontSize:11,cursor:"pointer",fontWeight:700}}>Yes, delete</button>
