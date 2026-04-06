@@ -1,8 +1,10 @@
 import { Router } from "express";
 const router = Router();
 
-const KEY = process.env.CRICAPI_KEY || "";
-const BASE = "https://api.cricapi.com/v1";
+const KEY       = process.env.CRICAPI_KEY  || "";
+const BASE      = "https://api.cricapi.com/v1";
+const RAPID_KEY = process.env.RAPIDAPI_KEY || "";
+const CB_BASE   = "https://cricbuzz-cricket.p.rapidapi.com";
 
 // ── Server-side cache — shared across ALL users, dramatically cuts API calls ──
 // Each CricAPI key gets 100 calls/day free. Without cache, every user fetch = 2 calls.
@@ -50,6 +52,201 @@ function matchesTeam(name: string, code: string): boolean {
     if (resolved === code) return true;
   }
   return false;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CRICBUZZ BACKUP — fetches from RapidAPI, compares points, swaps when diff > 4
+// Enabled only when RAPIDAPI_KEY is set. Fails silently — never breaks the app.
+// Plan: cricbuzz-cricket.p.rapidapi.com (subscribe via rapidapi.com)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const CB_TEAM_SHORT: Record<string, string[]> = {
+  RCB:  ["RCB","Royal Challengers"],
+  SRH:  ["SRH","Sunrisers"],
+  MI:   ["MI","Mumbai Indians"],
+  KKR:  ["KKR","Kolkata Knight"],
+  CSK:  ["CSK","Chennai Super Kings"],
+  RR:   ["RR","Rajasthan Royals"],
+  GT:   ["GT","Gujarat Titans"],
+  PBKS: ["PBKS","Punjab Kings"],
+  DC:   ["DC","Delhi Capitals"],
+  LSG:  ["LSG","Lucknow Super Giants"],
+};
+
+function cbMatchesTeam(name: string, code: string): boolean {
+  return (CB_TEAM_SHORT[code] || []).some(k =>
+    name.toLowerCase().includes(k.toLowerCase())
+  );
+}
+
+// Fuzzy lookup: exact → lowercase → last-name tail
+function findInPool(target: string, pool: Record<string, any>): string | null {
+  if (pool[target]) return target;
+  const tl = target.toLowerCase();
+  for (const k of Object.keys(pool)) { if (k.toLowerCase() === tl) return k; }
+  const tail = tl.split(" ").slice(-1)[0];
+  for (const k of Object.keys(pool)) {
+    if (k.toLowerCase().split(" ").slice(-1)[0] === tail) return k;
+  }
+  return null;
+}
+
+// Resolve Cricbuzz short display name (e.g. "MS Dhoni") to the full name stored
+// in our players map, by scanning batting + bowling rows of the innings.
+function cbShortToFull(short: string, inn: any): string | null {
+  if (!short) return null;
+  const sl = short.toLowerCase().trim();
+  for (const side of [inn.batTeamDetails, inn.bowlTeamDetails]) {
+    for (const dataset of [side?.batsmenData, side?.bowlersData]) {
+      for (const k of Object.keys(dataset || {})) {
+        const p = dataset[k];
+        const full  = (p.batName  || p.bowlName  || "").toLowerCase();
+        const sname = (p.batShortName || p.bowlShortName || full).toLowerCase();
+        if (full === sl || sname === sl) return p.batName || p.bowlName || null;
+        if (full.split(" ").slice(-1)[0] === sl) return p.batName || p.bowlName || null;
+      }
+    }
+  }
+  return null;
+}
+
+// Minimal Dream11 T20 point estimator — used only for CricAPI ↔ Cricbuzz diff.
+// The real calcPts() lives in the frontend; this mirrors its key rules.
+function miniPts(s: any): number {
+  if (!s) return 0;
+  let p = 4; // XI participation
+  const r = s.r || 0, b = s.b || 0;
+  p += r + (s["4s"] || 0) + (s["6s"] || 0) * 2;
+  if      (r >= 100) p += 16;
+  else if (r >=  75) p += 12;
+  else if (r >=  50) p +=  8;
+  else if (r >=  25) p +=  4;
+  if (s.out && r === 0) p -= 2;
+  if (b >= 10) {
+    const sr = s.sr || (b > 0 ? (r / b) * 100 : 0);
+    if      (sr >= 170) p += 6; else if (sr >= 150) p += 4; else if (sr >= 130) p += 2;
+    else if (sr <   50) p -= 6; else if (sr <   60) p -= 4; else if (sr <   70) p -= 2;
+  }
+  const w = s.w || 0;
+  p += w * 30 + (s.lb || 0) * 8;
+  if      (w >= 5) p += 12;
+  else if (w >= 4) p +=  8;
+  else if (w >= 3) p +=  4;
+  p += (s.m || 0) * 12;
+  const ov = s.ov || 0;
+  if (ov >= 2) {
+    const eco = s.eco || 0;
+    if      (eco <=  5) p += 6; else if (eco <=  6) p += 4; else if (eco <=  7) p += 2;
+    else if (eco >= 12) p -= 6; else if (eco >= 11) p -= 4; else if (eco >=  9) p -= 2;
+  }
+  const ct = s.ct || 0;
+  p += ct * 8 + (ct >= 3 ? 4 : 0) + (s.st || 0) * 12;
+  return p;
+}
+
+// Fetch + parse Cricbuzz scorecard into the same pStats shape that CricAPI returns.
+async function fetchCricbuzzPlayers(t1: string, t2: string): Promise<Record<string, any> | null> {
+  if (!RAPID_KEY) return null;
+  const cacheKey = `cb:${t1}:${t2}`;
+  const cached   = cacheGet(cacheKey, 5 * 60 * 1000);
+  if (cached) return cached;
+
+  try {
+    const hdrs = {
+      "X-RapidAPI-Key":  RAPID_KEY,
+      "X-RapidAPI-Host": "cricbuzz-cricket.p.rapidapi.com",
+    };
+
+    // ── 1. Find Cricbuzz match ID from recent matches list ──────────────────
+    const recentRes = await fetch(`${CB_BASE}/matches/v1/recent`, { headers: hdrs });
+    if (!recentRes.ok) {
+      console.log(`[CB] recent matches HTTP ${recentRes.status}`); return null;
+    }
+    const recent: any = await recentRes.json();
+
+    let cbMatchId: number | null = null;
+    outer:
+    for (const tm of (recent.typeMatches || [])) {
+      for (const sm of (tm.seriesMatches || [])) {
+        const sw = sm.seriesAdWrapper;
+        if (!sw || !(sw.seriesName || "").toLowerCase().includes("premier league")) continue;
+        for (const m of (sw.matches || [])) {
+          const mi = m.matchInfo; if (!mi) continue;
+          const n1 = mi.team1?.teamSName || mi.team1?.teamName || "";
+          const n2 = mi.team2?.teamSName || mi.team2?.teamName || "";
+          if ((cbMatchesTeam(n1, t1) && cbMatchesTeam(n2, t2)) ||
+              (cbMatchesTeam(n1, t2) && cbMatchesTeam(n2, t1))) {
+            cbMatchId = mi.matchId; break outer;
+          }
+        }
+      }
+    }
+    if (!cbMatchId) { console.log(`[CB] no match for ${t1} vs ${t2}`); return null; }
+
+    // ── 2. Fetch scorecard ──────────────────────────────────────────────────
+    const scRes = await fetch(`${CB_BASE}/mcenter/v1/${cbMatchId}/scard`, { headers: hdrs });
+    if (!scRes.ok) { console.log(`[CB] scard HTTP ${scRes.status}`); return null; }
+    const sc: any = await scRes.json();
+
+    const blank = { r:0, b:0, "4s":0, "6s":0, sr:0, out:false, ov:0, w:0, eco:0, m:0, lb:0, ct:0, st:0 };
+    const players: Record<string, any> = {};
+
+    for (const inn of (sc.scoreCard || [])) {
+      // Batting rows
+      for (const bk of Object.keys(inn.batTeamDetails?.batsmenData || {})) {
+        const bat  = inn.batTeamDetails.batsmenData[bk];
+        const name = bat.batName || ""; if (!name) continue;
+        const wc   = (bat.wicketCode || "").toLowerCase();
+        const isOut = wc && wc !== "not-out";
+        const prev  = players[name] || {};
+        players[name] = {
+          ...blank, ...prev,
+          r: bat.runs ?? 0, b: bat.balls ?? 0,
+          "4s": bat.fours ?? 0, "6s": bat.sixes ?? 0,
+          sr: parseFloat(bat.strikeRate) || 0, out: !!isOut,
+        };
+        if (!isOut) continue;
+
+        const outDesc = (bat.outDesc || "").trim();
+        const fd: any[] = bat.fielderDetails || [];
+
+        if (wc === "caught" && !/^c\s*&\s*b\b/i.test(outDesc)) {
+          const fn = fd[0]?.fielderName
+            || cbShortToFull(outDesc.match(/^c\s+(.+?)\s+b\s+/i)?.[1]?.trim() || "", inn);
+          if (fn) { const fp = players[fn] || {}; players[fn] = { ...blank, ...fp, ct: (fp.ct || 0) + 1 }; }
+        } else if (wc === "stumped") {
+          const fn = fd[0]?.fielderName
+            || cbShortToFull(outDesc.match(/^st\s+(.+?)\s+b\s+/i)?.[1]?.trim() || "", inn);
+          if (fn) { const fp = players[fn] || {}; players[fn] = { ...blank, ...fp, st: (fp.st || 0) + 1 }; }
+        } else if (wc === "lbw" || wc === "bowled") {
+          const raw = outDesc.match(/\bb\s+(.+)$/i)?.[1]?.trim() || "";
+          const fn  = cbShortToFull(raw, inn)
+            || Object.keys(players).find(k =>
+                k.toLowerCase().split(" ").slice(-1)[0] === raw.split(" ").slice(-1)[0].toLowerCase()
+              );
+          if (fn) { const fp = players[fn] || {}; players[fn] = { ...blank, ...fp, lb: (fp.lb || 0) + 1 }; }
+        }
+      }
+
+      // Bowling rows
+      for (const bk of Object.keys(inn.bowlTeamDetails?.bowlersData || {})) {
+        const bwl  = inn.bowlTeamDetails.bowlersData[bk];
+        const name = bwl.bowlName || ""; if (!name) continue;
+        const prev = players[name] || {};
+        players[name] = {
+          ...blank, ...prev,
+          ov: parseFloat(bwl.overs) || 0, w: bwl.wickets ?? 0,
+          eco: parseFloat(bwl.economy) || 0, m: bwl.maidens ?? 0,
+        };
+      }
+    }
+
+    cacheSet(cacheKey, players);
+    return players;
+  } catch (e: any) {
+    console.error("[CB backup] error:", e.message);
+    return null;
+  }
 }
 
 router.get("/cricapi/score", async (req, res) => {
@@ -261,6 +458,31 @@ router.get("/cricapi/score", async (req, res) => {
           ct:  existing.ct  ?? 0,
           st:  existing.st  ?? 0,
         };
+      }
+    }
+
+    // ── Cricbuzz backup: fetch in parallel, compare per-player pts, swap if diff > 4 ──
+    // Runs only when RAPIDAPI_KEY is set. Any failure is caught and silently ignored.
+    if (RAPID_KEY) {
+      try {
+        const cbPlayers = await fetchCricbuzzPlayers(t1, t2);
+        if (cbPlayers) {
+          let swaps = 0;
+          for (const name of Object.keys(players)) {
+            const cbKey = findInPool(name, cbPlayers);
+            if (!cbKey) continue;
+            const ptsA = miniPts(players[name]);
+            const ptsB = miniPts(cbPlayers[cbKey]);
+            if (Math.abs(ptsA - ptsB) > 4) {
+              console.log(`[CB swap] ${name}: CricAPI=${ptsA}pts  CB=${ptsB}pts  diff=${ptsB - ptsA > 0 ? "+" : ""}${ptsB - ptsA}`);
+              players[name] = cbPlayers[cbKey];
+              swaps++;
+            }
+          }
+          if (swaps > 0) console.log(`[CB] ${swaps} player(s) updated from Cricbuzz backup`);
+        }
+      } catch (e: any) {
+        console.error("[CB backup] merge error:", e.message);
       }
     }
 
