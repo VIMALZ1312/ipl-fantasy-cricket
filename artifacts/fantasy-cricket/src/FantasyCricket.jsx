@@ -882,7 +882,7 @@ export default function App(){
     }
     // teamName is global — never reset it per match
   }
-  function saveTeam(){
+  function saveTeam(navigateAfter=false){
     if(!match)return;
     const data={teamName,selected:sel,captain:cap,vc,savedAt:Date.now()};
     setSavedTeams(p=>({...p,[match.m]:data}));
@@ -899,6 +899,12 @@ export default function App(){
       )};
       LG.save(upd);
       setLeague(upd);
+    }
+    // Navigate after an explicit Save button press (not when called from startLive)
+    if(navigateAfter){
+      const alreadyInLeague=league?.matchId===match.m&&league.teams?.some(t=>t.ownerName===myOwnerName);
+      if(alreadyInLeague){setTab(1);setLgView("home");}
+      else setPhase("home");
     }
   }
   function clearTeam(){setSel([]);setCap(null);setVC(null);setConfirmClear(false);if(match){setSavedTeams(p=>{const n={...p};delete n[match.m];return n;});setSavedIds(ids=>ids.filter(id=>id!==match.m));ST.del(match.m);}}
@@ -1577,7 +1583,7 @@ export default function App(){
             ):(sel.length>0&&!locked&&
               <div style={{display:"flex",gap:6,marginBottom:8}}>
                 <button onClick={()=>setConfirmClear(true)} style={s.btnOut("#F87171",{flex:1,padding:"6px"})}>Clear</button>
-                <button onClick={saveTeam} style={{...s.btnOut(saveMsg?th.success:th.accent,{flex:2,padding:"6px"}),color:saveMsg?th.success:th.accent}}>{saveMsg||"Save"}</button>
+                <button onClick={()=>saveTeam(true)} style={{...s.btnOut(saveMsg?th.success:th.accent,{flex:2,padding:"6px"}),color:saveMsg?th.success:th.accent}}>{saveMsg||"Save"}</button>
               </div>
             )}
             {/* Selected players strip */}
@@ -2941,7 +2947,9 @@ export default function App(){
       return(
         <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
           {s.hdr(viewingPlayer,"Season history",()=>setViewingPlayer(null),
-            <button onClick={()=>{if(window.confirm("Remove "+viewingPlayer+" from season stats? They can rejoin by playing again.")){deleteSeasonPlayer(viewingPlayer);}}} style={{background:"transparent",border:"1px solid rgba(248,113,113,0.25)",borderRadius:7,padding:"4px 9px",color:"rgba(248,113,113,0.6)",fontSize:11,cursor:"pointer",flexShrink:0}}>Remove</button>
+            seasonAdmin
+              ?<button onClick={()=>{if(window.confirm("Remove "+viewingPlayer+" from season stats? They can rejoin by playing again.")){deleteSeasonPlayer(viewingPlayer);}}} style={{background:"transparent",border:"1px solid rgba(248,113,113,0.25)",borderRadius:7,padding:"4px 9px",color:"rgba(248,113,113,0.6)",fontSize:11,cursor:"pointer",flexShrink:0}}>Remove</button>
+              :s.nightBtn()
           )}
           {/* Player summary */}
           <div style={{padding:"10px 14px"}}>
