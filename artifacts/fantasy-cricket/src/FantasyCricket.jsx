@@ -515,8 +515,8 @@ export default function App(){
   /* Season stats + delete */
   const[seasonStats,setSeasonStats]=useState({players:{},knownMatches:{}});
   const[viewingPlayer,setViewingPlayer]=useState(null); // drill-down in season tab
-  const[seasonAdmin,setSeasonAdmin]=useState(false);    // admin mode — logged-in user only
-  const[confirmDelete,setConfirmDelete]=useState(null); // league code or null
+  const[seasonAdmin,setSeasonAdmin]=useState(false);    // admin mode — loggedInUser==="ADIPOLYGON" check
+  const[confirmDelete,setConfirmDelete]=useState(false);
   /* CricAPI matchId (UUID) — stored so completed matches can still be re-fetched */
   const matchIdRef=useRef(null);
   /* Standings manual fetch */
@@ -2684,14 +2684,14 @@ export default function App(){
                   </div>
                   <div style={{display:"flex",alignItems:"center",gap:6,flexShrink:0}}>
                     {isActive&&isLive&&<button onClick={e=>{e.stopPropagation();refreshLeague();}} style={{background:"rgba(45,212,191,0.1)",border:"1px solid rgba(45,212,191,0.25)",borderRadius:6,padding:"3px 8px",color:th.success,fontSize:12,cursor:"pointer",fontWeight:700}}>↻</button>}
-                    {loggedInUser&&loggedInUser===lg.createdBy&&(
+                    {loggedInUser==="ADIPOLYGON"&&(
                       deletingCode===lg.code
                         ?<>
                           <button onClick={async e=>{e.stopPropagation();
                             await api("/api/league/"+lg.code,{method:"DELETE"}).catch(()=>{});
                             setDeletingCode(null);
                             // remove from local state
-                            setStandings(prev=>prev.filter(s=>s.code!==lg.code));
+                            setAllLocalLeagues(prev=>prev.filter(s=>s.code!==lg.code));
                             if(league?.code===lg.code)setLeague(null);
                           }} style={{background:"#DC2626",border:"none",borderRadius:6,padding:"3px 8px",color:"#fff",fontSize:11,cursor:"pointer",fontWeight:700}}>Yes, delete</button>
                           <button onClick={e=>{e.stopPropagation();setDeletingCode(null);}} style={{background:th.card2,border:"1px solid "+th.brd,borderRadius:6,padding:"3px 8px",color:th.t2,fontSize:11,cursor:"pointer"}}>Cancel</button>
@@ -2834,22 +2834,7 @@ export default function App(){
                   {isActive&&fullLg&&(
                     <div style={{padding:"6px 14px 10px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
                       <span style={{fontFamily:"'DM Mono',monospace",fontSize:14,fontWeight:800,color:th.t2,letterSpacing:"3px"}}>{fullLg.code}</span>
-                      <div style={{display:"flex",gap:6,alignItems:"center"}}>
-                        <button onClick={()=>copyText(getShareLink(fullLg),"lkb")} style={{background:th.card2,border:"none",borderRadius:6,padding:"4px 10px",color:copied==="lkb"?th.success:th.t3,fontSize:10,fontWeight:600,cursor:"pointer"}}>{copied==="lkb"?"Copied!":"Share"}</button>
-                        {loggedInUser&&loggedInUser===fullLg.createdBy&&(
-                          confirmDelete===fullLg.code
-                            ?<div style={{display:"flex",gap:4}}>
-                                <button onClick={async()=>{
-                                  await api("/api/league/"+fullLg.code,{method:"DELETE"}).catch(()=>{});
-                                  setConfirmDelete(null);
-                                  setStandings(prev=>prev.filter(s=>s.code!==fullLg.code));
-                                  if(league?.code===fullLg.code)setLeague(null);
-                                }} style={{background:"#DC2626",border:"none",borderRadius:6,padding:"4px 9px",color:"#fff",fontSize:10,fontWeight:700,cursor:"pointer"}}>Delete</button>
-                                <button onClick={()=>setConfirmDelete(null)} style={{background:th.card2,border:"1px solid "+th.brd,borderRadius:6,padding:"4px 8px",color:th.t2,fontSize:10,cursor:"pointer"}}>Cancel</button>
-                              </div>
-                            :<button onClick={()=>setConfirmDelete(fullLg.code)} style={{background:"rgba(220,38,38,0.1)",border:"1px solid rgba(220,38,38,0.25)",borderRadius:6,padding:"4px 8px",color:"#F87171",fontSize:11,cursor:"pointer"}} title="Delete this league">🗑</button>
-                        )}
-                      </div>
+                      <button onClick={()=>copyText(getShareLink(fullLg),"lkb")} style={{background:th.card2,border:"none",borderRadius:6,padding:"4px 10px",color:copied==="lkb"?th.success:th.t3,fontSize:10,fontWeight:600,cursor:"pointer"}}>{copied==="lkb"?"Copied!":"Share"}</button>
                     </div>
                   )}
                 </div>
@@ -3045,7 +3030,7 @@ export default function App(){
       return(
         <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
           {s.hdr(viewingPlayer,"Season history",()=>setViewingPlayer(null),
-            !!loggedInUser
+            loggedInUser==="ADIPOLYGON"
               ?<button onClick={()=>{if(window.confirm("Remove "+viewingPlayer+" from season stats? They can rejoin by playing again.")){deleteSeasonPlayer(viewingPlayer);}}} style={{background:"transparent",border:"1px solid rgba(248,113,113,0.25)",borderRadius:7,padding:"4px 9px",color:"rgba(248,113,113,0.6)",fontSize:11,cursor:"pointer",flexShrink:0}}>Remove</button>
               :s.nightBtn()
           )}
@@ -3085,8 +3070,8 @@ export default function App(){
                       <div style={{fontSize:18,fontWeight:800,color:h.joined?th.success:th.t3,lineHeight:1}}>{h.joined?h.pts:"-"}</div>
                       <div style={{fontSize:9,color:th.t3}}>pts</div>
                     </div>
-                    {/* Delete this match entry — logged-in user only */}
-                    {!!loggedInUser&&h.joined&&<button onClick={()=>{if(window.confirm("Remove this match entry for "+viewingPlayer+"?"))deletePlayerMatch(viewingPlayer,h.mid);}} style={{background:"transparent",border:"none",color:"rgba(248,113,113,0.6)",fontSize:16,cursor:"pointer",padding:"2px 4px",flexShrink:0,lineHeight:1}}>✕</button>}
+                    {/* Delete this player's entry — ADIPOLYGON always, others need admin mode */}
+                    {loggedInUser==="ADIPOLYGON"&&h.joined&&<button onClick={()=>{if(window.confirm("Remove this match entry for "+viewingPlayer+"?"))deletePlayerMatch(viewingPlayer,h.mid);}} style={{background:"transparent",border:"none",color:"rgba(248,113,113,0.6)",fontSize:16,cursor:"pointer",padding:"2px 4px",flexShrink:0,lineHeight:1}}>✕</button>}
                   </div>
                 </div>
               );
@@ -3107,7 +3092,7 @@ export default function App(){
       <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
         {s.hdr("IPL 2026 Season","Cumulative standings · all matches",null,
           <div style={{display:"flex",gap:6,alignItems:"center"}}>
-            {!!loggedInUser&&<button onClick={()=>setSeasonAdmin(a=>!a)} style={{background:seasonAdmin?"rgba(248,113,113,0.15)":"rgba(255,255,255,0.07)",border:"1px solid "+(seasonAdmin?"rgba(248,113,113,0.3)":"rgba(255,255,255,0.12)"),borderRadius:8,padding:"5px 9px",color:seasonAdmin?"#F87171":"#8B949E",fontSize:12,cursor:"pointer",fontWeight:700,flexShrink:0}}>{seasonAdmin?"Exit Admin":"⚙"}</button>}
+            {loggedInUser==="ADIPOLYGON"&&<button onClick={()=>setSeasonAdmin(a=>!a)} style={{background:seasonAdmin?"rgba(248,113,113,0.15)":"rgba(255,255,255,0.07)",border:"1px solid "+(seasonAdmin?"rgba(248,113,113,0.3)":"rgba(255,255,255,0.12)"),borderRadius:8,padding:"5px 9px",color:seasonAdmin?"#F87171":"#8B949E",fontSize:12,cursor:"pointer",fontWeight:700,flexShrink:0}}>{seasonAdmin?"Exit Admin":"⚙"}</button>}
             {s.nightBtn()}
           </div>
         )}
