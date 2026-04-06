@@ -773,10 +773,12 @@ export default function App(){
   // colliding with "Abhinandan Singh" (swa≠abh) while still catching "Phil"→"Philip".
   const pStatsKeysGlobal=Object.keys(pStats);
   function fuzzyPStats(name){
+    if(!name||typeof name!=="string")return undefined;
     if(pStats[name]!==undefined)return pStats[name];
-    const lN3=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
-    const f3c=n=>n.trim().toLowerCase().slice(0,3);
+    const lN3=n=>(typeof n==="string"?n.trim().split(" ").slice(-1)[0].toLowerCase():"");
+    const f3c=n=>(typeof n==="string"?n.trim().toLowerCase().slice(0,3):"");
     const last=lN3(name),f3=f3c(name);
+    if(!last&&!f3)return undefined;
     const matches=pStatsKeysGlobal.filter(k=>lN3(k)===last&&f3c(k)===f3);
     if(matches.length===1)return pStats[matches[0]];
     return undefined;
@@ -2187,13 +2189,14 @@ export default function App(){
       // Fuzzy name match: Cricbuzz may return "P Singh" for "Prabhsimran Singh"
       // Build a lookup map: normalized last name → pStats key
       const pStatsKeys=Object.keys(pStats);
-      const normName=n=>n.toLowerCase().replace(/[^a-z]/g,"");
-      const lastName=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
-      const first3=n=>n.trim().toLowerCase().slice(0,3);
+      const lastName=n=>(typeof n==="string"?n.trim().split(" ").slice(-1)[0].toLowerCase():"");
+      const first3=n=>(typeof n==="string"?n.trim().toLowerCase().slice(0,3):"");
       function fuzzyFindStats(playerName){
+        if(!playerName||typeof playerName!=="string")return {};
         if(pStats[playerName]!==undefined)return pStats[playerName];
         // Match on last name + first-3-letters (swa≠abh prevents Singh false positives)
         const last=lastName(playerName),f3=first3(playerName);
+        if(!last&&!f3)return {};
         const matches=pStatsKeys.filter(k=>lastName(k)===last&&first3(k)===f3);
         if(matches.length===1)return pStats[matches[0]];
         // Not found → return empty object so calcPts gives 4pts (Playing XI baseline), never '-'
@@ -2210,13 +2213,13 @@ export default function App(){
         }
         return{total:null,base:null,hasData:false};
       };
-      const players=drillTeam.selected||[];
+      const players=(drillTeam.selected||[]).filter(p=>p&&typeof p==="object");
       const sorted=[...players].sort((a,b)=>{
         const pa=getPlayerPts(a.n),pb=getPlayerPts(b.n);
         if(pa.total!==null&&pb.total!==null)return pb.total-pa.total;
-        return b.c-a.c;
+        return (b.c||0)-(a.c||0);
       });
-      const totalPts=isMe?players.reduce((s,p)=>s+getPlayerPts(p.n).total,0):drillTeam.points;
+      const totalPts=isMe?players.reduce((s,p)=>s+(getPlayerPts(p.n).total||0),0):drillTeam.points;
       return(
         <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
           {s.hdr(drillTeam.teamName,"by "+drillTeam.ownerName+" · "+totalPts+" pts",()=>setDrillTeam(null),
