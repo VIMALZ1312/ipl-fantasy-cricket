@@ -499,7 +499,8 @@ export default function App(){
   /* CricAPI matchId (UUID) — stored so completed matches can still be re-fetched */
   const matchIdRef=useRef(null);
   /* Standings manual fetch */
-  const[sfLoading,setSfLoading]=useState(false);
+  const[sfLoadingCode,setSfLoadingCode]=useState(null); // league code currently fetching (null = idle)
+  const[sfMsgCode,setSfMsgCode]=useState(null);         // league code the last sfMsg belongs to
   const[diagMode,setDiagMode]=useState(false);
   const[diagTaps,setDiagTaps]=useState(0);
   const[diagResults,setDiagResults]=useState([]);
@@ -1323,7 +1324,7 @@ export default function App(){
     }
 
     sfLastFetch.current=Date.now(); // start cooldown timer
-    setSfLoading(true);setSfMsg("Fetching real-time scores...");
+    setSfLoadingCode(lg.code);setSfMsgCode(lg.code);setSfMsg("Fetching real-time scores...");
     try{
       // Collect ALL unique player names from ALL league teams so every team's points are recomputed
       // from the single scorecard fetch — not just the current user's 11 players.
@@ -1334,15 +1335,26 @@ export default function App(){
       const data=parseJSON(text);
       if(!data||!data.players){
         setSfMsg("Could not parse scorecard. Try again.");
-        setTimeout(()=>setSfMsg(""),3000);setSfLoading(false);return;
+        setTimeout(()=>setSfMsg(""),3000);setSfLoadingCode(null);return;
       }
       if(data.matchId)matchIdRef.current=data.matchId;
       if(data.score)currentOvRef.current=parseCurrentOvers(data.score); // update overs for auto-interval
+      // Graceful handling: completed match whose scorecard CricAPI no longer serves
+      // In this case check if we already have stored final points — if so, just reassure the user.
+      if(data.scorecardUnavailable){
+        const myStored=lg.teams.find(t=>t.ownerName===myOwnerName||t.teamName===teamName);
+        if(myStored&&(myStored.points||0)>0){
+          setSfMsg("✓ Final scores already saved ("+myStored.points+" pts)");
+        }else{
+          setSfMsg("Scorecard no longer available for this match. Final scores may have been loaded by another player.");
+        }
+        setTimeout(()=>setSfMsg(""),5000);setSfLoadingCode(null);return;
+      }
       // Guard: if no player data returned at all, CricAPI scorecard not ready yet
       const playerKeys=Object.keys(data.players);
       if(playerKeys.length===0){
         setSfMsg("Scorecard not available yet — match may not have started or CricAPI is updating. Try again in a minute.");
-        setTimeout(()=>setSfMsg(""),5000);setSfLoading(false);
+        setTimeout(()=>setSfMsg(""),5000);setSfLoadingCode(null);
         sfLastFetch.current=0; // reset cooldown so they can retry sooner
         return;
       }
@@ -1365,7 +1377,7 @@ export default function App(){
       const myEntry=lg.teams.find(t=>t.ownerName===myOwnerName)
                   ||lg.teams.find(t=>t.teamName===teamName);
       const owner=myEntry?.ownerName||myOwnerName;
-      if(!myEntry){setSfMsg("Your team wasn't found in this league. Rejoin via League tab.");setSfLoading(false);return;}
+      if(!myEntry){setSfMsg("Your team wasn't found in this league. Rejoin via League tab.");setSfLoadingCode(null);return;}
       // Recalculate points for ALL teams using shared scorecard data
       const updatedTeams=lg.teams.map(t=>{
         if(t.ownerName===owner){
@@ -1414,7 +1426,7 @@ export default function App(){
       setSfMsg("Fetch failed: "+msg.slice(0,60)+". Try again.");
       setTimeout(()=>setSfMsg(""),5000);
     }
-    setSfLoading(false);
+    setSfLoadingCode(null);
   }
 
   async function refreshLeague(){
@@ -2656,17 +2668,18 @@ export default function App(){
                   {isExpanded&&(isLive||isDone)&&(
                     <div style={{padding:"8px 14px 12px",background:th.card,borderTop:"1px solid "+th.sep}}>
                       <button onClick={async()=>{
+                        if(sfLoadingCode)return; // another league already fetching — ignore tap
                         if(isActive&&fullLg){fetchAndUpdateMyPoints(false);return;}
-                        setSfLoading(true);setSfMsg("Loading league...");
+                        setSfLoadingCode(lg.code);setSfMsgCode(lg.code);setSfMsg("Loading league...");
                         const loaded=await LG.load(lg.code);
-                        if(!loaded){setSfMsg("Could not load league.");setSfLoading(false);return;}
+                        if(!loaded){setSfMsg("Could not load league.");setSfLoadingCode(null);return;}
                         setLeague(loaded);
                         fetchAndUpdateMyPoints(false,loaded);
-                      }} disabled={sfLoading}
-                        style={{...s.btn(sfLoading?"#374151":isLive?th.success:"#6366F1",{width:"100%",padding:"10px",fontSize:12,marginBottom:sfMsg?4:6,opacity:sfLoading?0.7:1})}}>
-                        {sfLoading?"🔄 Fetching scores...":isLive?"⚡ Fetch Live Points":"📊 Load Final Scores"}
+                      }} disabled={!!sfLoadingCode}
+                        style={{...s.btn(sfLoadingCode===lg.code?"#374151":isLive?th.success:"#6366F1",{width:"100%",padding:"10px",fontSize:12,marginBottom:sfMsg?4:6,opacity:sfLoadingCode===lg.code?0.7:1})}}>
+                        {sfLoadingCode===lg.code?"🔄 Fetching scores...":isLive?"⚡ Fetch Live Points":"📊 Load Final Scores"}
                       </button>
-                      {sfMsg&&<div style={{fontSize:11,color:sfMsg.startsWith("✓")?"#10B981":sfMsg.startsWith("⚠")||sfMsg.includes("Scorecard")||sfMsg.includes("0/")?"#F59E0B":"#F87171",textAlign:"center",padding:"2px 0 4px",fontWeight:600}}>{sfMsg}</div>}
+                      {sfMsg&&sfMsgCode===lg.code&&<div style={{fontSize:11,color:sfMsg.startsWith("✓")?"#10B981":sfMsg.startsWith("⚠")||sfMsg.includes("Scorecard")||sfMsg.includes("0/")?"#F59E0B":"#F87171",textAlign:"center",padding:"2px 0 4px",fontWeight:600}}>{sfMsg}</div>}
                       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
                         <button onClick={()=>copyText(getShareLink(fullLg),"lf2")} style={{...s.btnOut(copied==="lf2"?th.success:th.accent,{padding:"7px",fontSize:10}),color:copied==="lf2"?th.success:th.accent}}>{copied==="lf2"?"✓ Copied!":"Share Link"}</button>
                         {myOwnerName&&<button onClick={()=>{try{const base=window.location.href.split("?")[0];copyText(base+"?join="+fullLg.code+"&owner="+encodeURIComponent(myOwnerName),"pwa");}catch{}}}

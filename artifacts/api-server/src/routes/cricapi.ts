@@ -383,11 +383,27 @@ router.get("/cricapi/score", async (req, res) => {
     }
     if (scData.status !== "success") {
       const isRateLimit = (scData.info?.hitsToday ?? 0) >= (scData.info?.hitsLimit ?? 100);
+      if (isRateLimit) {
+        return res.status(502).json({
+          error: "CricAPI daily limit reached (100/day). Resets at midnight UTC.",
+          rateLimit: true,
+        });
+      }
+      // For completed matches the scorecard may no longer be available from CricAPI.
+      // Return a graceful "already complete" payload instead of a hard error so the
+      // client can display the stored final scores without showing a red error banner.
+      if (found.ms === "result") {
+        return res.json({
+          matchStatus: "Complete",
+          scorecardUnavailable: true,
+          score: "",
+          players: {},
+          info: "Scorecard no longer available from CricAPI for this completed match.",
+        });
+      }
       return res.status(502).json({
-        error: isRateLimit
-          ? "CricAPI daily limit reached (100/day). Resets at midnight UTC."
-          : "Scorecard error: " + scData.status,
-        rateLimit: isRateLimit,
+        error: "Scorecard error: " + scData.status,
+        rateLimit: false,
       });
     }
 
