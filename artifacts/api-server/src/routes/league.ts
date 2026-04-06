@@ -193,7 +193,7 @@ router.get("/leagues/all", async (req, res) => {
         name: d.name || d.matchTitle || d.code,
         matchTitle: d.matchTitle || "",
         matchId: d.matchId || null,
-        teams: (d.teams || []).map((t: any) => ({ ownerName: t.ownerName, teamName: t.teamName, points: t.points ?? 0 })),
+        teams: (d.teams || []).map((t: any) => ({ ownerName: t.ownerName, teamName: t.teamName, points: t.points ?? 0, selected: t.selected || [], cap: t.cap || null, vc: t.vc || null })),
         createdAt: d.createdAt || 0,
       };
     });

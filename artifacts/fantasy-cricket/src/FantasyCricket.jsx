@@ -148,11 +148,15 @@ function calcPts(stats){
   const roIndirect=stats.roIndirect??0;
   const didBowl=stats.didBowl??(wickets>0||oversBowled>0);
 
+  // ── PLAYING XI BONUS ── (+4 for any player who appeared in the scorecard)
+  pts+=4;log.push({l:"XI",p:4});
+
   // ── BATTING ──
   if(didBat||balls>0){
     if(runs){pts+=runs;log.push({l:runs+"r",p:runs});}
-    if(fours){pts+=fours*4;log.push({l:fours+"x4",p:fours*4});}
-    if(sixes){pts+=sixes*6;log.push({l:sixes+"x6",p:sixes*6});}
+    // Boundary bonus: +1 per four, +2 per six (Dream11 standard)
+    if(fours){pts+=fours;log.push({l:fours+"x4",p:fours});}
+    if(sixes){pts+=sixes*2;log.push({l:sixes+"x6",p:sixes*2});}
     // Milestone: only ONE bonus (century overrides 50/25)
     const ms=runs>=100?[16,"100"]:runs>=75?[12,"75+"]:runs>=50?[8,"50"]:runs>=25?[4,"25"]:null;
     if(ms){pts+=ms[0];log.push({l:ms[1],p:ms[0]});}
@@ -160,7 +164,7 @@ function calcPts(stats){
     // SR: use Cricbuzz-fetched value if available, else calculate from balls
     const sr=strikeRate!==null?strikeRate:(balls>=10?runs/balls*100:null);
     if(sr!==null&&(strikeRate!==null?true:balls>=10)){
-      const sp=sr>170?6:sr>150?4:sr>130?2:sr<=70&&sr>=60?-2:sr<=59&&sr>=50?-4:sr<50?-6:0;
+      const sp=sr>=170?6:sr>=150?4:sr>=130?2:sr<70&&sr>=60?-2:sr<60&&sr>=50?-4:sr<50?-6:0;
       if(sp){pts+=sp;log.push({l:"SR "+sr.toFixed(1),p:sp});}
     }
   }
@@ -171,7 +175,8 @@ function calcPts(stats){
     if(lbwBowled){pts+=lbwBowled*8;log.push({l:"LBW/Bowled",p:lbwBowled*8});}
     const h=wickets>=5?[16,"5w haul"]:wickets>=4?[8,"4w haul"]:wickets>=3?[4,"3w haul"]:null;
     if(h){pts+=h[0];log.push({l:h[1],p:h[0]});}
-    if(maidens){pts+=maidens*4;log.push({l:"Maiden",p:maidens*4});}
+    // Maiden: 8pts each (Dream11 standard)
+    if(maidens){pts+=maidens*8;log.push({l:"Maiden",p:maidens*8});}
     // Economy: use Cricbuzz value directly if available, else skip (avoids bad calc)
     const eco=economyRate!==null?economyRate:(oversBowled>=2&&stats.runsConceded!==undefined?stats.runsConceded/oversBowled:null);
     const minOvers=eco!==null;
@@ -221,7 +226,7 @@ async function fetchLive(match,names,storedMatchId){
     const exact=apiPlayers[ourName];
     if(exact!==undefined){mapped[ourName]=exact;return;}
     const fuzzy=apiKeys.find(k=>matchName(k,ourName));
-    mapped[ourName]=fuzzy?apiPlayers[fuzzy]:{};
+    mapped[ourName]=fuzzy?apiPlayers[fuzzy]:null;
   });
 
   const result={
@@ -1895,10 +1900,10 @@ export default function App(){
                     {live2?"Join Live":"Join"}
                   </button>
                 ):(
-                  <button onClick={async()=>{
+                  <button onClick={()=>{
                     const code=pubLeagueCode(m.m);
-                    const lg=await LG.load(code);
-                    if(lg){setLeague(lg);setTab(2);}
+                    setExpandedLeagues(prev=>{const next=new Set(prev);next.add(code);return next;});
+                    setTab(2);
                   }} style={s.btn(th.accent,{padding:"7px 12px",fontSize:11,flexShrink:0,opacity:0.75})}>View</button>
                 )}
               </div>
