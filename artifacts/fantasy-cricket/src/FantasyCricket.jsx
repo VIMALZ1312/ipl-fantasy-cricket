@@ -341,8 +341,14 @@ async function saveSeasonStats(stats){
   // 2. localStorage fallback
   try{localStorage.setItem("ipl_season_"+SEASON_KEY,JSON.stringify(stats));}catch{}
 }
-const SEASON_PRIZE=[30,15,10,5]; // rank-1 indexed; rank 5+ = ₹0
+const SEASON_PRIZE=[30,15,10,5]; // default 4+ players: rank-1 indexed
 const ENTRY_FEE=20; // ₹ per match joined
+// Prize varies by how many players entered that match
+function getMatchPrize(rank,playerCount){
+  if(playerCount<=2)return([40,20][rank-1]??0);
+  if(playerCount===3)return([32.5,16.25,11.25][rank-1]??0);
+  return(SEASON_PRIZE[rank-1]??0); // 4+ players
+}
 function computeSeasonStats(stats){
   // Derive aggregate fields for each player from their match history
   const knownMatchIds=Object.keys(stats.knownMatches||{}).map(Number);
@@ -1190,8 +1196,9 @@ export default function App(){
   }
   /* Fetch live scores from standings tab — no live-mode needed.
      isAuto=true → called by the auto-refresh timer; skips the cooldown popup */
-  async function fetchAndUpdateMyPoints(isAuto=false){
-    if(!league)return;
+  async function fetchAndUpdateMyPoints(isAuto=false,lgArg=null){
+    const lg=lgArg||league;
+    if(!lg)return;
     // 60-second cooldown — only applies to MANUAL fetches (auto-fetches bypass it;
     // they are already rate-limited by the interval timer)
     const now=Date.now();
@@ -1200,7 +1207,7 @@ export default function App(){
       setSfMsg("Please try after "+(60-secsSince)+" seconds.");
       setTimeout(()=>setSfMsg(""),3000);return;
     }
-    const lm=SC.find(s=>s.m===league.matchId);
+    const lm=SC.find(s=>s.m===lg.matchId);
     if(!lm){setSfMsg("No match found for this league.");return;}
     // Reject future matches — no scores exist yet
     const todayStr=getTodayStr();
@@ -1219,7 +1226,7 @@ export default function App(){
     // Load saved team — first try personal DB key, then fall back to own entry in league
     let savedTeam=await ST.load(lm.m);
     if(!savedTeam||!savedTeam.selected||savedTeam.selected.length!==11){
-      const leagueEntry=league?.teams?.find(t=>t.ownerName===myOwnerName||t.teamName===teamName);
+      const leagueEntry=lg?.teams?.find(t=>t.ownerName===myOwnerName||t.teamName===teamName);
       if(leagueEntry?.selected?.length===11){
         savedTeam={selected:leagueEntry.selected,captain:leagueEntry.captain,vc:leagueEntry.vc};
       } else {
@@ -1233,7 +1240,7 @@ export default function App(){
     try{
       // Collect ALL unique player names from ALL league teams so every team's points are recomputed
       // from the single scorecard fetch — not just the current user's 11 players.
-      const allLeagueNames=[...new Set((league?.teams||[]).flatMap(t=>(t.selected||[]).map(p=>p.n)))];
+      const allLeagueNames=[...new Set((lg?.teams||[]).flatMap(t=>(t.selected||[]).map(p=>p.n)))];
       const fetchNames=allLeagueNames.length>=11?allLeagueNames:savedTeam.selected.map(p=>p.n);
       const{text,ti,to}=await fetchLive(lm,fetchNames,matchIdRef.current);
       setTokens(t=>({in:t.in+ti,out:t.out+to}));
@@ -1254,7 +1261,7 @@ export default function App(){
       }
       // Store pStats locally AND on server so all users see player points
       setPStats(data.players);
-      try{fetch("/api/scores/"+league.code,{method:"POST",headers:{"Content-Type":"application/json"},
+      try{fetch("/api/scores/"+lg.code,{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({players:data.players,matchStatus:data.matchStatus||"",score:data.score||"",matchId:data.matchId||matchIdRef.current||null})});}catch{}
       // Calculate fresh total with the fetched stats
       const myCap=savedTeam.captain,myVC=savedTeam.vc;
@@ -1268,12 +1275,12 @@ export default function App(){
         return sum+applyMul(base,p.n===myCap,p.n===myVC);
       },0);
       // Update MY entry
-      const myEntry=league.teams.find(t=>t.ownerName===myOwnerName)
-                  ||league.teams.find(t=>t.teamName===teamName);
+      const myEntry=lg.teams.find(t=>t.ownerName===myOwnerName)
+                  ||lg.teams.find(t=>t.teamName===teamName);
       const owner=myEntry?.ownerName||myOwnerName;
       if(!myEntry){setSfMsg("Your team wasn't found in this league. Rejoin via League tab.");setSfLoading(false);return;}
       // Recalculate points for ALL teams using shared scorecard data
-      const updatedTeams=league.teams.map(t=>{
+      const updatedTeams=lg.teams.map(t=>{
         if(t.ownerName===owner){
           // My team — use saved XI
           return{...t,points:freshTotal,captain:myCap,vc:myVC,selected:savedTeam.selected,lastUpdated:Date.now()};
@@ -1298,10 +1305,10 @@ export default function App(){
         }
         return t;
       });
-      const upd={...league,teams:updatedTeams};
+      const upd={...lg,teams:updatedTeams};
       await LG.save(upd);
       // Also pull fresh data from storage so we see other players' latest points
-      const fresh=await LG.refresh(league.code);
+      const fresh=await LG.refresh(lg.code);
       setLeague(fresh||upd);
       updateSeasonStatsFromLeague(fresh||upd);
       const matchWarn=matchedCount===0?" ⚠️ 0/11 players scored yet (team may not match today's XI)":(matchedCount<6?" ("+matchedCount+"/11 players active)":"");
@@ -2492,10 +2499,17 @@ export default function App(){
                       </div>
                     ))}
                   </div>
-                  {/* Footer — for active LIVE or any completed league */}
-                  {isActive&&fullLg&&(isLive||isDone)&&(
+                  {/* Footer — fetch button for any expanded LIVE or completed league */}
+                  {isExpanded&&(isLive||isDone)&&(
                     <div style={{padding:"8px 14px 12px",background:th.card,borderTop:"1px solid "+th.sep}}>
-                      <button onClick={()=>fetchAndUpdateMyPoints(false)} disabled={sfLoading}
+                      <button onClick={async()=>{
+                        if(isActive&&fullLg){fetchAndUpdateMyPoints(false);return;}
+                        setSfLoading(true);setSfMsg("Loading league...");
+                        const loaded=await LG.load(lg.code);
+                        if(!loaded){setSfMsg("Could not load league.");setSfLoading(false);return;}
+                        setLeague(loaded);
+                        fetchAndUpdateMyPoints(false,loaded);
+                      }} disabled={sfLoading}
                         style={{...s.btn(sfLoading?"#374151":isLive?th.success:"#6366F1",{width:"100%",padding:"10px",fontSize:12,marginBottom:sfMsg?4:6,opacity:sfLoading?0.7:1})}}>
                         {sfLoading?"🔄 Fetching scores...":isLive?"⚡ Fetch Live Points":"📊 Load Final Scores"}
                       </button>
