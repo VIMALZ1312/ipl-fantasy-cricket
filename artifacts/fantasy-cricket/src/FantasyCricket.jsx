@@ -1093,33 +1093,27 @@ export default function App(){
 
   useEffect(()=>{
     if(phase!=="live"){clearInterval(liveRef.current);clearInterval(cdRef.current);return;}
-    // Single 1-second ticker — drives both countdown display and auto-refresh
+    // 1-second ticker — display only (countdown to start). No interval auto-fetch here.
     cdRef.current=setInterval(()=>{
-      setRCD(c=>{
-        if(c<=1){
-          // Time to refresh — fire on next tick to avoid state-update-inside-state-update
-          if(match&&isActuallyLive(match)){
-            setTimeout(()=>refreshRef.current&&refreshRef.current(),0);
-          } else if(match&&isCompleted(match)){
-            clearInterval(cdRef.current);
-            setTimeout(()=>{if(matchStatus!=="Complete")refreshRef.current&&refreshRef.current();},0);
-          }
-          const iv=getRefreshInterval();
-          rcdMaxRef.current=iv;
-          return iv;
-        }
-        return c-1;
-      });
       if(match&&!isStarted(match)){
         setStartSecs(secsToStart(match));
         setLgMatchSecs(secsToStart(match));
       } else if(match&&isStarted(match)&&matchStatus==="Not Started"){
-        // Match just started — kick off first fetch immediately
+        // Match just flipped to started — fire one immediate fetch
         setMatchStatus("");
         refreshRef.current&&refreshRef.current();
       }
     },1000);
-    return()=>{clearInterval(liveRef.current);clearInterval(cdRef.current);};
+    // Daily auto-fetch at 6 AM ET = 10:00 UTC (EDT, Apr–May IPL season)
+    const msUntil6ET=()=>{
+      const now=new Date();
+      const t=new Date();
+      t.setUTCHours(10,0,0,0); // 06:00 ET (EDT = UTC-4)
+      if(t<=now)t.setUTCDate(t.getUTCDate()+1);
+      return Math.max(0,t-now);
+    };
+    const dailyTimer=setTimeout(()=>refreshRef.current&&refreshRef.current(),msUntil6ET());
+    return()=>{clearInterval(liveRef.current);clearInterval(cdRef.current);clearTimeout(dailyTimer);};
   },[phase,match,matchStatus]);
 
   /* Public league per-match auto-join */
