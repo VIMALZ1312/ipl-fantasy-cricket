@@ -91,20 +91,17 @@ function findInPool(target: string, pool: Record<string, any>): string | null {
   return null;
 }
 
-// Resolve Cricbuzz short display name (e.g. "MS Dhoni") to the full name stored
-// in our players map, by scanning batting + bowling rows of the innings.
-function cbShortToFull(short: string, inn: any): string | null {
+// Resolve a display name fragment (e.g. "MS Dhoni", "Noor Ahmad") to the full
+// player name as stored in the Cricbuzz scorecard arrays (batsman[]/bowler[]).
+function cbShortToFull(short: string, scorecard: any[]): string | null {
   if (!short) return null;
   const sl = short.toLowerCase().trim();
-  for (const side of [inn.batTeamDetails, inn.bowlTeamDetails]) {
-    for (const dataset of [side?.batsmenData, side?.bowlersData]) {
-      for (const k of Object.keys(dataset || {})) {
-        const p = dataset[k];
-        const full  = (p.batName  || p.bowlName  || "").toLowerCase();
-        const sname = (p.batShortName || p.bowlShortName || full).toLowerCase();
-        if (full === sl || sname === sl) return p.batName || p.bowlName || null;
-        if (full.split(" ").slice(-1)[0] === sl) return p.batName || p.bowlName || null;
-      }
+  for (const inn of scorecard) {
+    for (const row of [...(inn.batsman || []), ...(inn.bowler || [])]) {
+      const full = (row.name     || "").toLowerCase();
+      const nick = (row.nickname || full).toLowerCase();
+      if (full === sl || nick === sl) return row.name || null;
+      if (full.split(" ").slice(-1)[0] === sl.split(" ").slice(-1)[0]) return row.name || null;
     }
   }
   return null;
@@ -190,48 +187,62 @@ async function fetchCricbuzzPlayers(t1: string, t2: string): Promise<Record<stri
 
     const blank = { r:0, b:0, "4s":0, "6s":0, sr:0, out:false, ov:0, w:0, eco:0, m:0, lb:0, ct:0, st:0 };
     const players: Record<string, any> = {};
+    // Actual Cricbuzz API field names (verified against live response):
+    //   scorecard[]  →  innings array (lowercase, not scoreCard)
+    //   inn.batsman[]  →  batters (array, not batsmenData dict)
+    //   inn.bowler[]   →  bowlers (array, not bowlersData dict)
+    //   bat.name, bat.runs, bat.balls, bat.fours, bat.sixes, bat.strkrate, bat.outdec
+    //   bwl.name, bwl.overs, bwl.wickets, bwl.economy, bwl.maidens
+    const scorecard: any[] = sc.scorecard || [];
 
-    for (const inn of (sc.scoreCard || [])) {
-      // Batting rows
-      for (const bk of Object.keys(inn.batTeamDetails?.batsmenData || {})) {
-        const bat  = inn.batTeamDetails.batsmenData[bk];
-        const name = bat.batName || ""; if (!name) continue;
-        const wc   = (bat.wicketCode || "").toLowerCase();
-        const isOut = wc && wc !== "not-out";
-        const prev  = players[name] || {};
+    for (const inn of scorecard) {
+      // ── Batting rows ────────────────────────────────────────────────────────
+      for (const bat of (inn.batsman || [])) {
+        const name = bat.name || ""; if (!name) continue;
+        const outdec = (bat.outdec || "").trim();
+        const isOut  = outdec && outdec.toLowerCase() !== "not out";
+        const prev   = players[name] || {};
         players[name] = {
           ...blank, ...prev,
           r: bat.runs ?? 0, b: bat.balls ?? 0,
           "4s": bat.fours ?? 0, "6s": bat.sixes ?? 0,
-          sr: parseFloat(bat.strikeRate) || 0, out: !!isOut,
+          sr: parseFloat(bat.strkrate) || 0, out: !!isOut,
         };
         if (!isOut) continue;
 
-        const outDesc = (bat.outDesc || "").trim();
-        const fd: any[] = bat.fielderDetails || [];
-
-        if (wc === "caught" && !/^c\s*&\s*b\b/i.test(outDesc)) {
-          const fn = fd[0]?.fielderName
-            || cbShortToFull(outDesc.match(/^c\s+(.+?)\s+b\s+/i)?.[1]?.trim() || "", inn);
-          if (fn) { const fp = players[fn] || {}; players[fn] = { ...blank, ...fp, ct: (fp.ct || 0) + 1 }; }
-        } else if (wc === "stumped") {
-          const fn = fd[0]?.fielderName
-            || cbShortToFull(outDesc.match(/^st\s+(.+?)\s+b\s+/i)?.[1]?.trim() || "", inn);
-          if (fn) { const fp = players[fn] || {}; players[fn] = { ...blank, ...fp, st: (fp.st || 0) + 1 }; }
-        } else if (wc === "lbw" || wc === "bowled") {
-          const raw = outDesc.match(/\bb\s+(.+)$/i)?.[1]?.trim() || "";
-          const fn  = cbShortToFull(raw, inn)
-            || Object.keys(players).find(k =>
-                k.toLowerCase().split(" ").slice(-1)[0] === raw.split(" ").slice(-1)[0].toLowerCase()
-              );
-          if (fn) { const fp = players[fn] || {}; players[fn] = { ...blank, ...fp, lb: (fp.lb || 0) + 1 }; }
+        const ol = outdec.toLowerCase();
+        if (ol.startsWith("c & b") || ol.startsWith("c&b")) {
+          // caught-and-bowled — no separate fielder
+        } else if (ol.startsWith("c ")) {
+          // "c <Fielder> b <Bowler>"
+          const m = outdec.match(/^c\s+(.+?)\s+b\s+/i);
+          if (m) {
+            const fn = cbShortToFull(m[1].trim(), scorecard) || m[1].trim();
+            const fp = players[fn] || {};
+            players[fn] = { ...blank, ...fp, ct: (fp.ct || 0) + 1 };
+          }
+        } else if (ol.startsWith("st ")) {
+          // "st <Keeper> b <Bowler>"
+          const m = outdec.match(/^st\s+(.+?)\s+b\s+/i);
+          if (m) {
+            const fn = cbShortToFull(m[1].trim(), scorecard) || m[1].trim();
+            const fp = players[fn] || {};
+            players[fn] = { ...blank, ...fp, st: (fp.st || 0) + 1 };
+          }
+        } else if (ol.startsWith("lbw") || ol.startsWith("b ")) {
+          // "lbw b <Bowler>" or "b <Bowler>"
+          const m = outdec.match(/\bb\s+(.+)$/i);
+          if (m) {
+            const fn = cbShortToFull(m[1].trim(), scorecard) || m[1].trim();
+            const fp = players[fn] || {};
+            players[fn] = { ...blank, ...fp, lb: (fp.lb || 0) + 1 };
+          }
         }
       }
 
-      // Bowling rows
-      for (const bk of Object.keys(inn.bowlTeamDetails?.bowlersData || {})) {
-        const bwl  = inn.bowlTeamDetails.bowlersData[bk];
-        const name = bwl.bowlName || ""; if (!name) continue;
+      // ── Bowling rows ────────────────────────────────────────────────────────
+      for (const bwl of (inn.bowler || [])) {
+        const name = bwl.name || ""; if (!name) continue;
         const prev = players[name] || {};
         players[name] = {
           ...blank, ...prev,
