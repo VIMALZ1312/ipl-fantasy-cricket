@@ -364,7 +364,7 @@ function computeSeasonStats(stats){
       if(m.rank===1)wins++;
       if(m.rank<=3)top3++;
       if((m.pts||0)===0&&m.done)zeros++;
-      winAmount+=(m.rank>=1&&m.rank<=SEASON_PRIZE.length)?SEASON_PRIZE[m.rank-1]:0;
+      winAmount+=getMatchPrize(m.rank,m._teamCount||4);
     }
     const misses=totalMatchCount-played;
     const entryFee=played*ENTRY_FEE;
