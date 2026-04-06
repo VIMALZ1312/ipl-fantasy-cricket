@@ -201,15 +201,28 @@ function applyMul(base,isCap,isVC){return isCap?Math.round(base*2):isVC?Math.rou
 // CricAPI-based scorecard fetching — no AI token limits, direct structured JSON
 function normN(s){return(s||"").toLowerCase().replace(/[^a-z\s]/g,"").replace(/\s+/g," ").trim();}
 function lastName(s){const p=normN(s).split(" ");return p[p.length-1];}
+// Edit distance — handles spelling variants like "Chakaravarthy" vs "Chakravarthy"
+function editDist(a,b){
+  const m=a.length,n=b.length;
+  const d=Array.from({length:m+1},(_,i)=>Array.from({length:n+1},(_,j)=>j===0?i:i===0?j:0));
+  for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=a[i-1]===b[j-1]?d[i-1][j-1]:1+Math.min(d[i-1][j],d[i][j-1],d[i-1][j-1]);
+  return d[m][n];
+}
 function matchName(apiName,ourName){
   const a=normN(apiName),o=normN(ourName);
   if(a===o)return true;
-  // Last name match
+  // Last name match (exact)
   if(lastName(a)===lastName(o)&&lastName(a).length>3)return true;
   // Both contain at least 2 common words
   const aw=new Set(a.split(" ")),ow=o.split(" ");
   const common=ow.filter(w=>w.length>3&&aw.has(w));
-  return common.length>=2;
+  if(common.length>=2)return true;
+  // Edit-distance tolerance on last names — catches spelling variants (e.g. Chakaravarthy vs Chakravarthy)
+  const la=lastName(a),lo=lastName(o);
+  if(la.length>5&&lo.length>5&&editDist(la,lo)<=2)return true;
+  // Edit-distance tolerance on full normalised names (for short names like "de Kock")
+  if(a.length>4&&o.length>4&&editDist(a,o)<=Math.floor(Math.min(a.length,o.length)/7))return true;
+  return false;
 }
 async function fetchLive(match,names,storedMatchId){
   // Include stored matchId so completed matches can be re-fetched by ID
@@ -1420,7 +1433,7 @@ export default function App(){
         return st&&Object.keys(st).length>0&&(st.r>0||st.b>0||st.ov>0||st.w>0||st.ct>0||st.st>0);
       }).length;
       const freshTotal=savedTeam.selected.reduce((sum,p)=>{
-        const{base}=calcPts(fuzz(p.n));
+        const{base}=calcPts(fuzz(p.n)||{});
         return sum+applyMul(base,p.n===myCap,p.n===myVC);
       },0);
       // Update MY entry
@@ -1438,7 +1451,7 @@ export default function App(){
         const theirSel=t.selected||[];
         if(theirSel.length===11){
           const theirTotal=theirSel.reduce((sum,p)=>{
-            const{base}=calcPts(fuzz(p.n));
+            const{base}=calcPts(fuzz(p.n)||{});
             return sum+applyMul(base,p.n===t.captain,p.n===t.vc);
           },0);
           return{...t,points:theirTotal,lastUpdated:Date.now()};
