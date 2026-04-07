@@ -1308,7 +1308,14 @@ export default function App(){
         setLgLoading(false);return;
       }
       joinSel=saved.selected;joinCap=saved.captain;joinVc=saved.vc;
-      joinTotal=saved.selected.reduce((s,p)=>{const{base}=calcPts(fuzzyPStats(p.n));return s+applyMul(base,p.n===joinCap,p.n===joinVc);},0);
+      // Use live pStats if available, otherwise fall back to 4pt baseline
+      // Avoids 0-total when joining after match starts but before scores are fetched
+      const hasLiveStats=Object.keys(pStats).length>0;
+      joinTotal=saved.selected.reduce((s,p)=>{
+        const stats=hasLiveStats?fuzzyPStats(p.n):null;
+        const{base}=stats&&Object.keys(stats).length>0?calcPts(stats):{base:4};
+        return s+applyMul(base,p.n===joinCap,p.n===joinVc);
+      },0);
     } else {
       if(joinSel.length!==11||!joinCap||!joinVc){
         setLgErr("Build your 11-player team for this match first.");setLgLoading(false);return;
@@ -1356,9 +1363,14 @@ export default function App(){
     if(isStarted(match)){setLgErr("Match started - league closed.");setLgLoading(false);return;}
     if(existing.teams.length>=existing.maxTeams){setLgErr("League full ("+existing.maxTeams+"/"+existing.maxTeams+").");setLgLoading(false);return;}
     if(existing.teams.find(t=>t.ownerName.toLowerCase()===lgForm.owner.trim().toLowerCase())){setLgErr(lgForm.owner.trim()+" is already in this league.");setLgLoading(false);return;}
-    const entry={ownerName:lgForm.owner.trim(),teamName,captain:cap,vc,selected:sel,points:teamTotal,lastUpdated:Date.now()};
+    // Always use 4pt baseline for upcoming match — never trust teamTotal (stale pStats from another match)
+    const safeTotal=sel.reduce((s,p)=>s+applyMul(4,p.n===cap,p.n===vc),0);
+    const entry={ownerName:lgForm.owner.trim(),teamName,captain:cap,vc,selected:sel,points:safeTotal,lastUpdated:Date.now()};
     const updated={...existing,teams:[...existing.teams,entry]};
-    await LG.save(updated);setLeague(updated);setMyOwnerName(lgForm.owner.trim());setAutoJoinCode("");setLgView("home");setTab(2);
+    await LG.save(updated);
+    const freshJoin=await LG.refresh(updated.code).catch(()=>null);
+    setLeague(freshJoin||updated);
+    setMyOwnerName(lgForm.owner.trim());setAutoJoinCode("");setLgView("home");setTab(2);
     setLgLoading(false);
   }
   /* Fetch live scores from standings tab — no live-mode needed.
