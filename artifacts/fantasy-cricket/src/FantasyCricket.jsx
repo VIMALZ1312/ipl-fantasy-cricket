@@ -1067,7 +1067,7 @@ export default function App(){
         },0);
         const upd={...league,teams:league.teams.map(t=>t.ownerName===myOwnerName?{...t,points:freshTotal,lastUpdated:Date.now()}:t)};
         LG.save(upd);setLeague(upd);
-        updateSeasonStatsFromLeague(upd);
+        // Season tab is independent — use ⚡ in Season tab to rebuild
       }
     }catch(e){
       retryRef.current=(retryRef.current||0)+1;
@@ -1193,12 +1193,8 @@ export default function App(){
       const byMatch=new Map();
       allLeagues.forEach(lg=>{
         if(!lg.matchId||!lg.teams?.length)return;
-        const teamsWithXI=lg.teams.filter(t=>(t.selected||[]).length===11);
-        if(teamsWithXI.length===0)return;
-        const teamsWithPts=teamsWithXI.filter(t=>(t.points||0)>0);
-        if(teamsWithPts.length===0)return;
-        const allScored=teamsWithPts.length===teamsWithXI.length;
-        if(!allScored)return;
+        // Include ALL leagues from DB — no score gate.
+        // Everything is sourced from DB so it will always be in sync.
         if(!byMatch.has(lg.matchId))byMatch.set(lg.matchId,{teams:new Map(),title:lg.matchTitle||lg.name||("Match "+lg.matchId),leagueCode:lg.code});
         const entry=byMatch.get(lg.matchId);
         // Merge teams — keep highest points per player across all leagues for this match
@@ -1415,7 +1411,7 @@ export default function App(){
             await LG.save(upd);
             const fresh=await LG.refresh(lg.code);
             setLeague(fresh||upd);
-            updateSeasonStatsFromLeague(fresh||upd);
+            // Season tab is independent — use ⚡ in Season tab to rebuild
             api("/api/leagues/all").then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d))setAllLocalLeagues(d);}).catch(()=>{});
             const myFt=fp.teams.find(f=>f.ownerName===myOwnerName);
             setSfMsg("✓ Final scores loaded"+(myFt?" · "+myFt.points+" pts":""));
@@ -1544,7 +1540,7 @@ export default function App(){
       // Also pull fresh data from storage so we see other players' latest points
       const fresh=await LG.refresh(lg.code);
       setLeague(fresh||upd);
-      updateSeasonStatsFromLeague(fresh||upd);
+      // Season tab is independent — tap ⚡ in Season tab to rebuild from DB
       // Refresh allLocalLeagues AFTER save so Standings shows updated points immediately
       api("/api/leagues/all").then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d))setAllLocalLeagues(d);}).catch(()=>{});
       const matchWarn=matchedCount===0?" ⚠️ 0/11 players scored yet (team may not match today's XI)":(matchedCount<6?" ("+matchedCount+"/11 players active)":"");
