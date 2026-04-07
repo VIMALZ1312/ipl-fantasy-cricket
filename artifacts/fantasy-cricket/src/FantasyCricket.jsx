@@ -418,8 +418,10 @@ const LG={
     try{
       const r=await api("/api/league/"+k);
       if(r.ok){const d=await r.json();if(d&&d.code){lsSet("ipl_lg_"+k,JSON.stringify(d));LR[k]=d;return d;}}
+      // 404 = league was deleted from DB — purge all local copies so it never ghosts back
+      if(r.status===404){lsDel("ipl_lg_"+k);delete LR[k];return null;}
     }catch{}
-    // 2. localStorage fallback
+    // 2. localStorage fallback — only reached on network error (not 404)
     const ls=lsGet("ipl_lg_"+k);
     if(ls)try{const d=JSON.parse(ls);LR[k]=d;return d;}catch{}
     // 3. localStorage fallback
@@ -587,6 +589,11 @@ export default function App(){
       // ── Step 4: Restore active league ───────────────────────────────────
       if(lgCode){
         const lg=await LG.load(lgCode);
+        if(!lg){
+          // League was deleted from DB — clear the saved code so it never reappears
+          ST.setVal("activeLeagueCode",null);
+          lsDel("ipl_lg_"+lgCode);
+        }
         if(lg){
           setLeague(lg);
           // Restore teamName from: league entry → server prefs → localStorage → default
@@ -1107,6 +1114,11 @@ export default function App(){
       lgRefreshRef.current=setInterval(async()=>{
         const f=await LG.refresh(league.code);
         if(f)setLeague(f);
+        else if(f===null){
+          // null = server returned 404 (league deleted) — clear it from all state
+          setLeague(null);
+          setAllLocalLeagues(prev=>prev.filter(l=>l.code!==league.code));
+        }
         // Also refresh full league list so new joiners appear immediately
         api("/api/leagues/all").then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d))setAllLocalLeagues(d);}).catch(()=>{});
         fetch("/api/scores/"+league.code).then(r=>r.ok?r.json():null).then(d=>{
