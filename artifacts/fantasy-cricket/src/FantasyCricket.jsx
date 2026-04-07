@@ -686,7 +686,8 @@ export default function App(){
       if(!raw.players[name])raw.players[name]={matches:{}};
       raw.players[name].matches=raw.players[name].matches||{};
       // Always keep latest teamName at player level — available even with 0 matches played
-      if(team.teamName)raw.players[name].teamName=team.teamName;
+      // Store display name exactly like standings: teamName || ownerName
+      raw.players[name].teamName=team.teamName||normalizeOwner(team.ownerName);
       // Never overwrite a manually-locked entry
       if(raw.players[name].matches[lg.matchId]?._manualOverride)return;
       raw.players[name].matches[lg.matchId]={
@@ -1145,56 +1146,30 @@ export default function App(){
       const r=await fetch("/api/leagues/all");
       if(!r.ok)return;
       const allLeagues=await r.json();
-      // Also load existing season stats so we don't lose any data from the fixed key
+      // Build from scratch from DB leagues only.
+      // Only preserve manually-overridden entries from existing stats.
       const existing=await loadSeasonStats();
-      // Normalize existing player keys to prevent duplicates (e.g. "Texas kings" → "Texas Kings")
-      const normalizedExisting={};
+      const manualOverrides={};
       Object.entries(existing.players||{}).forEach(([k,v])=>{
-        const nk=normalizeOwner(k);
-        if(normalizedExisting[nk]){
-          // Merge matches — keep the entry with more data per match
-          Object.entries(v.matches||{}).forEach(([mid,m])=>{
-            const ex=normalizedExisting[nk].matches?.[mid];
-            if(!ex||(m._teamCount||0)>=(ex._teamCount||0)){
-              if(!normalizedExisting[nk].matches)normalizedExisting[nk].matches={};
-              // Preserve manual overrides — never overwrite them during normalisation
-              if(!ex?._manualOverride)normalizedExisting[nk].matches[mid]=m;
-            }
-          });
-        } else {
-          normalizedExisting[nk]=JSON.parse(JSON.stringify(v));
-        }
+        Object.entries(v.matches||{}).forEach(([mid,m])=>{
+          if(m._manualOverride){
+            const nk=normalizeOwner(k);
+            if(!manualOverrides[nk])manualOverrides[nk]={matches:{}};
+            manualOverrides[nk].matches[mid]=m;
+          }
+        });
       });
-      const raw={players:normalizedExisting,knownMatches:{...existing.knownMatches}};
-      raw.players=raw.players||{};
-      raw.knownMatches=raw.knownMatches||{};
-      let changed=Object.keys(existing.players||{}).some(k=>k!==normalizeOwner(k)); // changed if any key was normalized
-
-      // ── Purge stale entries from the cache ──
-      // The server may have cached data from a match that is now live or not yet settled.
-      // Remove any knownMatch (and its per-player records) that doesn't pass the completion check.
-      // NEVER purge entries that have been manually overridden by the admin.
-      Object.keys(raw.knownMatches).forEach(key=>{
-        const mid=Number(key);
-        const lmPurge=SC.find(s=>s.m===mid);
-        const shouldPurge=!lmPurge||!isCompleted(lmPurge)||Date.now()<startUTC(lmPurge).getTime()+4.5*60*60*1000;
-        if(shouldPurge){
-          // Check if any player has a manual override for this match — if so, preserve it
-          const hasOverride=Object.values(raw.players).some(pl=>pl.matches?.[key]?._manualOverride);
-          if(hasOverride)return;
-          delete raw.knownMatches[key];
-          Object.values(raw.players).forEach(pl=>{if(pl.matches?.[key]){delete pl.matches[key];}});
-          changed=true;
-        }
-      });
+      const raw={players:{...manualOverrides},knownMatches:{}};
+      let changed=true;
 
       // Group leagues by matchId — merge all leagues for the same match before ranking.
       // This prevents two leagues for the same match giving different people rank=1.
       const byMatch=new Map();
       allLeagues.forEach(lg=>{
         if(!lg.matchId||!lg.teams?.length)return;
-        // Include ALL leagues from DB — no score gate.
-        // Everything is sourced from DB so it will always be in sync.
+        // Only include matches that have already started — exclude upcoming/future matches
+        const lmCheck=SC.find(s=>s.m===lg.matchId);
+        if(!lmCheck||!isStarted(lmCheck))return;
         if(!byMatch.has(lg.matchId))byMatch.set(lg.matchId,{teams:new Map(),title:lg.matchTitle||lg.name||("Match "+lg.matchId),leagueCode:lg.code});
         const entry=byMatch.get(lg.matchId);
         // Merge teams — keep highest points per player across all leagues for this match
@@ -1219,7 +1194,8 @@ export default function App(){
         ranked.forEach((team,i)=>{
           const name=normalizeOwner(team.ownerName);
           if(!raw.players[name])raw.players[name]={matches:{}};
-          if(team.teamName)raw.players[name].teamName=team.teamName;
+          // Store display name exactly like standings: teamName || ownerName
+          raw.players[name].teamName=team.teamName||normalizeOwner(team.ownerName);
           const existingMatch=raw.players[name].matches[key];
           if(existingMatch?._manualOverride)return;
           raw.players[name].matches[key]={
