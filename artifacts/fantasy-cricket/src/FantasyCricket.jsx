@@ -548,6 +548,8 @@ export default function App(){
   const hasBooted=useRef(false); // prevents persist hooks from overwriting storage before boot completes
   const doneFetchedRef=useRef(null); // matchId we've already auto-fetched for in "completed" state this session
   const seasonBuiltRef=useRef(false); // whether we've rebuilt season stats from all leagues this session
+  const[seasonLoading,setSeasonLoading]=useState(false);
+  const[seasonMsg,setSeasonMsg]=useState("");
 
   /* ── Boot loader: restore all persisted state on startup ── */
   useEffect(()=>{
@@ -680,6 +682,8 @@ export default function App(){
       const name=normalizeOwner(team.ownerName); // normalize casing to prevent duplicate rows
       if(!raw.players[name])raw.players[name]={matches:{}};
       raw.players[name].matches=raw.players[name].matches||{};
+      // Always keep latest teamName at player level — available even with 0 matches played
+      if(team.teamName)raw.players[name].teamName=team.teamName;
       // Never overwrite a manually-locked entry
       if(raw.players[name].matches[lg.matchId]?._manualOverride)return;
       raw.players[name].matches[lg.matchId]={
@@ -1133,8 +1137,7 @@ export default function App(){
   }
 
   async function rebuildSeasonFromAllLeagues(){
-    if(seasonBuiltRef.current)return; // already done this session
-    seasonBuiltRef.current=true;
+    setSeasonLoading(true);setSeasonMsg("");
     try{
       const r=await fetch("/api/leagues/all");
       if(!r.ok)return;
@@ -1184,13 +1187,16 @@ export default function App(){
 
       allLeagues.forEach(lg=>{
         if(!lg.matchId||!lg.teams?.length)return;
-        const teamsWithPts=lg.teams.filter(t=>(t.points||0)>0);
-        if(teamsWithPts.length===0)return; // No scores fetched for this league, skip
-        // Skip live / not-yet-done matches — their scores are still changing
-        const lmSeason=SC.find(s=>s.m===lg.matchId);
-        if(!lmSeason||!isCompleted(lmSeason))return;
-        // Wait ~30 min after estimated match finish (start + 4.5 h) before including in Season table
-        if(Date.now()<startUTC(lmSeason).getTime()+4.5*60*60*1000)return;
+        // Gate: only include when match is genuinely complete.
+        // Use DB state (all teams with an XI have non-zero points) NOT clock time.
+        // This handles rain delays correctly — season only updates after CricAPI
+        // confirms "Complete" and someone has fetched final scores.
+        const teamsWithXI=lg.teams.filter(t=>(t.selected||[]).length===11);
+        if(teamsWithXI.length===0)return; // no one saved a team
+        const teamsWithPts=teamsWithXI.filter(t=>(t.points||0)>0);
+        if(teamsWithPts.length===0)return; // no scores fetched yet
+        const allScored=teamsWithPts.length===teamsWithXI.length; // every team has points
+        if(!allScored)return; // still waiting for complete fetch
         const ranked=[...lg.teams].sort((a,b)=>(b.points||0)-(a.points||0));
         const title=lg.matchTitle||lg.name||("League "+lg.code);
         const key=lg.matchId;
@@ -1221,16 +1227,15 @@ export default function App(){
           });
         }
       });
-      if(changed){
-        await saveSeasonStats(raw);
-        setSeasonStats(computeSeasonStats(raw));
-      }
-    }catch(e){seasonBuiltRef.current=false;} // allow retry on error
+      await saveSeasonStats(raw);
+      setSeasonStats(computeSeasonStats(raw));
+      setSeasonMsg("✓ Season data updated");
+      setTimeout(()=>setSeasonMsg(""),3000);
+    }catch(e){setSeasonMsg("Fetch failed. Try again.");}
+    finally{setSeasonLoading(false);}
   }
 
-  useEffect(()=>{
-    if(tab===3&&!diagMode)rebuildSeasonFromAllLeagues();
-  },[tab]);
+  // Season tab: manual fetch only — no auto-trigger
 
   useEffect(()=>{
     if(phase!=="live"){clearInterval(liveRef.current);clearInterval(cdRef.current);return;}
@@ -3064,10 +3069,7 @@ export default function App(){
         if(!m||m.joined===false)return{mid,title:km?.title||"Match "+mid,pts:0,rank:null,joined:false,_manualOverride:false};
         return{mid,title:km?.title||m.title||"Match "+mid,pts:m.pts||0,rank:m.rank,joined:true,done:m.done,captain:m.captain,vc:m.vc,_manualOverride:m._manualOverride||false};
       });
-      const recentTeamName=(()=>{
-        const recent=Object.values(p.matches||{}).filter(m=>m.joined&&m.teamName).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0];
-        return recent?.teamName||viewingPlayer;
-      })();
+      const recentTeamName=p.teamName||viewingPlayer;
       return(
         <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
           {s.hdr(recentTeamName,viewingPlayer+" · Season history",()=>setViewingPlayer(null),
@@ -3134,6 +3136,10 @@ export default function App(){
         {s.hdr("IPL 2026 Season","Cumulative standings · all matches",null,
           <div style={{display:"flex",gap:6,alignItems:"center"}}>
             {loggedInUser==="ADIPOLYGON"&&<button onClick={()=>setSeasonAdmin(a=>!a)} style={{background:seasonAdmin?"rgba(248,113,113,0.15)":"rgba(255,255,255,0.07)",border:"1px solid "+(seasonAdmin?"rgba(248,113,113,0.3)":"rgba(255,255,255,0.12)"),borderRadius:8,padding:"5px 9px",color:seasonAdmin?"#F87171":"#8B949E",fontSize:12,cursor:"pointer",fontWeight:700,flexShrink:0}}>{seasonAdmin?"Exit Admin":"⚙"}</button>}
+            <button onClick={()=>rebuildSeasonFromAllLeagues()} disabled={seasonLoading}
+              style={{background:seasonLoading?"#374151":th.successBg,border:"1px solid "+(seasonLoading?"#374151":th.success+"40"),borderRadius:8,padding:"5px 9px",color:seasonLoading?th.t3:th.success,fontSize:12,cursor:seasonLoading?"default":"pointer",fontWeight:700,flexShrink:0,opacity:seasonLoading?0.7:1}}>
+              {seasonLoading?"⏳":"⚡"}
+            </button>
             {s.nightBtn()}
           </div>
         )}
@@ -3153,6 +3159,7 @@ export default function App(){
           }} style={{background:"rgba(248,113,113,0.12)",border:"1px solid rgba(248,113,113,0.25)",borderRadius:8,padding:"5px 12px",color:"#F87171",fontSize:11,fontWeight:700,cursor:"pointer"}}>Sign Out</button>
         </div>
 
+        {seasonMsg&&<div style={{margin:"4px 14px 0",padding:"7px 12px",background:seasonMsg.startsWith("✓")?th.successBg:"rgba(248,113,113,0.07)",border:"1px solid "+(seasonMsg.startsWith("✓")?th.success+"30":"rgba(248,113,113,0.2)"),borderRadius:8,fontSize:11,color:seasonMsg.startsWith("✓")?th.success:"#F87171",fontWeight:600,textAlign:"center"}}>{seasonMsg}</div>}
         {rankedByProfit.length===0&&(
           <div style={{padding:"48px 24px",textAlign:"center"}}>
             <div style={{fontSize:40,marginBottom:12}}>📈</div>
@@ -3200,7 +3207,7 @@ export default function App(){
                     <div style={{display:"flex",alignItems:"center",gap:4}}>
                       {/* Show teamName from most recent match entry, fallback to ownerName */}
                       <span style={{fontSize:11,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
-                        {(()=>{const recent=Object.values(p.matches||{}).filter(m=>m.joined&&m.teamName).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0];return recent?.teamName||name;})()}
+                        {p.teamName||name}
                       </span>
                       {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"0px 3px",fontSize:7,fontWeight:700,flexShrink:0}}>YOU</span>}
                     </div>
