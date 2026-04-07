@@ -399,11 +399,14 @@ function getShareLink(lg){try{const base=window.location.href.split("?")[0];cons
 const LG={
   async save(lg){
     const v=JSON.stringify(lg);
-    // 1. Server-side — cross-device, everyone sees the same data
-    try{await api("/api/league/"+lg.code,{method:"POST",body:v});}catch{}
-    // 2. localStorage — device fallback so app works offline too
+    // DB is primary — server save is mandatory, fail loudly on error
+    const r=await api("/api/league/"+lg.code,{method:"POST",body:v});
+    if(!r.ok){
+      const err=await r.json().catch(()=>({}));
+      throw new Error("DB save failed ("+r.status+"): "+(err.error||"unknown"));
+    }
+    // localStorage is cache only — written after confirmed server save
     lsSet("ipl_lg_"+lg.code,v);
-    // 3. localStorage — Claude artifact env fallback
     try{await localStorage.set("lg_"+lg.code,v,true);}catch{}
     LR[lg.code]=JSON.parse(JSON.stringify(lg));
     return true;
@@ -1185,47 +1188,50 @@ export default function App(){
         }
       });
 
+      // Group leagues by matchId — merge all leagues for the same match before ranking.
+      // This prevents two leagues for the same match giving different people rank=1.
+      const byMatch=new Map();
       allLeagues.forEach(lg=>{
         if(!lg.matchId||!lg.teams?.length)return;
-        // Gate: only include when match is genuinely complete.
-        // Use DB state (all teams with an XI have non-zero points) NOT clock time.
-        // This handles rain delays correctly — season only updates after CricAPI
-        // confirms "Complete" and someone has fetched final scores.
         const teamsWithXI=lg.teams.filter(t=>(t.selected||[]).length===11);
-        if(teamsWithXI.length===0)return; // no one saved a team
+        if(teamsWithXI.length===0)return;
         const teamsWithPts=teamsWithXI.filter(t=>(t.points||0)>0);
-        if(teamsWithPts.length===0)return; // no scores fetched yet
-        const allScored=teamsWithPts.length===teamsWithXI.length; // every team has points
-        if(!allScored)return; // still waiting for complete fetch
-        const ranked=[...lg.teams].sort((a,b)=>(b.points||0)-(a.points||0));
-        const title=lg.matchTitle||lg.name||("League "+lg.code);
-        const key=lg.matchId;
-        // Register match if not already known
+        if(teamsWithPts.length===0)return;
+        const allScored=teamsWithPts.length===teamsWithXI.length;
+        if(!allScored)return;
+        if(!byMatch.has(lg.matchId))byMatch.set(lg.matchId,{teams:new Map(),title:lg.matchTitle||lg.name||("Match "+lg.matchId),leagueCode:lg.code});
+        const entry=byMatch.get(lg.matchId);
+        // Merge teams — keep highest points per player across all leagues for this match
+        lg.teams.forEach(t=>{
+          const key=normalizeOwner(t.ownerName);
+          const existing=entry.teams.get(key);
+          if(!existing||(t.points||0)>(existing.points||0)){
+            entry.teams.set(key,{...t,ownerName:key});
+          }
+        });
+      });
+
+      // Now rank each matchId globally across all merged participants
+      byMatch.forEach((entry,matchId)=>{
+        const allTeams=[...entry.teams.values()];
+        const ranked=allTeams.sort((a,b)=>(b.points||0)-(a.points||0));
+        const key=matchId;
         if(!raw.knownMatches[key]){
-          raw.knownMatches[key]={title,leagueCode:lg.code,done:true};
+          raw.knownMatches[key]={title:entry.title,leagueCode:entry.leagueCode,done:true};
           changed=true;
         }
-        // Add players from this league (only if we have more teams than existing data)
-        const firstNorm=normalizeOwner(ranked[0]?.ownerName);
-        const existingTeamCount=raw.players[firstNorm]?.matches?.[key]?._teamCount||0;
-        if(ranked.length>=existingTeamCount){
-          ranked.forEach((team,i)=>{
-            const name=normalizeOwner(team.ownerName);
-            if(!raw.players[name])raw.players[name]={matches:{}};
-            const existingMatch=raw.players[name].matches[key];
-            // Never overwrite a manually-edited entry
-            if(existingMatch?._manualOverride)return;
-            // Only overwrite if this league has more data (more participants = more accurate ranking)
-            if(!existingMatch||ranked.length>=(existingMatch._teamCount||0)){
-              raw.players[name].matches[key]={
-                pts:team.points||0,rank:i+1,title,done:true,
-                leagueCode:lg.code,teamName:team.teamName,joined:true,
-                _teamCount:ranked.length,
-              };
-              changed=true;
-            }
-          });
-        }
+        ranked.forEach((team,i)=>{
+          const name=normalizeOwner(team.ownerName);
+          if(!raw.players[name])raw.players[name]={matches:{}};
+          if(team.teamName)raw.players[name].teamName=team.teamName;
+          const existingMatch=raw.players[name].matches[key];
+          if(existingMatch?._manualOverride)return;
+          raw.players[name].matches[key]={
+            pts:team.points||0,rank:i+1,title:entry.title,done:true,
+            leagueCode:entry.leagueCode,teamName:team.teamName,joined:true,
+          };
+          changed=true;
+        });
       });
       await saveSeasonStats(raw);
       setSeasonStats(computeSeasonStats(raw));
@@ -1310,7 +1316,7 @@ export default function App(){
     while(lg.teams.find(t=>t.ownerName===finalOwner)){finalOwner=owner+"_"+suffix;suffix++;}
     const entry={ownerName:finalOwner,teamName,captain:joinCap,vc:joinVc,selected:joinSel,points:joinTotal,lastUpdated:Date.now()};
     const updated={...lg,teams:[...lg.teams,entry]};
-    await LG.save(updated);
+    try{await LG.save(updated);}catch(e){setLgErr("Could not save to database: "+e.message);setLgLoading(false);return;}
     const freshJoin=await LG.refresh(updated.code).catch(()=>null);
     setLeague(freshJoin||updated);
     setMyOwnerName(finalOwner);
@@ -1329,7 +1335,8 @@ export default function App(){
     const code=genCode();
     const entry={ownerName:lgForm.owner.trim(),teamName,captain:cap,vc,selected:sel,points:teamTotal,lastUpdated:Date.now()};
     const lg={code,name:lgForm.name.trim(),matchId:match.m,matchTitle:match.t1+" vs "+match.t2+" - "+match.d,venue:match.v,createdBy:lgForm.owner.trim(),maxTeams:lgForm.maxTeams,createdAt:Date.now(),teams:[entry]};
-    await LG.save(lg);setLeague(lg);setMyOwnerName(lgForm.owner.trim());setLgView("home");setTab(2);
+    try{await LG.save(lg);}catch(e){setLgErr("Could not save to database: "+e.message);setLgLoading(false);return;}
+    setLeague(lg);setMyOwnerName(lgForm.owner.trim());setLgView("home");setTab(2);
     setLgLoading(false);
   }
   async function joinLeague(){
@@ -1347,7 +1354,7 @@ export default function App(){
     const safeTotal=sel.reduce((s,p)=>s+applyMul(4,p.n===cap,p.n===vc),0);
     const entry={ownerName:lgForm.owner.trim(),teamName,captain:cap,vc,selected:sel,points:safeTotal,lastUpdated:Date.now()};
     const updated={...existing,teams:[...existing.teams,entry]};
-    await LG.save(updated);
+    try{await LG.save(updated);}catch(e){setLgErr("Could not save to database: "+e.message);setLgLoading(false);return;}
     const freshJoin=await LG.refresh(updated.code).catch(()=>null);
     setLeague(freshJoin||updated);
     setMyOwnerName(lgForm.owner.trim());setAutoJoinCode("");setLgView("home");setTab(2);
@@ -2644,7 +2651,26 @@ export default function App(){
     return(
       <div style={{minHeight:"100vh",background:th.bg,paddingBottom:80}}>
         {lgLoading&&<Overlay msg="Refreshing..."/>}
-        {s.hdr("Standings","All Leagues",null,s.nightBtn())}
+        {s.hdr("Standings","All Leagues",null,
+          <div style={{display:"flex",gap:6,alignItems:"center"}}>
+            {loggedInUser==="ADIPOLYGON"&&league&&(
+              <button onClick={async()=>{
+                setLgLoading(true);
+                try{
+                  await LG.save(league);
+                  const fresh=await LG.refresh(league.code);
+                  if(fresh)setLeague(fresh);
+                  setSfMsg("✓ League synced to DB — "+league.teams.length+" teams saved");
+                }catch(e){setSfMsg("Sync failed: "+e.message);}
+                setTimeout(()=>setSfMsg(""),4000);
+                setLgLoading(false);
+              }} style={{background:"rgba(45,212,191,0.12)",border:"1px solid rgba(45,212,191,0.3)",borderRadius:8,padding:"5px 10px",color:th.success,fontSize:11,cursor:"pointer",fontWeight:700,flexShrink:0}}>
+                💾 Sync DB
+              </button>
+            )}
+            {s.nightBtn()}
+          </div>
+        )}
 
         {/* Banner: there is a LIVE match right now but user's active league is not for it */}
         {(()=>{
@@ -3211,7 +3237,7 @@ export default function App(){
                       </span>
                       {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"0px 3px",fontSize:7,fontWeight:700,flexShrink:0}}>YOU</span>}
                     </div>
-                    <div style={{fontSize:9,color:th.t3,marginTop:1}}>{name} · {p.wins||0}🥇 · {p.played||0} played</div>
+                    <div style={{fontSize:9,color:th.t3,marginTop:1}}>{(p.teamName&&p.teamName!==name)?name+" · ":""}{p.wins||0}🥇 · {p.played||0} played</div>
                   </div>
                   {/* MP */}
                   <div style={{fontSize:11,fontWeight:600,color:th.t2,textAlign:"center"}}>{p.played||0}</div>
