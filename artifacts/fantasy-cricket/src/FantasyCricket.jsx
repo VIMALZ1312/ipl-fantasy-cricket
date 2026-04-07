@@ -359,7 +359,7 @@ async function saveSeasonStats(stats){
   try{localStorage.setItem("ipl_season_"+SEASON_KEY,JSON.stringify(stats));}catch{}
 }
 const SEASON_PRIZE=[30,15,10,5]; // default 4+ players: rank-1 indexed
-const ENTRY_FEE=20; // ₹ per match joined
+const ENTRY_FEE=10; // ₹ per match joined
 // Prize varies by how many players entered that match
 function getMatchPrize(rank,playerCount){
   if(playerCount<=2)return([40,20][rank-1]??0);
@@ -380,7 +380,7 @@ function computeSeasonStats(stats){
       total+=m.pts||0;
       if(m.rank===1)wins++;
       if(m.rank<=3)top3++;
-      if((m.pts||0)===0&&m.done)zeros++;
+      if(getMatchPrize(m.rank,m._teamCount||4)===0)zeros++; // won ₹0 this match
       winAmount+=getMatchPrize(m.rank,m._teamCount||4);
     }
     const misses=totalMatchCount-played;
@@ -3238,7 +3238,7 @@ export default function App(){
             const charts=[
               {label:"Total Wins",key:"wins",color:"#FCD34D"},
               {label:"Top 3 Finishes",key:"top3",color:th.accent},
-              {label:"Zero-Point Matches",key:"zeros",color:"#F87171"},
+              {label:"Most Zeroes",key:"zeros",color:"#F87171"},
             ];
             return charts.map(({label,key,color})=>{
               const vals=rankedByProfit.map(([name,p])=>({name,v:p[key]||0}));
