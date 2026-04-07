@@ -1090,23 +1090,12 @@ export default function App(){
       const lm=SC.find(s=>s.m===league.matchId);
       const live=lm?isActuallyLive(lm):false;
       const isDone=lm?isCompleted(lm):false;
-      // Load cached scores from server
+      // Load cached scores from DB (already saved by a previous manual fetch)
       fetch("/api/scores/"+league.code).then(r=>r.ok?r.json():null).then(d=>{
         if(d?.players&&Object.keys(d.players).length>0){
           setPStats(d.players);
           if(d.score)currentOvRef.current=parseCurrentOvers(d.score);
           if(d?.matchId)matchIdRef.current=d.matchId;
-          // If match is done but cache was saved before completion (stale mid-innings data),
-          // trigger one re-fetch to get final bowler/fielder stats (fixes Krunal/Suyash 0-pts bug)
-          const cacheStale=isDone&&d.matchStatus!=="Complete";
-          if(cacheStale&&doneFetchedRef.current!==league.matchId){
-            doneFetchedRef.current=league.matchId;
-            setTimeout(()=>fetchAndUpdateMyPoints(true),2000);
-          }
-        } else if(lm&&(isStarted(lm)||isCompleted(lm))&&doneFetchedRef.current!==league.matchId){
-          // No cached scores and match started — auto-fetch from CricAPI once
-          doneFetchedRef.current=league.matchId;
-          setTimeout(()=>fetchAndUpdateMyPoints(true),2000);
         }
       }).catch(()=>{});
       // Poll server every 30s (live) / 60s (done) to pick up other users' fetched scores
@@ -1125,21 +1114,7 @@ export default function App(){
           if(d?.players&&Object.keys(d.players).length>0)setPStats(d.players);
         }).catch(()=>{});
       },interval);
-      // Auto-fetch CricAPI: live → interval-based. Completed → once per matchId per session.
-      if(live){
-        const scheduleAutoFetch=()=>{
-          clearTimeout(autoFetchRef.current);
-          autoFetchRef.current=setTimeout(async()=>{
-            await fetchAndUpdateMyPoints(true);
-            if(isActuallyLive(SC.find(s=>s.m===league.matchId)))scheduleAutoFetch();
-          },getAutoFetchIntervalMs());
-        };
-        scheduleAutoFetch();
-      } else if(isDone&&doneFetchedRef.current!==league.matchId){
-        // Completed match — fetch once per session to get final scores
-        doneFetchedRef.current=league.matchId;
-        setTimeout(()=>fetchAndUpdateMyPoints(true),1500);
-      }
+      // Auto CricAPI fetch removed — scores are fetched manually by users only
       // 1-second countdown ticker for upcoming match
       if(lm&&!isStarted(lm)){
         setStdCountdown(secsToStart(lm));
@@ -2861,8 +2836,8 @@ export default function App(){
                       </div>
                     ))}
                   </div>
-                  {/* Footer — fetch button for any expanded LIVE or completed league */}
-                  {isExpanded&&(isLive||isDone)&&(
+                  {/* Footer — fetch button for any expanded league (manual only) */}
+                  {isExpanded&&(
                     <div style={{padding:"8px 14px 12px",background:th.card,borderTop:"1px solid "+th.sep}}>
                       <button onClick={async()=>{
                         if(sfLoadingCode)return; // another league already fetching — ignore tap
@@ -2964,7 +2939,7 @@ export default function App(){
     // 6. pStats in memory
     const pCount=Object.keys(pStats).length;
     add("pStats in memory",pCount>0?"✓ LOADED":"⚠ EMPTY",
-      pCount>0?`${pCount} players · top: ${Object.keys(pStats)[0]}`:"Tap ⚡ Fetch or wait for auto-refresh");
+      pCount>0?`${pCount} players · top: ${Object.keys(pStats)[0]}`:"Tap ⚡ Fetch on any league card to load scores");
 
     // 7. pStats on server — show ACTUAL player names and their key stats
     if(league){
