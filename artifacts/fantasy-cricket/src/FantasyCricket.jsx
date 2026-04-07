@@ -2806,8 +2806,27 @@ export default function App(){
                             <div style={{fontSize:18,fontWeight:900,color:isWinner?"#FFD700":isMe?th.accent:th.success,lineHeight:1}}>{team.points}</div>
                             <div style={{fontSize:8,color:th.t3}}>pts</div>
                           </div>
-                          {canClick&&<span style={{color:th.t3,fontSize:13,flexShrink:0}}>›</span>}
+                          {canClick&&!(loggedInUser==="ADIPOLYGON"&&!isMe)&&<span style={{color:th.t3,fontSize:13,flexShrink:0}}>›</span>}
                           {!canClick&&(team.selected||[]).length>0&&<span style={{fontSize:8,color:th.t3,flexShrink:0}}>🔒</span>}
+                          {loggedInUser==="ADIPOLYGON"&&!isMe&&(
+                            <button onClick={async e=>{
+                              e.stopPropagation();
+                              if(!window.confirm("Remove "+team.ownerName+" from this league?"))return;
+                              try{
+                                await api("/api/league/"+lg.code+"/team/"+encodeURIComponent(team.ownerName),{method:"DELETE"});
+                                const updatedTeams=(fullLg?.teams||lg.teams||[]).filter(t=>t.ownerName!==team.ownerName);
+                                const updatedLg={...(fullLg||lg),teams:updatedTeams};
+                                setLeague(updatedLg);
+                                setAllLocalLeagues(prev=>prev.map(l=>l.code===lg.code?updatedLg:l));
+                                LR[lg.code]=updatedLg;
+                              }catch{alert("Delete failed — try again.");}
+                            }} style={{
+                              background:"rgba(248,113,113,0.1)",border:"1px solid rgba(248,113,113,0.25)",
+                              borderRadius:6,padding:"2px 7px",color:"#F87171",fontSize:11,
+                              cursor:"pointer",flexShrink:0,fontWeight:600,lineHeight:1.5
+                            }}>✕</button>
+                          )}
+                          {loggedInUser==="ADIPOLYGON"&&isMe&&canClick&&<span style={{color:th.t3,fontSize:13,flexShrink:0}}>›</span>}
                         </div>
                       );
                     })}
