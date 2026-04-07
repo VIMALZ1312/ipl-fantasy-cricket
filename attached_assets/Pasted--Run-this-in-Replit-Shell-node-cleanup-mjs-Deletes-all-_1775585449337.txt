@@ -1,0 +1,77 @@
+// Run this in Replit Shell: node cleanup.mjs
+// Deletes all past league data, keeps matchId 13 (RR vs MI - live match) and beyond
+
+import pg from “pg”;
+const { Pool } = pg;
+
+const pool = new Pool({
+connectionString: process.env.DATABASE_URL,
+ssl: { rejectUnauthorized: false },
+});
+
+const KEEP_FROM_MATCH = 13; // RR vs MI — keep this and all future matches
+
+async function cleanup() {
+console.log(“── IPL Fantasy DB Cleanup ──────────────────────────────”);
+console.log(`Keeping matchId >= ${KEEP_FROM_MATCH} (RR vs MI and future)`);
+console.log(“Deleting all past league/score/finalpts/season data…\n”);
+
+// 1. Get all league keys from DB
+const { rows } = await pool.query(
+“SELECT key, data FROM ipl_store WHERE key LIKE ‘league:%’”
+);
+
+let deleted = 0, kept = 0;
+
+for (const row of rows) {
+const code = row.key.replace(“league:”, “”);
+const matchId = row.data?.matchId;
+const name = row.data?.name || code;
+
+```
+if (!matchId || matchId < KEEP_FROM_MATCH) {
+  // Delete this league and all related data
+  await pool.query("DELETE FROM ipl_store WHERE key = $1", [`league:${code}`]);
+  await pool.query("DELETE FROM ipl_store WHERE key = $1", [`score:${code}`]);
+  await pool.query("DELETE FROM ipl_store WHERE key = $1", [`scores:${code}`]); // old typo key too
+  await pool.query("DELETE FROM ipl_store WHERE key = $1", [`finalpts:${code}`]);
+  await pool.query("DELETE FROM ipl_store WHERE key = $1", [`season:${code}`]);
+  console.log(`  ✗ DELETED  [${code}] ${name} (matchId: ${matchId ?? "none"})`);
+  deleted++;
+} else {
+  console.log(`  ✓ KEPT     [${code}] ${name} (matchId: ${matchId})`);
+  kept++;
+}
+```
+
+}
+
+// 2. Clean orphaned score/finalpts keys with no matching league
+const { rows: scoreRows } = await pool.query(
+“SELECT key FROM ipl_store WHERE key LIKE ‘score:%’ OR key LIKE ‘finalpts:%’”
+);
+for (const row of scoreRows) {
+const code = row.key.replace(“score:”, “”).replace(“finalpts:”, “”);
+const { rows: exists } = await pool.query(
+“SELECT 1 FROM ipl_store WHERE key = $1”, [`league:${code}`]
+);
+if (exists.length === 0) {
+await pool.query(“DELETE FROM ipl_store WHERE key = $1”, [row.key]);
+console.log(`  ✗ DELETED orphan  ${row.key}`);
+deleted++;
+}
+}
+
+// 3. Clear all season stats (will rebuild fresh from remaining leagues)
+await pool.query(“DELETE FROM ipl_store WHERE key LIKE ‘season:%’”);
+console.log(`\n  ✗ DELETED all season stats (will rebuild fresh via ⚡ button)`);
+
+console.log(`\n── Done ─────────────────────────────────────────────────`);
+console.log(`  Deleted: ${deleted} entries`);
+console.log(`  Kept:    ${kept} leagues`);
+console.log(`\n  Next: Open Season tab → tap ⚡ to rebuild clean stats`);
+
+await pool.end();
+}
+
+cleanup().catch(e => { console.error(“Error:”, e.message); process.exit(1); });
