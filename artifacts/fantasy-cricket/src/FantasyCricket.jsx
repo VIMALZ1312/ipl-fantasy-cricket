@@ -1540,8 +1540,16 @@ export default function App(){
       setTimeout(()=>setSfMsg(""),4000);
     }catch(e){
       const msg=e?.message||"unknown";
-      setSfMsg("Fetch failed: "+msg.slice(0,60)+". Try again.");
-      setTimeout(()=>setSfMsg(""),5000);
+      // Show actionable message based on error type
+      const isScorecard=msg.toLowerCase().includes("scorecard");
+      const isRate=msg.toLowerCase().includes("limit");
+      const isNetwork=msg.toLowerCase().includes("fetch")||msg.toLowerCase().includes("network");
+      const friendly=isRate?"CricAPI daily limit reached. Try tomorrow."
+        :isScorecard?"CricAPI has no scorecard yet — match may be in rain break. Try again in a few mins."
+        :isNetwork?"Network error — check connection and try again."
+        :"Fetch failed: "+msg.slice(0,60);
+      setSfMsg(friendly);
+      setTimeout(()=>setSfMsg(""),6000);
     }
     setSfLoadingCode(null);
   }
@@ -2200,19 +2208,19 @@ export default function App(){
                 {[["Captain",previewTeam.captain,cap,previewTeam.captain===cap],["VC",previewTeam.vc,vc,previewTeam.vc===vc]].map(([lbl,theirs,mine,same])=>(
                   <div key={lbl} style={{background:same?th.successBg:th.accentBg,border:"1px solid "+(same?th.success+"20":th.accent+"20"),borderRadius:8,padding:"7px 9px"}}>
                     <div style={{fontSize:9,color:th.t3,marginBottom:3}}>{lbl.toUpperCase()}</div>
-                    <div style={{fontSize:12,fontWeight:700,color:th.warn}}>{theirs?.split(" ").slice(-1)[0]||"-"}</div>
-                    {same?<div style={{fontSize:9,color:th.success,marginTop:1}}>Same as yours</div>:<div style={{fontSize:10,color:th.t2,marginTop:1}}>Yours: {mine?.split(" ").slice(-1)[0]||"-"}</div>}
+                    <div style={{fontSize:12,fontWeight:700,color:th.warn}}>{theirs||"-"}</div>
+                    {same?<div style={{fontSize:9,color:th.success,marginTop:1}}>Same as yours</div>:<div style={{fontSize:10,color:th.t2,marginTop:1}}>Yours: {mine||"-"}</div>}
                   </div>
                 ))}
               </div>
             </div>
             {uniqueToThem.length>0&&<div style={{padding:"7px 12px",borderBottom:uniqueToMe.length>0?"1px solid "+th.sep:"none"}}>
               <div style={{fontSize:10,color:"#F87171",fontWeight:600,marginBottom:4}}>Their edge ({uniqueToThem.length})</div>
-              <div style={{display:"flex",flexWrap:"wrap",gap:4}}>{uniqueToThem.map(n=><span key={n} style={{background:"rgba(248,113,113,0.07)",color:th.t1,border:"1px solid rgba(248,113,113,0.15)",borderRadius:5,padding:"2px 7px",fontSize:11}}>{n.split(" ").slice(-1)[0]}</span>)}</div>
+              <div style={{display:"flex",flexWrap:"wrap",gap:4}}>{uniqueToThem.map(n=><span key={n} style={{background:"rgba(248,113,113,0.07)",color:th.t1,border:"1px solid rgba(248,113,113,0.15)",borderRadius:5,padding:"2px 7px",fontSize:11}}>{n}</span>)}</div>
             </div>}
             {uniqueToMe.length>0&&<div style={{padding:"7px 12px"}}>
               <div style={{fontSize:10,color:th.accent,fontWeight:600,marginBottom:4}}>Your edge ({uniqueToMe.length})</div>
-              <div style={{display:"flex",flexWrap:"wrap",gap:4}}>{uniqueToMe.map(n=><span key={n} style={{background:th.accentBg,color:th.t1,border:"1px solid "+th.accent+"20",borderRadius:5,padding:"2px 7px",fontSize:11}}>{n.split(" ").slice(-1)[0]}</span>)}</div>
+              <div style={{display:"flex",flexWrap:"wrap",gap:4}}>{uniqueToMe.map(n=><span key={n} style={{background:th.accentBg,color:th.t1,border:"1px solid "+th.accent+"20",borderRadius:5,padding:"2px 7px",fontSize:11}}>{n}</span>)}</div>
             </div>}
           </div>}
           {/* Players */}
@@ -2324,7 +2332,7 @@ export default function App(){
               {pa&&<>
                 <div style={{display:"flex",alignItems:"center",gap:4}}>
                   <Cap c={isCapA} v={isVCA}/>
-                  <span style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{pa.n.split(" ").slice(-1)[0]}</span>
+                  <span style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{pa.n}</span>
                 </div>
                 <div style={{fontSize:10,marginTop:2}}><span style={{color:tCA,fontWeight:600}}>{pa.team}</span> · <span style={{color:th.t3}}>{pa.r}</span></div>
               </>}
@@ -2349,7 +2357,7 @@ export default function App(){
             <div style={{flex:1,padding:"7px 12px 7px 6px",minWidth:0,textAlign:"right",borderRight:"3px solid "+tCB}}>
               {pb&&<>
                 <div style={{display:"flex",alignItems:"center",justifyContent:"flex-end",gap:4}}>
-                  <span style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{pb.n.split(" ").slice(-1)[0]}</span>
+                  <span style={{fontSize:12,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{pb.n}</span>
                   <Cap c={isCapB} v={isVCB}/>
                 </div>
                 <div style={{fontSize:10,marginTop:2}}><span style={{color:tCB,fontWeight:600}}>{pb.team}</span> · <span style={{color:th.t3}}>{pb.r}</span></div>
@@ -3056,9 +3064,13 @@ export default function App(){
         if(!m||m.joined===false)return{mid,title:km?.title||"Match "+mid,pts:0,rank:null,joined:false,_manualOverride:false};
         return{mid,title:km?.title||m.title||"Match "+mid,pts:m.pts||0,rank:m.rank,joined:true,done:m.done,captain:m.captain,vc:m.vc,_manualOverride:m._manualOverride||false};
       });
+      const recentTeamName=(()=>{
+        const recent=Object.values(p.matches||{}).filter(m=>m.joined&&m.teamName).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0];
+        return recent?.teamName||viewingPlayer;
+      })();
       return(
         <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
-          {s.hdr(viewingPlayer,"Season history",()=>setViewingPlayer(null),
+          {s.hdr(recentTeamName,viewingPlayer+" · Season history",()=>setViewingPlayer(null),
             loggedInUser==="ADIPOLYGON"
               ?<button onClick={()=>{if(window.confirm("Remove "+viewingPlayer+" from season stats? They can rejoin by playing again.")){deleteSeasonPlayer(viewingPlayer);}}} style={{background:"transparent",border:"1px solid rgba(248,113,113,0.25)",borderRadius:7,padding:"4px 9px",color:"rgba(248,113,113,0.6)",fontSize:11,cursor:"pointer",flexShrink:0}}>Remove</button>
               :s.nightBtn()
@@ -3090,7 +3102,7 @@ export default function App(){
                         <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",flex:1}}>{h.title}</span>
                         {h._manualOverride&&<span title="Manually locked — auto-refresh won't overwrite" style={{fontSize:9,color:"#FBBF24",flexShrink:0}}>🔒</span>}
                       </div>
-                      {h.joined&&h.captain&&<div style={{fontSize:10,color:th.t2,marginTop:1}}>C: {h.captain?.split(" ").pop()} · VC: {h.vc?.split(" ").pop()}</div>}
+                      {h.joined&&(h.teamName||h.captain)&&<div style={{fontSize:10,color:th.t2,marginTop:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{h.teamName&&<span style={{fontWeight:600,color:th.t1}}>{h.teamName}</span>}{h.captain&&<span> · C: {h.captain} · VC: {h.vc}</span>}</div>}
                       {!h.joined&&<div style={{fontSize:10,color:"#F87171",marginTop:1}}>Did not join</div>}
                     </div>
                     {/* Pts — tappable in admin mode */}
@@ -3186,10 +3198,13 @@ export default function App(){
                   {/* Team name */}
                   <div style={{minWidth:0}}>
                     <div style={{display:"flex",alignItems:"center",gap:4}}>
-                      <span style={{fontSize:11,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{name}</span>
+                      {/* Show teamName from most recent match entry, fallback to ownerName */}
+                      <span style={{fontSize:11,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+                        {(()=>{const recent=Object.values(p.matches||{}).filter(m=>m.joined&&m.teamName).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0];return recent?.teamName||name;})()}
+                      </span>
                       {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"0px 3px",fontSize:7,fontWeight:700,flexShrink:0}}>YOU</span>}
                     </div>
-                    <div style={{fontSize:9,color:th.t3,marginTop:1}}>{p.wins||0}🥇 · {p.played||0} played</div>
+                    <div style={{fontSize:9,color:th.t3,marginTop:1}}>{name} · {p.wins||0}🥇 · {p.played||0} played</div>
                   </div>
                   {/* MP */}
                   <div style={{fontSize:11,fontWeight:600,color:th.t2,textAlign:"center"}}>{p.played||0}</div>
