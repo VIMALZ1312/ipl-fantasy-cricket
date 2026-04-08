@@ -30,3 +30,9 @@ id = "DiPl_XZ7FMGPkI-zexFmz"
 uri = "file://fantasy-cricket-app.tar.gz"
 type = "unspecified"
 title = "Fantasy Cricket App — Full Source"
+
+[[outputs]]
+id = "C4YX_kES8eQQIdjhel6Yc"
+uri = "file://squad-vs-cricapi-comparison.md"
+type = "text"
+title = "Squad vs CricAPI Name Comparison"
