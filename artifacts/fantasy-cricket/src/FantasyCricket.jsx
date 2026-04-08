@@ -2509,9 +2509,9 @@ export default function App(){
           const stats=calcPts(stats_raw);
           const isCp=playerName===drillTeam.captain;
           const isVc=playerName===drillTeam.vc;
-          return{total:applyMul(stats.base,isCp,isVc),base:stats.base,hasData:stats_raw!=null&&Object.keys(stats_raw).length>0};
+          return{total:applyMul(stats.base,isCp,isVc),base:stats.base,log:stats.log||[],hasData:stats_raw!=null&&Object.keys(stats_raw).length>0};
         }
-        return{total:null,base:null,hasData:false};
+        return{total:null,base:null,log:[],hasData:false};
       };
       const players=(drillTeam.selected||[]).filter(p=>p&&typeof p==="object");
       const sorted=[...players].sort((a,b)=>{
@@ -2569,6 +2569,22 @@ export default function App(){
                     )}
                   </div>
                 </div>
+                {/* Points breakdown chips — show when scores loaded and player has meaningful data */}
+                {total!==null&&getPlayerPts(player.n).log.filter(e=>e.l!=="XI").length>0&&(
+                  <div style={{display:"flex",flexWrap:"wrap",gap:3,padding:"4px 14px 8px",borderBottom:"1px solid "+th.sep,background:th.card}}>
+                    {getPlayerPts(player.n).log.map((e,j)=>{
+                      const pc=e.p>0?th.success:e.p<0?"#F87171":th.t3;
+                      const bg=e.p>0?"rgba(45,212,191,0.07)":e.p<0?"rgba(248,113,113,0.07)":"rgba(255,255,255,0.04)";
+                      return(
+                        <span key={j} style={{background:bg,border:"1px solid "+(e.p>0?th.success+"25":e.p<0?"rgba(248,113,113,0.25)":th.brd),
+                          borderRadius:4,padding:"1px 5px",fontSize:9,fontWeight:700,
+                          color:pc,whiteSpace:"nowrap"}}>
+                          {e.p>0?"+":""}{e.p} {e.l}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
               );
             })}
           </div>
