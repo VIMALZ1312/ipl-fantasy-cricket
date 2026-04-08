@@ -553,6 +553,7 @@ export default function App(){
   const seasonBuiltRef=useRef(false); // whether we've rebuilt season stats from all leagues this session
   const[seasonLoading,setSeasonLoading]=useState(false);
   const[seasonMsg,setSeasonMsg]=useState("");
+  const[seasonPlayerPts,setSeasonPlayerPts]=useState({}); // {playerName: totalPts} for team picker
   // Intel tab state — ADIPOLYGON only, not stored in DB
   const[intelData,setIntelData]=useState(null);
   const[intelLoading,setIntelLoading]=useState(false);
@@ -642,6 +643,12 @@ export default function App(){
       // ── Step 6: Load season stats ────────────────────────────────────────
       const rawStats=await loadSeasonStats();
       setSeasonStats(computeSeasonStats(rawStats));
+
+      // ── Step 6b: Load season player pts for team picker ──────────────────
+      try{
+        const spr=await fetch("/api/season-player-pts");
+        if(spr.ok){const spd=await spr.json();if(spd?.totals)setSeasonPlayerPts(spd.totals);}
+      }catch{}
 
       // ── Step 7: URL-based invite link handling ───────────────────────────
       // Safety rule: NEVER overwrite an existing active league from a URL param alone.
@@ -1637,6 +1644,7 @@ export default function App(){
             </div>
             <div style={{display:"flex",alignItems:"center",gap:6,marginTop:3,width:"100%",flexDirection:isLeft?"row":"row-reverse"}}>
               <div style={{fontSize:10,fontWeight:700,color:tC}}>{player.c}cr</div>
+              {seasonPlayerPts[player.n]>0&&<div style={{fontSize:8,color:th.t3,fontWeight:600}}>{seasonPlayerPts[player.n]}pts</div>}
               {/* + / ✓ button */}
               <button onClick={e=>{e.stopPropagation();toggle(player);}} disabled={locked&&!inTeam} style={{
                 width:20,height:20,borderRadius:"50%",border:"2px solid "+(inTeam?tC:th.t3),

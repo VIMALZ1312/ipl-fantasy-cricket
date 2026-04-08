@@ -80,22 +80,6 @@ router.post("/league/:code", async (req, res) => {
   }
 });
 
-// ── DELETE /league/:code/team/:ownerName — remove one team member ────────────
-// Enforced client-side: only ADIPOLYGON (loggedInUser check) can see this button.
-router.delete("/league/:code/team/:ownerName", async (req, res) => {
-  try {
-    const code      = req.params.code.toUpperCase().trim();
-    const ownerName = decodeURIComponent(req.params.ownerName);
-    const existing  = await dbGet(`league:${code}`) as { teams?: { ownerName: string }[] } | null;
-    if (!existing) { res.status(404).json({ error: "League not found" }); return; }
-    const updatedTeams = (existing.teams || []).filter(t => t.ownerName !== ownerName);
-    await dbSet(`league:${code}`, { ...existing, teams: updatedTeams });
-    res.json({ ok: true, removed: ownerName, remaining: updatedTeams.length });
-  } catch (e: unknown) {
-    res.status(500).json({ error: (e as Error).message });
-  }
-});
-
 // ── DELETE /league/:code — admin only (enforced client-side by owner check) ──
 router.delete("/league/:code", async (req, res) => {
   try {
@@ -289,6 +273,28 @@ router.get("/leagues/all", async (req, res) => {
       };
     });
     res.json(leagues);
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+// ── Season player points — aggregated from all matches ──────────────────────
+router.get("/season-player-pts", async (req, res) => {
+  try {
+    const val = await dbGet("season_player_pts:IPL2026");
+    if (!val) { res.json({ totals: {}, matchesProcessed: 0 }); return; }
+    res.json(val);
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.post("/season-player-pts", async (req, res) => {
+  try {
+    const { totals, matchesProcessed } = req.body;
+    if (!totals || typeof totals !== "object") { res.status(400).json({ error: "Invalid data" }); return; }
+    await dbSet("season_player_pts:IPL2026", { totals, matchesProcessed, updatedAt: Date.now() });
+    res.json({ ok: true, players: Object.keys(totals).length });
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });
   }
