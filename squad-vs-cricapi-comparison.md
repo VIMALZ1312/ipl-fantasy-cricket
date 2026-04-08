@@ -1,7 +1,25 @@
 # IPL Fantasy Cricket — Squad Names vs CricAPI Names Comparison
 
-**Generated:** 2026-04-08  
-**Matches captured in production DB:** 15 of 66  
+**Generated:** 2026-04-08
+**Matches captured in production DB:** 15 of 66
+**Source file:** `artifacts/fantasy-cricket/src/FantasyCricket.jsx` — `const SQUADS={...}`
+**CricAPI data source:** `ipl_store` table, keys matching `raw_scorecard:*` (production DB)
+
+---
+
+## Context for Claude
+
+This file is used to fix player name mismatches between our squad lists (in `FantasyCricket.jsx`)
+and the names CricAPI returns in match scorecards.
+
+**Why it matters:** When a user picks a player, the app looks up `seasonPlayerPts[player.n]` and
+`pStats[player.n]` using the player's name as the key. If our name differs from CricAPI's name
+by even one character, the player gets 0 points credited — even if they performed well.
+
+**What to fix:** Only the "Confirmed Name Mismatches" section below requires code changes.
+The other sections are for reference only.
+
+---
 
 ## Summary
 
@@ -14,33 +32,52 @@
 
 ---
 
-## ⚠️ Confirmed Name Mismatches — These BREAK Points Scoring
+## ⚠️ Confirmed Name Mismatches — ACTION REQUIRED
 
-Player has played but our name spelling differs from CricAPI's — points won't be credited.
+These players have **played in a real match** but our spelling differs from CricAPI's.
+Their fantasy points will not be credited until fixed.
 
-| Our Name (SQUADS) | CricAPI Name | Suggested Fix |
+| Our Name in SQUADS | CricAPI Name | Issue |
 |---|---|---|
-| `Phil Salt` | `Philip Salt` | Rename ours to `Philip Salt` |
-| `Mohammad Shami` | `Mohammed Shami` | Rename ours to `Mohammed Shami` |
-| `M Siddharth` | `Manimaran Siddharth` | Rename ours to `Manimaran Siddharth` |
-| `Digvesh Singh` | `Digvesh Singh Rathi` | Rename ours to `Digvesh Singh Rathi` |
-| `Vaibhav Suryavanshi` | `Vaibhav Sooryavanshi` | Rename ours to `Vaibhav Sooryavanshi` |
-| `Varun Chakravarthy` | `Varun Chakaravarthy` | Rename ours to `Varun Chakaravarthy` |
+| `Phil Salt` | `Philip Salt` | Abbreviated vs full first name |
+| `Mohammad Shami` | `Mohammed Shami` | Mohammad vs Mohammed |
+| `M Siddharth` | `Manimaran Siddharth` | Initial vs full first name |
+| `Digvesh Singh` | `Digvesh Singh Rathi` | Missing surname Rathi |
+| `Vaibhav Suryavanshi` | `Vaibhav Sooryavanshi` | Surya vs Soorya spelling |
+| `Varun Chakravarthy` | `Varun Chakaravarthy` | Chakra vs Chaka spelling |
+
+### Exact fixes to apply in FantasyCricket.jsx SQUADS
+
+Find and replace these strings **inside the `const SQUADS={...}` block only**:
+
+```
+"Phil Salt"           →  "Philip Salt"           (KKR squad)
+"Mohammad Shami"      →  "Mohammed Shami"         (LSG squad)
+"M Siddharth"         →  "Manimaran Siddharth"    (CSK squad)
+"Digvesh Singh"       →  "Digvesh Singh Rathi"    (LSG squad)
+"Vaibhav Suryavanshi" →  "Vaibhav Sooryavanshi"  (RR squad)
+"Varun Chakravarthy"  →  "Varun Chakaravarthy"   (KKR squad)
+```
+
+Also update any `nameMap` / alias tables in the API server if they reference these names.
 
 ---
 
 ## 🔵 In CricAPI but NOT in Our Squads
 
-These players appeared in real matches but aren't listed in our squad arrays. May need adding.
+These players appeared in a real IPL 2026 match scorecard but are not in any of our 10 squad arrays.
+If they are legitimate squad members (not just replacements), they should be added.
 
-| CricAPI Name | Action |
+| CricAPI Name | Note |
 |---|---|
-| `AM Ghazanfar` | Check which team and add if needed |
-| `David Payne` | Check which team and add if needed |
+| `AM Ghazanfar` | Mohammad Ghazanfar — Afghanistan spinner, likely GT squad |
+| `David Payne` | England pacer — likely a replacement/uncapped appearance |
 
 ---
 
 ## ✅ Exact Matches (126 players)
+
+These players have appeared in at least one match with exactly matching names. No changes needed.
 
 - `Abdul Samad`
 - `Abhinandan Singh`
@@ -173,7 +210,8 @@ These players appeared in real matches but aren't listed in our squad arrays. Ma
 
 ## ⏳ In Our Squads — Not Yet Appeared in Any Match (117 players)
 
-Names haven't appeared in a scorecard yet. Could be benched, or may have a spelling diff when they play.
+Names haven't appeared in any of the 15 scorecards yet — could be benched players, or their
+name spelling might differ once they do play. Worth re-running this comparison after more matches.
 
 - `Abishek Porel`
 - `Adam Milne`
