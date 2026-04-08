@@ -554,6 +554,8 @@ export default function App(){
   const[seasonLoading,setSeasonLoading]=useState(false);
   const[seasonMsg,setSeasonMsg]=useState("");
   const[seasonPlayerPts,setSeasonPlayerPts]=useState({}); // {playerName: totalPts} for team picker
+  const[backfillLoading,setBackfillLoading]=useState(false);
+  const[backfillMsg,setBackfillMsg]=useState("");
   // Intel tab state — ADIPOLYGON only, not stored in DB
   const[intelData,setIntelData]=useState(null);
   const[intelLoading,setIntelLoading]=useState(false);
@@ -3579,6 +3581,32 @@ Using web search, find and provide ALL of the following in a structured JSON for
         {intelMsg&&<div style={{margin:"6px 14px 0",padding:"7px 12px",background:intelMsg.startsWith("✓")?th.successBg:"rgba(248,113,113,0.07)",
           border:"1px solid "+(intelMsg.startsWith("✓")?th.success+"30":"rgba(248,113,113,0.2)"),
           borderRadius:8,fontSize:11,color:intelMsg.startsWith("✓")?th.success:"#F87171",fontWeight:600,textAlign:"center"}}>{intelMsg}</div>}
+
+        {/* Admin: Backfill season player pts from all IPL 2026 scorecards */}
+        <div style={{margin:"8px 14px 0",padding:"10px 13px",background:th.card2,borderRadius:10,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
+          <div>
+            <div style={{fontSize:11,fontWeight:700,color:th.t1}}>Season Player Points</div>
+            <div style={{fontSize:9,color:th.t3,marginTop:2}}>{Object.keys(seasonPlayerPts).length>0?Object.keys(seasonPlayerPts).length+" players loaded · tap to refresh":"Not loaded yet — tap to backfill from all matches"}</div>
+          </div>
+          <button onClick={async()=>{
+            if(backfillLoading)return;
+            setBackfillLoading(true);setBackfillMsg("");
+            try{
+              const r=await fetch("/api/admin/backfill-season-pts",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include"});
+              const d=await r.json();
+              if(!r.ok)throw new Error(d.error||"Failed");
+              // Reload the pts into state
+              const spr=await fetch("/api/season-player-pts");
+              if(spr.ok){const spd=await spr.json();if(spd?.totals)setSeasonPlayerPts(spd.totals);}
+              setBackfillMsg("✓ "+d.players+" players · "+d.matchesProcessed+" matches");
+            }catch(e){setBackfillMsg("✗ "+(e.message||"error"));}
+            setBackfillLoading(false);
+            setTimeout(()=>setBackfillMsg(""),6000);
+          }} disabled={backfillLoading} style={{background:backfillLoading?"#374151":"rgba(99,102,241,0.12)",border:"1px solid "+(backfillLoading?"#374151":th.accent+"40"),borderRadius:8,padding:"6px 12px",color:backfillLoading?th.t3:th.accent,fontSize:11,cursor:backfillLoading?"default":"pointer",fontWeight:700,flexShrink:0}}>
+            {backfillLoading?"⏳ Running...":"⚡ Backfill"}
+          </button>
+        </div>
+        {backfillMsg&&<div style={{margin:"4px 14px 0",padding:"6px 12px",background:backfillMsg.startsWith("✓")?th.successBg:"rgba(248,113,113,0.07)",border:"1px solid "+(backfillMsg.startsWith("✓")?th.success+"30":"rgba(248,113,113,0.25)"),borderRadius:8,fontSize:10,color:backfillMsg.startsWith("✓")?th.success:"#F87171",fontWeight:600}}>{backfillMsg}</div>}
 
         {!intelData&&!intelLoading&&(
           <div style={{padding:"48px 24px",textAlign:"center"}}>

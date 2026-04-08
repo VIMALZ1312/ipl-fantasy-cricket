@@ -22,4 +22,31 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+
+  // ── Daily backfill: rebuild season_player_pts at 8am IST (2:30am UTC) ──────
+  // Reads only from DB cache (raw_scorecard:* keys) — no CricAPI calls during cron.
+  // Falls back gracefully if any match is missing.
+  function scheduleDailyBackfill() {
+    const now = new Date();
+    const next = new Date();
+    next.setUTCHours(2, 30, 0, 0); // 8am IST = 2:30am UTC
+    if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
+    const delay = next.getTime() - now.getTime();
+    logger.info({ nextRun: next.toISOString() }, "Daily season pts backfill scheduled");
+    setTimeout(async () => {
+      logger.info("Running daily season pts backfill...");
+      try {
+        const r = await fetch(`http://localhost:${port}/api/admin/backfill-season-pts`, {
+          method: "POST", headers: { "Content-Type": "application/json" }
+        });
+        const d: any = await r.json();
+        if (r.ok) logger.info({ players: d.players, matches: d.matchesProcessed }, "Daily backfill complete");
+        else logger.warn({ error: d.error }, "Daily backfill failed");
+      } catch (e: any) {
+        logger.warn({ error: e.message }, "Daily backfill error");
+      }
+      scheduleDailyBackfill(); // schedule next day
+    }, delay);
+  }
+  scheduleDailyBackfill();
 });
