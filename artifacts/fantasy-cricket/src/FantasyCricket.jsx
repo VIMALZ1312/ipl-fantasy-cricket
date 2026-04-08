@@ -2310,13 +2310,21 @@ export default function App(){
         const ptsB=pb&&hasPts?getP(pb.n,teamB.captain,teamB.vc):null;
         const baseA=pa&&hasPts?getBase(pa.n):null;
         const baseB=pb&&hasPts?getBase(pb.n):null;
+        const logA=pa&&hasPts?(calcPts(fuzzyPStats(pa.n)).log||[]).filter(e=>e.l!=="XI"):[];
+        const logB=pb&&hasPts?(calcPts(fuzzyPStats(pb.n)).log||[]).filter(e=>e.l!=="XI"):[];
         const isCapA=pa&&pa.n===teamA.captain,isVCA=pa&&pa.n===teamA.vc;
         const isCapB=pb&&pb.n===teamB.captain,isVCB=pb&&pb.n===teamB.vc;
         const tCA=pa?TC[pa.team]||"#64748b":"transparent";
         const tCB=pb?TC[pb.team]||"#64748b":"transparent";
         const Cap=({c,v})=>c?<span style={{background:th.warn,color:"#000",borderRadius:"50%",width:15,height:15,display:"inline-flex",alignItems:"center",justifyContent:"center",fontSize:7,fontWeight:900,flexShrink:0,lineHeight:1}}>C</span>:v?<span style={{background:"rgba(252,211,77,0.15)",color:th.warn,border:"1px solid "+th.warn+"50",borderRadius:"50%",width:15,height:15,display:"inline-flex",alignItems:"center",justifyContent:"center",fontSize:7,fontWeight:800,flexShrink:0,lineHeight:1}}>VC</span>:null;
+        const hasChips=logA.length>0||logB.length>0;
+        const Chip=({e})=>{
+          const pc=e.p>0?th.success:e.p<0?"#F87171":th.t3;
+          return <span style={{background:e.p>0?"rgba(45,212,191,0.07)":e.p<0?"rgba(248,113,113,0.07)":"rgba(255,255,255,0.04)",border:"1px solid "+(e.p>0?th.success+"25":e.p<0?"rgba(248,113,113,0.25)":th.brd),borderRadius:3,padding:"1px 4px",fontSize:8,fontWeight:700,color:pc,whiteSpace:"nowrap"}}>{e.p>0?"+":""}{e.p} {e.l}</span>;
+        };
         return(
-          <div style={{display:"flex",alignItems:"center",borderBottom:"1px solid "+th.sep,minHeight:54,background:th.card}}>
+          <React.Fragment>
+          <div style={{display:"flex",alignItems:"center",borderBottom:hasChips?"none":"1px solid "+th.sep,minHeight:54,background:th.card}}>
             {/* Left player */}
             <div style={{flex:1,padding:"7px 6px 7px 12px",minWidth:0,borderLeft:"3px solid "+tCA}}>
               {pa&&<>
@@ -2354,6 +2362,19 @@ export default function App(){
               </>}
             </div>
           </div>
+          {/* Breakdown chips row — left side | divider | right side */}
+          {hasChips&&(
+            <div style={{display:"flex",borderBottom:"1px solid "+th.sep,background:th.card}}>
+              <div style={{flex:1,padding:"3px 6px 5px 12px",display:"flex",flexWrap:"wrap",gap:2,borderLeft:"3px solid "+tCA}}>
+                {logA.map((e,j)=><Chip key={j} e={e}/>)}
+              </div>
+              <div style={{width:1,background:th.sep,flexShrink:0}}/>
+              <div style={{flex:1,padding:"3px 12px 5px 6px",display:"flex",flexWrap:"wrap",gap:2,justifyContent:"flex-end",borderRight:"3px solid "+tCB}}>
+                {logB.map((e,j)=><Chip key={j} e={e}/>)}
+              </div>
+            </div>
+          )}
+          </React.Fragment>
         );
       }
 
