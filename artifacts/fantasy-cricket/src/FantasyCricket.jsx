@@ -553,6 +553,11 @@ export default function App(){
   const seasonBuiltRef=useRef(false); // whether we've rebuilt season stats from all leagues this session
   const[seasonLoading,setSeasonLoading]=useState(false);
   const[seasonMsg,setSeasonMsg]=useState("");
+  // Intel tab state — ADIPOLYGON only, not stored in DB
+  const[intelData,setIntelData]=useState(null);
+  const[intelLoading,setIntelLoading]=useState(false);
+  const[intelMsg,setIntelMsg]=useState("");
+  const[intelMatch,setIntelMatch]=useState(null); // which match was last fetched
 
   /* ── Boot loader: restore all persisted state on startup ── */
   useEffect(()=>{
@@ -1585,6 +1590,7 @@ export default function App(){
         {icon:"🏆",label:"League",badge:!league?"new":null},
         {icon:"📊",label:"Standings",badge:myRank>0?"#"+myRank:null},
         {icon:diagMode?"🔬":"📈",label:diagMode?"Diag":"Season",badge:nPlayers>0?nPlayers+"p":null},
+        ...(loggedInUser==="ADIPOLYGON"?[{icon:"🕵️",label:"Intel",badge:intelData?"✓":null}]:[]),
       ].map(({icon,label,badge},i)=>{
         const on=tab===i;
         return(
@@ -3412,6 +3418,172 @@ export default function App(){
     );
   }
 
+  /* ── INTEL TAB (ADIPOLYGON ONLY) ── */
+  function renderIntelTab(){
+    if(loggedInUser!=="ADIPOLYGON")return null;
+    const matchLabel=match?(match.t1+" vs "+match.t2+" · "+match.d):"No match selected";
+
+    async function fetchIntel(){
+      if(intelLoading)return;
+      if(!match){setIntelMsg("Select a match in the Team tab first.");return;}
+      setIntelLoading(true);setIntelMsg("");
+      try{
+        // Step 1: get toss/XI from CricAPI matchinfo (cached in server)
+        let tossInfo="";let xiInfo2="";
+        try{
+          const mr=await fetch("/api/cricapi/matchinfo?t1="+encodeURIComponent(match.t1)+"&t2="+encodeURIComponent(match.t2)+"&mid="+match.m);
+          if(mr.ok){
+            const md=await mr.json();
+            if(md.tossWinner)tossInfo=md.tossWinner+" chose to "+md.tossChoice;
+            if(md.players&&Object.keys(md.players).length>0){
+              xiInfo2=Object.entries(md.players).map(([team,players])=>
+                team+": "+players.map(p=>p.name).join(", ")
+              ).join(" | ");
+            }
+          }
+        }catch{}
+
+        // Step 2: single Anthropic call with web_search for all 7 sections
+        const venue=match.v||"";
+        const prompt=`You are a cricket intelligence analyst. Research and provide a match preview for ${match.t1} vs ${match.t2} at ${venue} on ${match.d} for IPL 2026.
+
+${tossInfo?"Toss result: "+tossInfo:""}
+${xiInfo2?"Playing XI from scorecard: "+xiInfo2:""}
+
+Using web search, find and provide ALL of the following in a structured JSON format. Return ONLY valid JSON, no markdown:
+
+{
+  "pitchReport": "2-3 sentence summary of current pitch conditions",
+  "toss": "${tossInfo||"Search for toss result if available"}",
+  "playingXI": {
+    "${match.t1}": ["player1","player2",...],
+    "${match.t2}": ["player1","player2",...]
+  },
+  "pitchCharacteristics": "soil type, typical behavior, spin vs pace, dew factor",
+  "lastMatchAtVenue": "last IPL match at ${venue}: teams, scores, result, key performers",
+  "playerMatchups": "3-4 key head-to-head battles to watch today",
+  "weather": "temperature, humidity, rain chance, dew forecast for match time"
+}`;
+
+        const r=await fetch("/api/messages",{
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({
+            model:"claude-sonnet-4-20250514",
+            max_tokens:2000,
+            tools:[{type:"web_search_20250305",name:"web_search"}],
+            messages:[{role:"user",content:prompt}]
+          })
+        });
+        if(!r.ok)throw new Error("API error "+r.status);
+        const resp=await r.json();
+
+        // Extract text blocks (Claude's final response after web search)
+        const text=resp.content
+          .filter(b=>b.type==="text")
+          .map(b=>b.text)
+          .join("");
+
+        // Parse JSON from response
+        const clean=text.replace(/```json|```/g,"").trim();
+        const start=clean.indexOf("{");
+        const end=clean.lastIndexOf("}");
+        if(start===-1||end===-1)throw new Error("Could not parse response");
+        const data=JSON.parse(clean.slice(start,end+1));
+        setIntelData(data);
+        setIntelMatch(matchLabel);
+        setIntelMsg("✓ Fetched");
+        setTimeout(()=>setIntelMsg(""),3000);
+      }catch(e){
+        setIntelMsg("Fetch failed: "+e.message);
+      }
+      setIntelLoading(false);
+    }
+
+    const Section=({title,icon,children})=>(
+      <div style={{margin:"8px 14px 0",borderRadius:12,border:"1px solid "+th.brd,overflow:"hidden"}}>
+        <div style={{background:th.card2,padding:"8px 12px",borderBottom:"1px solid "+th.sep,display:"flex",alignItems:"center",gap:6}}>
+          <span style={{fontSize:13}}>{icon}</span>
+          <span style={{fontSize:10,fontWeight:700,color:th.t2,textTransform:"uppercase",letterSpacing:"0.5px"}}>{title}</span>
+        </div>
+        <div style={{padding:"10px 12px",background:th.card,fontSize:12,color:th.t1,lineHeight:1.6}}>{children}</div>
+      </div>
+    );
+
+    return(
+      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:80}}>
+        {s.hdr("Match Intel","ADIPOLYGON · Private",null,s.nightBtn())}
+
+        {/* Match label + fetch button */}
+        <div style={{margin:"8px 14px 0",padding:"10px 13px",background:th.card2,borderRadius:10,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
+          <div>
+            <div style={{fontSize:9,color:th.t3,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.5px"}}>Match</div>
+            <div style={{fontSize:12,fontWeight:700,color:th.t1}}>{matchLabel}</div>
+            {intelMatch&&intelMatch!==matchLabel&&<div style={{fontSize:9,color:th.warn,marginTop:2}}>⚠ Data from: {intelMatch}</div>}
+          </div>
+          <button onClick={fetchIntel} disabled={intelLoading}
+            style={{background:intelLoading?"#374151":th.successBg,border:"1px solid "+(intelLoading?"#374151":th.success+"40"),
+              borderRadius:8,padding:"7px 14px",color:intelLoading?th.t3:th.success,
+              fontSize:12,cursor:intelLoading?"default":"pointer",fontWeight:700,flexShrink:0}}>
+            {intelLoading?"⏳ Fetching...":"⚡ Fetch Intel"}
+          </button>
+        </div>
+
+        {intelMsg&&<div style={{margin:"6px 14px 0",padding:"7px 12px",background:intelMsg.startsWith("✓")?th.successBg:"rgba(248,113,113,0.07)",
+          border:"1px solid "+(intelMsg.startsWith("✓")?th.success+"30":"rgba(248,113,113,0.2)"),
+          borderRadius:8,fontSize:11,color:intelMsg.startsWith("✓")?th.success:"#F87171",fontWeight:600,textAlign:"center"}}>{intelMsg}</div>}
+
+        {!intelData&&!intelLoading&&(
+          <div style={{padding:"48px 24px",textAlign:"center"}}>
+            <div style={{fontSize:40,marginBottom:12}}>🕵️</div>
+            <div style={{fontSize:14,fontWeight:700,color:th.t1,marginBottom:6}}>Match Intelligence</div>
+            <div style={{fontSize:12,color:th.t2}}>Tap ⚡ Fetch Intel to get pitch report, toss, playing XI, weather and player matchups.</div>
+          </div>
+        )}
+
+        {intelData&&<>
+          <Section title="Pitch Report" icon="🏟">
+            {intelData.pitchReport||"Not available"}
+          </Section>
+
+          <Section title="Toss & Decision" icon="🪙">
+            {intelData.toss||"Not yet decided"}
+          </Section>
+
+          <Section title="Playing XI" icon="🏏">
+            {intelData.playingXI&&Object.entries(intelData.playingXI).map(([team,players])=>(
+              <div key={team} style={{marginBottom:8}}>
+                <div style={{fontSize:10,fontWeight:700,color:th.accent,marginBottom:4}}>{team}</div>
+                <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
+                  {(Array.isArray(players)?players:[]).map((p,i)=>(
+                    <span key={i} style={{background:th.card2,border:"1px solid "+th.brd,borderRadius:5,
+                      padding:"2px 7px",fontSize:11,color:th.t1}}>{p}</span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </Section>
+
+          <Section title="Pitch Characteristics" icon="🌱">
+            {intelData.pitchCharacteristics||"Not available"}
+          </Section>
+
+          <Section title="Last Match at Venue" icon="📋">
+            {intelData.lastMatchAtVenue||"Not available"}
+          </Section>
+
+          <Section title="Key Player Matchups" icon="⚔️">
+            {intelData.playerMatchups||"Not available"}
+          </Section>
+
+          <Section title="Weather Forecast" icon="🌤">
+            {intelData.weather||"Not available"}
+          </Section>
+        </>}
+      </div>
+    );
+  }
+
   /* ── FINAL RENDER ── */
   return(
     <div style={{...FONT,minHeight:"100vh",background:th.bg,color:th.t1}}>
@@ -3421,6 +3593,7 @@ export default function App(){
       {tab===1&&renderLeagueTab()}
       {tab===2&&renderStandingsTab()}
       {tab===3&&(diagMode?renderDiagPanel():renderSeasonTab())}
+      {tab===4&&loggedInUser==="ADIPOLYGON"&&renderIntelTab()}
       {TAB_BAR}
     </div>
   );
