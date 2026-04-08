@@ -733,121 +733,35 @@ router.get("/cricapi/matchinfo", async (req, res) => {
   }
 });
 
-// ── Admin: backfill season player pts from all IPL 2026 scorecards ───────────
-// Runs entirely server-side — uses production DB and CricAPI key.
-// ADIPOLYGON-only trigger from the app. Safe to run multiple times (idempotent).
-router.post("/admin/backfill-season-pts", async (req, res) => {
-  if (!KEY) { res.status(500).json({ error: "CRICAPI_KEY not set" }); return; }
+export default router;
+
+// ── GET /cricapi/namecheck — scan all raw scorecards, return unique player names ──
+// Used by Intel tab (ADIPOLYGON only) to detect squad name mismatches vs CricAPI
+router.get("/cricapi/namecheck", async (_req, res) => {
   try {
-    // ── calcPts: same engine as frontend ───────────────────────────────────
-    function calcPts(s: any): number {
-      if (!s) return 0;
-      let pts = 0;
-      const runs = s.r ?? 0, balls = s.b ?? 0;
-      const fours = s["4s"] ?? 0, sixes = s["6s"] ?? 0;
-      const isOut = s.out ?? false, sr = s.sr ?? null;
-      const wickets = s.w ?? 0, overs = s.ov ?? 0;
-      const eco = s.eco ?? null, maidens = s.m ?? 0, lbw = s.lb ?? 0;
-      const catches = s.ct ?? 0, stump = s.st ?? 0;
-      pts += 4; // Playing XI
-      const didBat = runs > 0 || balls > 0;
-      if (didBat) {
-        pts += runs + fours * 4 + sixes * 6;
-        pts += runs >= 100 ? 16 : runs >= 75 ? 12 : runs >= 50 ? 8 : runs >= 25 ? 4 : 0;
-        if (runs === 0 && isOut) pts -= 2;
-        const useSR = balls >= 10 ? (sr ?? (balls > 0 ? runs / balls * 100 : 0)) : null;
-        if (useSR !== null) pts += useSR >= 170 ? 6 : useSR > 150 ? 4 : useSR >= 130 ? 2 : useSR < 50 ? -6 : useSR < 60 ? -4 : useSR < 70 ? -2 : 0;
+    // Fetch all raw_scorecard keys from DB
+    const { rows } = await pool.query(
+      "SELECT key, data FROM ipl_store WHERE key LIKE 'raw_scorecard:%' ORDER BY key"
+    );
+
+    // Collect all unique player names across all scorecards
+    const playerMap: Record<string, string[]> = {}; // name → [matchId, matchId...]
+    for (const row of rows) {
+      const matchId = row.key.replace("raw_scorecard:", "");
+      const players: Record<string, any> = row.data?.players || {};
+      for (const name of Object.keys(players)) {
+        if (!playerMap[name]) playerMap[name] = [];
+        playerMap[name].push(matchId);
       }
-      if (wickets > 0 || overs > 0) {
-        pts += wickets * 30 + lbw * 8 + maidens * 12;
-        pts += wickets >= 5 ? 12 : wickets >= 4 ? 8 : wickets >= 3 ? 4 : 0;
-        if (eco !== null) pts += eco < 5 ? 6 : eco < 6 ? 4 : eco <= 7 ? 2 : eco > 12 ? -6 : eco > 11 ? -4 : eco >= 10 ? -2 : 0;
-      }
-      pts += catches * 8 + (catches >= 3 ? 4 : 0) + stump * 12;
-      return pts;
     }
 
-    // ── Parse scorecard innings ─────────────────────────────────────────────
-    function parseScorecard(scorecard: any[]): Record<string, any> {
-      const players: Record<string, any> = {};
-      for (const inn of (scorecard || [])) {
-        for (const b of (inn.batting || [])) {
-          const name: string = b.batsman?.name || ""; if (!name) continue;
-          const dis = (b.dismissal || "").toLowerCase();
-          const ex = players[name] || {};
-          players[name] = { ...ex, r: b.r ?? 0, b: b.b ?? 0, "4s": b["4s"] ?? 0, "6s": b["6s"] ?? 0, sr: b.sr ?? 0, out: dis && dis !== "not out" && dis !== "", ov: ex.ov ?? 0, w: ex.w ?? 0, eco: ex.eco ?? 0, m: ex.m ?? 0, lb: ex.lb ?? 0, ct: ex.ct ?? 0, st: ex.st ?? 0 };
-          if ((dis === "lbw" || dis === "bowled") && b.bowler?.name) { const bn = b.bowler.name; const bp = players[bn] || {}; players[bn] = { ...bp, lb: (bp.lb || 0) + 1 }; }
-          if (dis.includes("catch") && b.catcher?.name) { const fn = b.catcher.name; const fp = players[fn] || {}; players[fn] = { ...fp, ct: (fp.ct || 0) + 1 }; }
-          if (dis.includes("stump") && b.catcher?.name) { const fn = b.catcher.name; const fp = players[fn] || {}; players[fn] = { ...fp, st: (fp.st || 0) + 1 }; }
-        }
-        for (const bw of (inn.bowling || [])) {
-          const name: string = bw.bowler?.name || ""; if (!name) continue;
-          const ex = players[name] || {};
-          players[name] = { ...ex, ov: bw.o ?? 0, w: bw.w ?? 0, eco: bw.eco ?? 0, m: bw.m ?? 0, r: ex.r ?? 0, b: ex.b ?? 0, "4s": ex["4s"] ?? 0, "6s": ex["6s"] ?? 0, sr: ex.sr ?? 0, out: ex.out ?? false, lb: ex.lb ?? 0, ct: ex.ct ?? 0, st: ex.st ?? 0 };
-        }
-      }
-      return players;
-    }
-
-    const totals: Record<string, number> = {};
-    let matchesProcessed = 0;
-    const log: string[] = [];
-
-    // ── Step 1: Find IPL 2026 series ────────────────────────────────────────
-    const sRes = await fetch(`${BASE}/series?apikey=${KEY}&search=Indian+Premier+League+2026`);
-    const sData: any = await sRes.json();
-    const iplSeries = (sData.data || []).find((s: any) => (s.name || "").toLowerCase().includes("indian premier"));
-    if (!iplSeries) { res.status(404).json({ error: "IPL 2026 series not found" }); return; }
-    log.push(`Series: ${iplSeries.name} (${iplSeries.id})`);
-    await new Promise(r => setTimeout(r, 500));
-
-    // ── Step 2: Get match list ───────────────────────────────────────────────
-    const iRes = await fetch(`${BASE}/series_info?apikey=${KEY}&id=${iplSeries.id}`);
-    const iData: any = await iRes.json();
-    const matchList: any[] = (iData.data?.matchList || []);
-    log.push(`Matches in series: ${matchList.length}`);
-    await new Promise(r => setTimeout(r, 500));
-
-    // ── Step 3: Per match — check DB cache first, then fetch from CricAPI ───
-    for (const match of matchList) {
-      const matchId = match.id;
-      let players: Record<string, any> | null = null;
-
-      // Check DB cache
-      const cached: any = await dbGet(`raw_scorecard:${matchId}`);
-      if (cached?.players && Object.keys(cached.players).length > 0) {
-        players = cached.players;
-        log.push(`[cache] ${match.name}`);
-      } else {
-        await new Promise(r => setTimeout(r, 600));
-        const scRes = await fetch(`${BASE}/match_scorecard?apikey=${KEY}&id=${matchId}`);
-        const scData: any = await scRes.json();
-        if (scData.status !== "success") { log.push(`[skip] ${match.name} (${scData.status})`); continue; }
-        const scorecard = scData.data?.scorecard || [];
-        if (!scorecard.length) { log.push(`[skip] ${match.name} (no scorecard)`); continue; }
-        players = parseScorecard(scorecard);
-        // Cache to DB
-        await dbSet(`raw_scorecard:${matchId}`, { players, matchStatus: "Complete", savedAt: Date.now() });
-        log.push(`[fetch] ${match.name} → ${Object.keys(players).length} players`);
-      }
-
-      for (const [name, stats] of Object.entries(players!)) {
-        if (!name) continue;
-        totals[name] = (totals[name] || 0) + calcPts(stats);
-      }
-      matchesProcessed++;
-    }
-
-    // ── Step 4: Store totals ─────────────────────────────────────────────────
-    await dbSet("season_player_pts:IPL2026", { totals, matchesProcessed, updatedAt: Date.now() });
-    const top5 = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, p]) => `${n}: ${p}pts`);
-    log.push(`Stored ${Object.keys(totals).length} players across ${matchesProcessed} matches`);
-    log.push(`Top 5: ${top5.join(" | ")}`);
-
-    res.json({ ok: true, matchesProcessed, players: Object.keys(totals).length, log });
+    const uniqueNames = Object.keys(playerMap).sort();
+    res.json({
+      total: uniqueNames.length,
+      matchesScanned: rows.length,
+      players: playerMap, // { playerName: [matchId1, matchId2] }
+    });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
   }
 });
-
-export default router;

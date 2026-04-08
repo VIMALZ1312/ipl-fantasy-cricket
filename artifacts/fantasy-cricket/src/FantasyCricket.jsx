@@ -12,16 +12,16 @@ const TH={
 /* ── SQUADS ── */
 const P=(n,r,c,os=false)=>({n,r,c,os});
 const SQUADS={
-  RCB:[P("Phil Salt","WK",9.5,true),P("Jitesh Sharma","WK",8.0),P("Jordan Cox","WK",7.5,true),P("Virat Kohli","BAT",10.5),P("Rajat Patidar","BAT",9.5),P("Devdutt Padikkal","BAT",8.5),P("Venkatesh Iyer","BAT",8.5),P("Jacob Bethell","AR",8.5,true),P("Tim David","AR",9.5,true),P("Krunal Pandya","AR",9.0),P("Romario Shepherd","AR",8.5,true),P("Swapnil Singh","AR",7.0),P("Mangesh Yadav","AR",7.0),P("Vicky Ostwal","AR",7.0),P("Satvik Deswal","AR",6.5),P("Vihaan Malhotra","AR",6.5),P("Kanishk Chouhan","AR",6.5),P("Josh Hazlewood","BWL",9.5,true),P("Bhuvneshwar Kumar","BWL",8.5),P("Nuwan Thushara","BWL",8.0,true),P("Suyash Sharma","BWL",7.5),P("Yash Dayal","BWL",7.5),P("Rasikh Dar","BWL",7.0),P("Jacob Duffy","BWL",7.0,true),P("Abhinandan Singh","BWL",6.5)],
+  RCB:[P("Philip Salt","WK",9.5,true),P("Jitesh Sharma","WK",8.0),P("Jordan Cox","WK",7.5,true),P("Virat Kohli","BAT",10.5),P("Rajat Patidar","BAT",9.5),P("Devdutt Padikkal","BAT",8.5),P("Venkatesh Iyer","BAT",8.5),P("Jacob Bethell","AR",8.5,true),P("Tim David","AR",9.5,true),P("Krunal Pandya","AR",9.0),P("Romario Shepherd","AR",8.5,true),P("Swapnil Singh","AR",7.0),P("Mangesh Yadav","AR",7.0),P("Vicky Ostwal","AR",7.0),P("Satvik Deswal","AR",6.5),P("Vihaan Malhotra","AR",6.5),P("Kanishk Chouhan","AR",6.5),P("Josh Hazlewood","BWL",9.5,true),P("Bhuvneshwar Kumar","BWL",8.5),P("Nuwan Thushara","BWL",8.0,true),P("Suyash Sharma","BWL",7.5),P("Yash Dayal","BWL",7.5),P("Rasikh Dar","BWL",7.0),P("Jacob Duffy","BWL",7.0,true),P("Abhinandan Singh","BWL",6.5)],
   SRH:[P("Ishan Kishan","WK",9.5),P("Heinrich Klaasen","WK",9.5,true),P("Salil Arora","WK",7.0),P("Travis Head","BAT",10.5,true),P("Abhishek Sharma","BAT",9.5),P("Aniket Verma","BAT",7.5),P("Smaran Ravichandran","BAT",7.0),P("Nitish Kumar Reddy","AR",9.0),P("Pat Cummins","AR",10.0,true),P("Liam Livingstone","AR",9.0,true),P("Jack Edwards","AR",7.5,true),P("Harshal Patel","AR",8.5),P("Harsh Dubey","AR",8.0),P("Brydon Carse","AR",8.0,true),P("Kamindu Mendis","AR",8.0,true),P("Shivang Kumar","AR",6.5),P("Krains Fuletra","AR",6.0),P("Shivam Mavi","BWL",8.0),P("Jaydev Unadkat","BWL",7.5),P("Zeeshan Ansari","BWL",7.0),P("Onkar Tarmale","BWL",6.5),P("Eshan Malinga","BWL",6.5,true),P("Sakib Hussain","BWL",6.5),P("Amit Kumar","BWL",6.0),P("Praful Hinge","BWL",6.0)],
   MI:[P("Quinton de Kock","WK",9.5,true),P("Ryan Rickelton","WK",8.5,true),P("Robin Minz","WK",7.0),P("Rohit Sharma","BAT",10.0),P("Suryakumar Yadav","BAT",10.5),P("Tilak Varma","BAT",9.5),P("Sherfane Rutherford","BAT",8.5,true),P("Danish Malewar","BAT",6.5),P("Hardik Pandya","AR",10.0),P("Mitchell Santner","AR",8.5,true),P("Will Jacks","AR",8.5,true),P("Naman Dhir","AR",7.5),P("Corbin Bosch","AR",7.5,true),P("Raj Angad Bawa","AR",7.5),P("Atharva Ankolekar","AR",7.5),P("Shardul Thakur","AR",8.0),P("Mayank Rawat","AR",7.5),P("Jasprit Bumrah","BWL",10.5),P("Trent Boult","BWL",9.5,true),P("Deepak Chahar","BWL",8.5),P("Mayank Markande","BWL",7.0),P("Ashwani Kumar","BWL",6.5),P("Mohammad Izhar","BWL",6.5),P("Raghu Sharma","BWL",6.5)],
-  KKR:[P("Finn Allen","WK",9.0,true),P("Tim Seifert","WK",8.5,true),P("Tejasvi Dahiya","WK",7.0),P("Ajinkya Rahane","BAT",8.0),P("Angkrish Raghuvanshi","BAT",8.0),P("Rinku Singh","BAT",9.0),P("Rahul Tripathi","BAT",8.0),P("Manish Pandey","BAT",7.5),P("Rovman Powell","BAT",8.5,true),P("Cameron Green","AR",10.0,true),P("Sunil Narine","AR",10.5,true),P("Ramandeep Singh","AR",8.0),P("Anukul Roy","AR",7.5),P("Rachin Ravindra","AR",8.5,true),P("Sarthak Ranjan","AR",6.5),P("Daksh Kamra","AR",6.5),P("Varun Chakravarthy","BWL",9.5),P("Harshit Rana","BWL",8.5),P("Vaibhav Arora","BWL",8.0),P("Matheesha Pathirana","BWL",9.0,true),P("Akash Deep","BWL",8.5),P("Blessing Muzarabani","BWL",7.5,true),P("Umran Malik","BWL",7.5),P("Kartik Tyagi","BWL",7.0),P("Prashant Solanki","BWL",6.5)],
+  KKR:[P("Finn Allen","WK",9.0,true),P("Tim Seifert","WK",8.5,true),P("Tejasvi Dahiya","WK",7.0),P("Ajinkya Rahane","BAT",8.0),P("Angkrish Raghuvanshi","BAT",8.0),P("Rinku Singh","BAT",9.0),P("Rahul Tripathi","BAT",8.0),P("Manish Pandey","BAT",7.5),P("Rovman Powell","BAT",8.5,true),P("Cameron Green","AR",10.0,true),P("Sunil Narine","AR",10.5,true),P("Ramandeep Singh","AR",8.0),P("Anukul Roy","AR",7.5),P("Rachin Ravindra","AR",8.5,true),P("Sarthak Ranjan","AR",6.5),P("Daksh Kamra","AR",6.5),P("Varun Chakaravarthy","BWL",9.5),P("Harshit Rana","BWL",8.5),P("Vaibhav Arora","BWL",8.0),P("Matheesha Pathirana","BWL",9.0,true),P("Akash Deep","BWL",8.5),P("Blessing Muzarabani","BWL",7.5,true),P("Umran Malik","BWL",7.5),P("Kartik Tyagi","BWL",7.0),P("Prashant Solanki","BWL",6.5)],
   CSK:[P("MS Dhoni","WK",10.5),P("Sanju Samson","WK",10.0),P("Kartik Sharma","WK",8.0),P("Urvil Patel","WK",7.5),P("Ruturaj Gaikwad","BAT",9.5),P("Ayush Mhatre","BAT",8.5),P("Dewald Brevis","BAT",9.0,true),P("Sarfaraz Khan","BAT",8.5),P("Matthew Short","AR",8.0,true),P("Shivam Dube","AR",9.0),P("Prashant Veer","AR",8.0),P("Jamie Overton","AR",8.0,true),P("Akeal Hosein","AR",8.0,true),P("Ramakrishna Ghosh","AR",7.5),P("Aman Khan","AR",7.0),P("Zak Foulkes","AR",7.5,true),P("Anshul Kamboj","AR",8.0),P("Khaleel Ahmed","BWL",8.5),P("Nathan Ellis","BWL",8.5,true),P("Noor Ahmad","BWL",9.0,true),P("Matt Henry","BWL",8.5,true),P("Mukesh Choudhary","BWL",7.5),P("Shreyas Gopal","BWL",7.5),P("Gurjapneet Singh","BWL",6.5),P("Rahul Chahar","BWL",8.0)],
-  RR:[P("Dhruv Jurel","WK",8.5),P("Donovan Ferreira","WK",8.0,true),P("Lhuan-dre Pretorius","WK",7.5,true),P("Yashasvi Jaiswal","BAT",10.5),P("Riyan Parag","BAT",9.5),P("Vaibhav Suryavanshi","BAT",8.0),P("Shimron Hetmyer","BAT",8.5,true),P("Shubham Dubey","BAT",7.5),P("Ravi Singh","BAT",6.5),P("Aman Rao Perala","BAT",6.5),P("Ravindra Jadeja","AR",10.5),P("Sam Curran","AR",9.0,true),P("Ravi Bishnoi","AR",8.5),P("Yudhvir Singh Charak","AR",7.5),P("Jofra Archer","BWL",10.0,true),P("Tushar Deshpande","BWL",8.0),P("Sandeep Sharma","BWL",8.0),P("Adam Milne","BWL",7.5,true),P("Nandre Burger","BWL",7.5,true),P("Kwena Maphaka","BWL",7.5,true),P("Vignesh Puthur","BWL",7.0),P("Sushant Mishra","BWL",6.5),P("Kuldeep Sen","BWL",6.5),P("Brijesh Sharma","BWL",6.5),P("Yash Raj Punia","BWL",6.5)],
+  RR:[P("Dhruv Jurel","WK",8.5),P("Donovan Ferreira","WK",8.0,true),P("Lhuan-dre Pretorius","WK",7.5,true),P("Yashasvi Jaiswal","BAT",10.5),P("Riyan Parag","BAT",9.5),P("Vaibhav Sooryavanshi","BAT",8.0),P("Shimron Hetmyer","BAT",8.5,true),P("Shubham Dubey","BAT",7.5),P("Ravi Singh","BAT",6.5),P("Aman Rao Perala","BAT",6.5),P("Ravindra Jadeja","AR",10.5),P("Sam Curran","AR",9.0,true),P("Ravi Bishnoi","AR",8.5),P("Yudhvir Singh Charak","AR",7.5),P("Jofra Archer","BWL",10.0,true),P("Tushar Deshpande","BWL",8.0),P("Sandeep Sharma","BWL",8.0),P("Adam Milne","BWL",7.5,true),P("Nandre Burger","BWL",7.5,true),P("Kwena Maphaka","BWL",7.5,true),P("Vignesh Puthur","BWL",7.0),P("Sushant Mishra","BWL",6.5),P("Kuldeep Sen","BWL",6.5),P("Brijesh Sharma","BWL",6.5),P("Yash Raj Punia","BWL",6.5)],
   GT:[P("Jos Buttler","WK",10.0,true),P("Anuj Rawat","WK",7.5),P("Kumar Kushagra","WK",7.5),P("Tom Banton","WK",7.5,true),P("Shubman Gill","BAT",10.5),P("Sai Sudharsan","BAT",9.5),P("Shahrukh Khan","BAT",8.0),P("Glenn Phillips","BAT",8.5,true),P("Rashid Khan","AR",10.5,true),P("Washington Sundar","AR",9.0),P("Rahul Tewatia","AR",8.5),P("Jason Holder","AR",8.5,true),P("Nishant Sindhu","AR",7.5),P("Manav Suthar","AR",7.5),P("Jayant Yadav","AR",7.5),P("Sai Kishore","AR",7.5),P("Mohd Arshad Khan","AR",7.0),P("Kagiso Rabada","BWL",10.5,true),P("Mohammed Siraj","BWL",9.5),P("Prasidh Krishna","BWL",8.5),P("Luke Wood","BWL",8.0,true),P("Gurnoor Brar","BWL",8.0),P("Ishant Sharma","BWL",7.5),P("Ashok Sharma","BWL",7.0),P("Prithvi Raj Yarra","BWL",6.5)],
   PBKS:[P("Prabhsimran Singh","WK",9.0),P("Vishnu Vinod","WK",7.5),P("Shreyas Iyer","BAT",10.0),P("Priyansh Arya","BAT",8.5),P("Nehal Wadhera","BAT",8.0),P("Harnoor Pannu","BAT",7.5),P("Musheer Khan","BAT",7.5),P("Suryansh Shedge","BAT",7.0),P("Shashank Singh","BAT",8.5),P("Pyla Avinash","BAT",6.5),P("Marcus Stoinis","AR",9.0,true),P("Azmatullah Omarzai","AR",8.5,true),P("Marco Jansen","AR",8.5,true),P("Cooper Connolly","AR",8.0,true),P("Mitch Owen","AR",7.5,true),P("Harpreet Brar","AR",7.5),P("Ben Dwarshuis","AR",7.5,true),P("Arshdeep Singh","BWL",10.0),P("Yuzvendra Chahal","BWL",9.5),P("Lockie Ferguson","BWL",8.5,true),P("Xavier Bartlett","BWL",8.0,true),P("Vijaykumar Vyshak","BWL",7.5),P("Yash Thakur","BWL",7.0),P("Pravin Dubey","BWL",6.5),P("Vishal Nishad","BWL",6.5)],
   DC:[P("KL Rahul","WK",9.5),P("Abishek Porel","WK",8.0),P("Ben Duckett","WK",8.5,true),P("Tristan Stubbs","BAT",8.0,true),P("Karun Nair","BAT",8.5),P("David Miller","BAT",9.0,true),P("Pathum Nissanka","BAT",8.5,true),P("Prithvi Shaw","BAT",8.0),P("Nitish Rana","AR",8.0),P("Sahil Parakh","BAT",7.0),P("Axar Patel","AR",10.0),P("Sameer Rizvi","AR",8.0),P("Ashutosh Sharma","AR",8.0),P("Vipraj Nigam","AR",7.5),P("Ajay Mandal","AR",7.0),P("Tripurana Vijay","AR",6.5),P("Madhav Tiwari","AR",6.5),P("Auqib Dar","AR",7.5),P("Kuldeep Yadav","BWL",9.5),P("Mitchell Starc","BWL",9.5,true),P("T Natarajan","BWL",8.5),P("Lungi Ngidi","BWL",8.5,true),P("Kyle Jamieson","BWL",8.5,true),P("Mukesh Kumar","BWL",8.0),P("Dushmantha Chameera","BWL",8.0,true)],
-  LSG:[P("Rishabh Pant","WK",10.0),P("Nicholas Pooran","WK",9.5,true),P("Josh Inglis","WK",8.5,true),P("Mukul Choudhary","WK",7.0),P("Akshat Raghuwanshi","BAT",7.0),P("Matthew Breetzke","BAT",7.5,true),P("Aiden Markram","BAT",9.0,true),P("Ayush Badoni","BAT",8.0),P("Abdul Samad","BAT",8.0),P("Himmat Singh","BAT",7.0),P("Mitchell Marsh","AR",9.5,true),P("Wanindu Hasaranga","AR",9.0,true),P("Shahbaz Ahmed","AR",8.0),P("Arshin Kulkarni","AR",7.5),P("Digvesh Singh","AR",7.5),P("Mohammad Shami","BWL",9.5),P("Mayank Yadav","BWL",8.5),P("Avesh Khan","BWL",8.5),P("Mohsin Khan","BWL",8.0),P("Anrich Nortje","BWL",8.5,true),P("Arjun Tendulkar","BWL",7.0),P("Naman Tiwari","BWL",7.0),P("M Siddharth","BWL",7.0),P("Akash Singh","BWL",6.5),P("Prince Yadav","BWL",6.5)],
+  LSG:[P("Rishabh Pant","WK",10.0),P("Nicholas Pooran","WK",9.5,true),P("Josh Inglis","WK",8.5,true),P("Mukul Choudhary","WK",7.0),P("Akshat Raghuwanshi","BAT",7.0),P("Matthew Breetzke","BAT",7.5,true),P("Aiden Markram","BAT",9.0,true),P("Ayush Badoni","BAT",8.0),P("Abdul Samad","BAT",8.0),P("Himmat Singh","BAT",7.0),P("Mitchell Marsh","AR",9.5,true),P("Wanindu Hasaranga","AR",9.0,true),P("Shahbaz Ahmed","AR",8.0),P("Arshin Kulkarni","AR",7.5),P("Digvesh Singh Rathi","AR",7.5),P("Mohammed Shami","BWL",9.5),P("Mayank Yadav","BWL",8.5),P("Avesh Khan","BWL",8.5),P("Mohsin Khan","BWL",8.0),P("Anrich Nortje","BWL",8.5,true),P("Arjun Tendulkar","BWL",7.0),P("Naman Tiwari","BWL",7.0),P("Manimaran Siddharth","BWL",7.0),P("Akash Singh","BWL",6.5),P("Prince Yadav","BWL",6.5)],
 };
 
 /* ── SCHEDULE ── */
@@ -559,6 +559,8 @@ export default function App(){
   const[intelLoading,setIntelLoading]=useState(false);
   const[intelMsg,setIntelMsg]=useState("");
   const[intelMatch,setIntelMatch]=useState(null); // which match was last fetched
+  const[nameCheckData,setNameCheckData]=useState(null);
+  const[nameCheckLoading,setNameCheckLoading]=useState(false);
 
   /* ── Boot loader: restore all persisted state on startup ── */
   useEffect(()=>{
@@ -3646,6 +3648,64 @@ Using web search, find and provide ALL of the following in a structured JSON for
             {intelData.weather||"Not available"}
           </Section>
         </>}
+
+        {/* ── Name Check section ── */}
+        <div style={{margin:"12px 14px 0",borderRadius:12,border:"1px solid "+th.brd,overflow:"hidden"}}>
+          <div style={{background:th.card2,padding:"8px 12px",borderBottom:"1px solid "+th.sep,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+            <div style={{display:"flex",alignItems:"center",gap:6}}>
+              <span style={{fontSize:13}}>🔍</span>
+              <span style={{fontSize:10,fontWeight:700,color:th.t2,textTransform:"uppercase",letterSpacing:"0.5px"}}>Squad Name Check</span>
+            </div>
+            <button onClick={async()=>{
+              setNameCheckLoading(true);
+              try{
+                const r=await fetch("/api/cricapi/namecheck");
+                if(!r.ok)throw new Error("Server error "+r.status);
+                const data=await r.json();
+                // Compare CricAPI names against SQUADS
+                const squadNames=new Set(Object.values(SQUADS).flat().map(p=>p.n));
+                const cricNames=Object.keys(data.players||{});
+                const inCricNotSquad=cricNames.filter(n=>!squadNames.has(n));
+                const matchedCount=cricNames.filter(n=>squadNames.has(n)).length;
+                setNameCheckData({
+                  scanned:data.matchesScanned,
+                  total:data.total,
+                  matched:matchedCount,
+                  mismatches:inCricNotSquad,
+                  playerMap:data.players,
+                });
+              }catch(e){setNameCheckData({error:e.message});}
+              setNameCheckLoading(false);
+            }} disabled={nameCheckLoading}
+              style={{background:nameCheckLoading?"#374151":"rgba(99,102,241,0.12)",border:"1px solid "+(nameCheckLoading?"#374151":"rgba(99,102,241,0.3)"),
+                borderRadius:7,padding:"4px 10px",color:nameCheckLoading?th.t3:"#818CF8",fontSize:11,cursor:nameCheckLoading?"default":"pointer",fontWeight:700}}>
+              {nameCheckLoading?"⏳":"⚡ Check"}
+            </button>
+          </div>
+          <div style={{padding:"10px 12px",background:th.card}}>
+            {!nameCheckData&&<div style={{fontSize:11,color:th.t3}}>Scans all DB scorecards and compares player names against SQUADS. Run after each match day.</div>}
+            {nameCheckData?.error&&<div style={{fontSize:11,color:"#F87171"}}>Error: {nameCheckData.error}</div>}
+            {nameCheckData&&!nameCheckData.error&&<>
+              <div style={{fontSize:11,color:th.t2,marginBottom:8}}>
+                Scanned <span style={{color:th.t1,fontWeight:700}}>{nameCheckData.scanned}</span> scorecards · 
+                <span style={{color:th.success,fontWeight:700}}> {nameCheckData.matched}</span> matched · 
+                <span style={{color:nameCheckData.mismatches.length>0?"#F87171":th.success,fontWeight:700}}> {nameCheckData.mismatches.length}</span> not in squads
+              </div>
+              {nameCheckData.mismatches.length===0&&<div style={{fontSize:11,color:th.success,fontWeight:600}}>✓ All CricAPI names match squad entries</div>}
+              {nameCheckData.mismatches.length>0&&<>
+                <div style={{fontSize:10,color:"#F87171",fontWeight:700,marginBottom:6}}>⚠ In CricAPI but NOT in SQUADS — may need adding:</div>
+                {nameCheckData.mismatches.map(name=>(
+                  <div key={name} style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"4px 8px",marginBottom:3,
+                    background:"rgba(248,113,113,0.07)",border:"1px solid rgba(248,113,113,0.15)",borderRadius:6}}>
+                    <span style={{fontSize:11,color:th.t1,fontWeight:600}}>{name}</span>
+                    <span style={{fontSize:9,color:th.t3}}>Match {(nameCheckData.playerMap[name]||[]).join(", ")}</span>
+                  </div>
+                ))}
+              </>}
+            </>}
+          </div>
+        </div>
+
       </div>
     );
   }
