@@ -2540,7 +2540,8 @@ export default function App(){
               const tC=TC[player.team]||"#64748b";
               const rankC2=["#FCD34D","#9CA3AF","#CD7F32"];
               return(
-                <div key={player.n} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",borderBottom:"1px solid "+th.sep,background:isCap?th.warnBg:th.card,position:"relative"}}>
+                <React.Fragment key={player.n}>
+                <div style={{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",borderBottom:"1px solid "+th.sep,background:isCap?th.warnBg:th.card,position:"relative"}}>
                   <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:tC,borderRadius:"2px 0 0 2px"}}/>
                   <div style={{width:20,height:20,borderRadius:"50%",border:"1.5px solid "+(rankC2[i]||th.t3),display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:800,color:rankC2[i]||th.t3,flexShrink:0,marginLeft:4}}>{i+1}</div>
                   <div style={{width:30,height:30,borderRadius:"50%",background:tC+"18",border:"1.5px solid "+tC+"35",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
@@ -2585,6 +2586,7 @@ export default function App(){
                     })}
                   </div>
                 )}
+                </React.Fragment>
               );
             })}
           </div>
