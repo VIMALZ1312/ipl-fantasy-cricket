@@ -869,7 +869,7 @@ export default function App(){
 
   /* Credits */
   const rc=useMemo(()=>{const c={WK:0,BAT:0,AR:0,BWL:0};sel.forEach(p=>{if(c[p.r]!==undefined)c[p.r]++;});return c;},[sel]);
-  const valErrs=useMemo(()=>{const e=[];if(sel.length!==11)e.push("Select "+(11-sel.length)+" more");if(!cap)e.push("Pick Captain");if(!vc)e.push("Pick VC");return e;},[sel,cap,vc]);
+  const valErrs=useMemo(()=>{const e=[];if(sel.length!==11)e.push("Select "+(11-sel.length)+" more");if(rc.WK<1)e.push("Need at least 1 Wicket Keeper");if(rc.AR<1)e.push("Need at least 1 All Rounder");if(!cap)e.push("Pick Captain");if(!vc)e.push("Pick VC");return e;},[sel,cap,vc,rc]);
   // Fuzzy pStats lookup: exact match first, then last-name + first-3-letters match.
   // Requires last name AND first 3 letters to match — prevents "Swapnil Singh"
   // colliding with "Abhinandan Singh" (swa≠abh) while still catching "Phil"→"Philip".
