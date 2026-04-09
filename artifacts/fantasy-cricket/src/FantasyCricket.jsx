@@ -2875,7 +2875,7 @@ export default function App(){
                               {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"0 4px",fontSize:7,fontWeight:800,marginLeft:5}}>YOU</span>}
                             </div>
                             <div style={{fontSize:9,color:th.t3}}>
-                              {team.ownerName}{team.captain?<span> · <span style={{color:th.warn}}>C: {team.captain?.split(" ").pop()}</span></span>:null}
+                              {team.ownerName}{(isMe||lStarted||isDone)&&team.captain?<span> · <span style={{color:th.warn}}>C: {team.captain?.split(" ").pop()}</span></span>:!isMe&&!lStarted&&!isDone&&(team.selected||[]).length>0?<span style={{color:th.t3,opacity:0.6}}> · 🔒 hidden</span>:null}
                             </div>
                           </div>
                           <div style={{textAlign:"right",flexShrink:0}}>
