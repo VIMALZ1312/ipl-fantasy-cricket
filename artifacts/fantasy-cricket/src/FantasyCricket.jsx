@@ -895,11 +895,12 @@ export default function App(){
 
   /* Lock timer + league countdown ticker */
   useEffect(()=>{
-    if(!match||phase==="live"){setLockSecs(null);return;}
+    if(!match){setLockSecs(null);setLocked(false);return;}
     const tick=()=>{
-      setLockSecs(secsLeft(match));
-      setLocked(isLocked(match));
+      const lk=isLocked(match);
+      setLocked(lk);
       setLgMatchSecs(secsToStart(match)); // keeps league tab countdown live
+      if(phase!=="live")setLockSecs(secsLeft(match)); // only show countdown outside live view
     };
     tick();lockRef.current=setInterval(tick,1000);return()=>clearInterval(lockRef.current);
   },[match,phase]);
@@ -917,7 +918,21 @@ export default function App(){
   function toggleVC(n){if(locked)return;if(cap===n)setCap(null);setVC(v=>v===n?null:n);}
   async function openMatch(s){
     setMatch(s);setRoleTab("ALL");setTeamTab("ALL");setSortBy("cr");setConfirmClear(false);setErr("");setXiFilter(false);setExpanded(null);
-    const saved=savedTeams[s.m]||(await ST.load(s.m));
+    // 1. Try in-memory cache first (fastest)
+    // 2. Try server DB (requires auth session)
+    // 3. Fallback: check league entry for this match (works cross-device even without ST key)
+    let saved=savedTeams[s.m]||(await ST.load(s.m));
+    if(!saved?.selected?.length){
+      // ST.load failed — try restoring from league entry (league data is always in DB)
+      const lgEntry=league?.matchId===s.m
+        ?league.teams?.find(t=>t.ownerName===myOwnerName||t.teamName===teamName)
+        :null;
+      if(lgEntry?.selected?.length){
+        saved={selected:lgEntry.selected,captain:lgEntry.captain,vc:lgEntry.vc};
+        // Backfill ST so next load is faster
+        ST.save(s.m,{...saved,teamName,savedAt:Date.now()});
+      }
+    }
     if(saved?.selected?.length){
       setSel(saved.selected);setCap(saved.captain||null);setVC(saved.vc||null);
       // If user already has a team in a league for this match, go straight to live view
@@ -1819,7 +1834,10 @@ export default function App(){
                 <div style={{fontSize:10,color:"#484F58",marginTop:2}}>{teamName}</div>
               </div>
             </div>
-            {!isStarted(match)&&<button onClick={()=>setPhase("pick")} style={{marginTop:8,width:"100%",background:"rgba(255,255,255,0.06)",color:"#8B949E",border:"none",borderRadius:7,padding:"7px",fontSize:11,cursor:"pointer"}}>Edit team - locks at {dispT(match)} IST</button>}
+            {!locked
+              ?<button onClick={()=>setPhase("pick")} style={{marginTop:8,width:"100%",background:"rgba(255,255,255,0.06)",color:"#8B949E",border:"none",borderRadius:7,padding:"7px",fontSize:11,cursor:"pointer"}}>Edit team · locks at {dispT(match)} IST</button>
+              :<div style={{marginTop:8,textAlign:"center",fontSize:10,color:"rgba(248,113,113,0.5)",padding:"5px 0"}}>Team locked · match started</div>
+            }
           </div>
           {/* Refresh bar */}
           <div style={{background:th.card,padding:"6px 14px",display:"flex",alignItems:"center",gap:10,borderBottom:"1px solid "+th.sep}}>
