@@ -180,30 +180,35 @@ async function fetchCricbuzzPlayers(t1: string, t2: string): Promise<Record<stri
       "X-RapidAPI-Host": "cricbuzz-cricket.p.rapidapi.com",
     };
 
-    // ── 1. Find Cricbuzz match ID from recent matches list ──────────────────
-    const recentRes = await fetch(`${CB_BASE}/matches/v1/recent`, { headers: hdrs });
-    if (!recentRes.ok) {
-      console.log(`[CB] recent matches HTTP ${recentRes.status}`); return null;
-    }
-    const recent: any = await recentRes.json();
-
-    let cbMatchId: number | null = null;
-    outer:
-    for (const tm of (recent.typeMatches || [])) {
-      for (const sm of (tm.seriesMatches || [])) {
-        const sw = sm.seriesAdWrapper;
-        if (!sw || !(sw.seriesName || "").toLowerCase().includes("premier league")) continue;
-        for (const m of (sw.matches || [])) {
-          const mi = m.matchInfo; if (!mi) continue;
-          const n1 = mi.team1?.teamSName || mi.team1?.teamName || "";
-          const n2 = mi.team2?.teamSName || mi.team2?.teamName || "";
-          if ((cbMatchesTeam(n1, t1) && cbMatchesTeam(n2, t2)) ||
-              (cbMatchesTeam(n1, t2) && cbMatchesTeam(n2, t1))) {
-            cbMatchId = mi.matchId; break outer;
+    // ── 1. Find Cricbuzz match ID — check recent first, then live ──────────
+    function findInFeed(feed: any): number | null {
+      for (const tm of (feed.typeMatches || [])) {
+        for (const sm of (tm.seriesMatches || [])) {
+          const sw = sm.seriesAdWrapper;
+          if (!sw || !(sw.seriesName || "").toLowerCase().includes("premier league")) continue;
+          for (const m of (sw.matches || [])) {
+            const mi = m.matchInfo; if (!mi) continue;
+            const n1 = mi.team1?.teamSName || mi.team1?.teamName || "";
+            const n2 = mi.team2?.teamSName || mi.team2?.teamName || "";
+            if ((cbMatchesTeam(n1, t1) && cbMatchesTeam(n2, t2)) ||
+                (cbMatchesTeam(n1, t2) && cbMatchesTeam(n2, t1))) {
+              return mi.matchId;
+            }
           }
         }
       }
+      return null;
     }
+
+    const recentRes = await fetch(`${CB_BASE}/matches/v1/recent`, { headers: hdrs });
+    if (!recentRes.ok) { console.log(`[CB] recent HTTP ${recentRes.status}`); return null; }
+    let cbMatchId = findInFeed(await recentRes.json());
+
+    if (!cbMatchId) {
+      const liveRes = await fetch(`${CB_BASE}/matches/v1/live`, { headers: hdrs });
+      if (liveRes.ok) cbMatchId = findInFeed(await liveRes.json());
+    }
+
     if (!cbMatchId) { console.log(`[CB] no match for ${t1} vs ${t2}`); return null; }
 
     // ── 2. Fetch scorecard ──────────────────────────────────────────────────
