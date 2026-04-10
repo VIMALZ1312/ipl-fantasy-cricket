@@ -1932,7 +1932,7 @@ export default function App(){
           )}
         </div>
         <div style={{padding:"8px 14px 4px"}}><span style={{fontSize:11,color:th.t3}}>{league&&myOwnerName?"Tap your active match to view your team — or pick a future match":"Tap a match to build your team"}</span></div>
-        {SC.map(s2=>{
+        {SC.filter(s2=>s2.hh!==15).map(s2=>{
           const today=s2.d===getTodayStr();
           const live2=isActuallyLive(s2),done=isCompleted(s2),saved=savedIds.includes(s2.m);
           const isMyLeague=league?.matchId===s2.m&&league.teams?.some(t=>t.ownerName===myOwnerName);
@@ -2059,9 +2059,9 @@ export default function App(){
   function renderLeagueTab(){
     const featured=getFeaturedMatch();
     const todayStr=getTodayStr();
-    const todayMatches=SC.filter(s=>s.d===todayStr); // all today's matches (completed or live)
-    const liveNow=SC.filter(s=>isActuallyLive(s));
-    const upcoming=SC.filter(s=>!isCompleted(s)&&!isStarted(s)&&s.d!==todayStr);
+    const todayMatches=SC.filter(s=>s.d===todayStr&&s.hh!==15); // all today's matches (completed or live), 3:30 excluded
+    const liveNow=SC.filter(s=>isActuallyLive(s)&&s.hh!==15);
+    const upcoming=SC.filter(s=>!isCompleted(s)&&!isStarted(s)&&s.d!==todayStr&&s.hh!==15);
     // Today first (completed + live), then upcoming — deduplicated
     const seen=new Set();
     const joinableMatches=[...todayMatches,...liveNow,...upcoming].filter(m=>{
