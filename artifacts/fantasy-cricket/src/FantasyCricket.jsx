@@ -421,10 +421,18 @@ async function saveSeasonStats(stats){
 const SEASON_PRIZE=[25,15,10,0]; // default 4+ players: rank-1 indexed — total ₹50
 const ENTRY_FEE=10; // ₹ per match joined
 
-/* ── HALL OF FAME — hardcoded, add entry when each IPL season ends ──────
-   Fields: year, winner, runnerUp, third (team names as strings)          */
+/* ── HALL OF FAME — hardcoded, sourced from Google Sheet "Hall of Fame" tab ──
+   Add new entry when each season ends. Names as shown in the sheet.          */
 const HALL_OF_FAME=[
-  // { year:"IPL 2025", winner:"Winterfell Wolves", runnerUp:"Game of sixer", third:"Dragonshire" },
+  {year:"2020 IPL",    winner:"Ram",      runnerUp:"Vinay",    third:"Laksh"    },
+  {year:"2021 IPL",    winner:"Thamarai", runnerUp:"Ram",      third:"Vinay"    },
+  {year:"2021 T20 WC", winner:"Ram",      runnerUp:"Thamarai", third:"Vijay"    },
+  {year:"2022 IPL",    winner:"Ram",      runnerUp:"Vijay",    third:"Vimal"    },
+  {year:"2022 Asia Cup",winner:"Vimal",   runnerUp:"Ram",      third:"Thamarai" },
+  {year:"2023 IPL",    winner:"Vimal",    runnerUp:"Vijay",    third:"Thamarai" },
+  {year:"2024 IPL",    winner:"Vinay",    runnerUp:"Thamarai", third:"Vijay"    },
+  {year:"2024 T20 WC", winner:"Vinay",    runnerUp:"Ram",      third:"Thamarai" },
+  {year:"2025 IPL",    winner:"Thamarai", runnerUp:"Ram",      third:"Vinay"    },
   // IPL 2026 → add after this season ends
 ];
 // Prize varies by how many players entered that match (total pool always ₹50)
