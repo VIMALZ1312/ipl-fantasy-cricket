@@ -1,4 +1,4 @@
-import express, { type Express } from "express";
+import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import session from "express-session";
@@ -6,6 +6,7 @@ import connectPg from "connect-pg-simple";
 import pg from "pg";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { trackCall } from "./lib/apiMetrics";
 
 const PgSession = connectPg(session);
 
@@ -67,6 +68,14 @@ app.use(
     },
   })
 );
+
+// Track API call counts per route for the current IST day
+app.use("/api", (req: Request, _res: Response, next: NextFunction) => {
+  const parts = req.path.replace(/^\//, "").split("/");
+  const label = parts[0] || "root"; // e.g. "cricapi", "intel", "league", "auth"
+  trackCall(label);
+  next();
+});
 
 app.use("/api", router);
 

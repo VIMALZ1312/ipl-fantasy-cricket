@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { getMetrics } from "../lib/apiMetrics";
 
 const router: IRouter = Router();
 
@@ -73,6 +74,11 @@ router.post("/intel", async (req, res) => {
     const msg = err instanceof Error ? err.message : "Unknown error";
     res.status(500).json({ error: msg });
   }
+});
+
+// GET /api/intel/metrics — daily API call counts (admin dashboard, no key required)
+router.get("/intel/metrics", (_req, res) => {
+  res.json(getMetrics());
 });
 
 export default router;

@@ -571,6 +571,8 @@ export default function App(){
   const[intelLoading,setIntelLoading]=useState(false);
   const[intelMsg,setIntelMsg]=useState("");
   const[intelMatch,setIntelMatch]=useState(null); // which match was last fetched
+  const[apiMetrics,setApiMetrics]=useState(null);
+  const[metricsLoading,setMetricsLoading]=useState(false);
   const[nameCheckData,setNameCheckData]=useState(null);
   const[nameCheckLoading,setNameCheckLoading]=useState(false);
 
@@ -3574,6 +3576,16 @@ Using web search, find and provide ALL of the following in a structured JSON for
       setIntelLoading(false);
     }
 
+    async function fetchMetrics(){
+      if(metricsLoading)return;
+      setMetricsLoading(true);
+      try{
+        const r=await fetch("/api/intel/metrics",{credentials:"include"});
+        if(r.ok)setApiMetrics(await r.json());
+      }catch{}
+      setMetricsLoading(false);
+    }
+
     const Section=({title,icon,children})=>(
       <div style={{margin:"8px 14px 0",borderRadius:12,border:"1px solid "+th.brd,overflow:"hidden"}}>
         <div style={{background:th.card2,padding:"8px 12px",borderBottom:"1px solid "+th.sep,display:"flex",alignItems:"center",gap:6}}>
@@ -3584,9 +3596,55 @@ Using web search, find and provide ALL of the following in a structured JSON for
       </div>
     );
 
+    // Friendly labels for route keys
+    const ROUTE_LABELS={cricapi:"CricAPI",intel:"Intel (xAI/Grok)",league:"League",auth:"Auth",user:"User",messages:"Messages",health:"Health",admin:"Admin"};
+
     return(
       <div style={{minHeight:"100vh",background:th.bg,paddingBottom:80}}>
         {s.hdr("Match Intel","ADIPOLYGON · Private",null,s.nightBtn())}
+
+        {/* ── API Call Metrics ── */}
+        <div style={{margin:"8px 14px 0",borderRadius:12,border:"1px solid "+th.brd,overflow:"hidden"}}>
+          <div style={{background:th.card2,padding:"8px 12px",borderBottom:"1px solid "+th.sep,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+            <div style={{display:"flex",alignItems:"center",gap:6}}>
+              <span style={{fontSize:13}}>📊</span>
+              <span style={{fontSize:10,fontWeight:700,color:th.t2,textTransform:"uppercase",letterSpacing:"0.5px"}}>API Calls Today</span>
+              {apiMetrics&&<span style={{fontSize:9,color:th.t3,marginLeft:4}}>({apiMetrics.date} IST)</span>}
+            </div>
+            <button onClick={fetchMetrics} disabled={metricsLoading}
+              style={{background:"transparent",border:"1px solid "+th.brd,borderRadius:6,padding:"3px 9px",
+                color:metricsLoading?th.t3:th.t2,fontSize:11,cursor:metricsLoading?"default":"pointer",fontWeight:600}}>
+              {metricsLoading?"...":"↻ Refresh"}
+            </button>
+          </div>
+          <div style={{background:th.card,padding:"10px 12px"}}>
+            {!apiMetrics?(
+              <div style={{fontSize:11,color:th.t3,textAlign:"center",padding:"6px 0"}}>
+                Press Refresh to load today's call counts
+              </div>
+            ):(
+              <>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"6px 10px"}}>
+                  {Object.entries(apiMetrics.counts).sort((a,b)=>b[1]-a[1]).map(([k,v])=>(
+                    <div key={k} style={{display:"flex",alignItems:"center",justifyContent:"space-between",
+                      background:th.card2,borderRadius:7,padding:"5px 9px",border:"1px solid "+th.sep}}>
+                      <span style={{fontSize:11,color:th.t2,fontWeight:500}}>{ROUTE_LABELS[k]||k}</span>
+                      <span style={{fontSize:13,fontWeight:800,color:th.t1,marginLeft:8}}>{v}</span>
+                    </div>
+                  ))}
+                </div>
+                <div style={{marginTop:8,padding:"6px 9px",background:th.accentBg,borderRadius:7,
+                  border:"1px solid "+th.accent+"30",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                  <span style={{fontSize:11,fontWeight:600,color:th.accent}}>Total requests</span>
+                  <span style={{fontSize:15,fontWeight:900,color:th.accent}}>{apiMetrics.total}</span>
+                </div>
+                <div style={{marginTop:5,fontSize:9,color:th.t3,textAlign:"right"}}>
+                  Tracking since {new Date(apiMetrics.since).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:true})} IST
+                </div>
+              </>
+            )}
+          </div>
+        </div>
 
         {/* Match label + fetch button */}
         <div style={{margin:"8px 14px 0",padding:"10px 13px",background:th.card2,borderRadius:10,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
