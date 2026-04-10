@@ -352,15 +352,65 @@ const ST={
 // All season data is stored under a single fixed key (SEASON_KEY) so matches accumulate
 // across daily league rotations. Rebuilt from /api/leagues/all when Season tab opens.
 const SEASON_KEY="IPL2026";
+
+/* ── HISTORICAL DATA (pre-app matches 1-15, from Google Sheet) ─────────
+   Prizes: [Vinay K, Adipolygon, Ram, Vijay, Tham] per match.
+   Ranks computed from prize amounts (25=1st, 15=2nd, 10=3rd, 0=4th/5th).
+   _manualOverride:true ensures these survive all future rebuilds.       */
+const HIST_TEAMS={
+  "Vinay K":"Texas Kings","Adipolygon":"Dragonshire",
+  "Ram":"Winterfell Wolves","Vijay":"RightArmOver","Tham":"Game of sixer "
+};
+function _histRanks(prizes){
+  const idx=prizes.map((p,i)=>({i,p})).sort((a,b)=>b.p-a.p);
+  const r=new Array(prizes.length);let rank=1;
+  for(let j=0;j<idx.length;j++){if(j>0&&idx[j].p<idx[j-1].p)rank=j+1;r[idx[j].i]=rank;}
+  return r;
+}
+const HIST_MATCH_LIST=[
+  {id:1, title:"RCB vs SRH - Mar 28",prizes:[0,   25,  15,  10,   0]},
+  {id:2, title:"MI vs KKR - Mar 29",  prizes:[10,   0,  15,   0,  25]},
+  {id:3, title:"RR vs CSK - Mar 30",  prizes:[12.5, 0,12.5,   0,  25]},
+  {id:4, title:"PBKS vs GT - Mar 31", prizes:[0,   10,  15,  25,   0]},
+  {id:5, title:"LSG vs DC - Apr 01",  prizes:[0,    0,  15,  25,  10]},
+  {id:6, title:"KKR vs SRH - Apr 02", prizes:[15,   0,  10,   0,  25]},
+  {id:7, title:"CSK vs PBKS - Apr 03",prizes:[0,   10,  25,  15,   0]},
+  {id:9, title:"GT vs RR - Apr 04",   prizes:[15,   0,  10,   0,  25]},
+  {id:11,title:"RCB vs CSK - Apr 05", prizes:[0,    0,  15,  25,  10]},
+  {id:13,title:"RR vs MI - Apr 07",   prizes:[15,   0,  25,   0,  10]},
+  {id:14,title:"DC vs GT - Apr 08",   prizes:[15,  10,   0,   0,  25]},
+  {id:15,title:"KKR vs LSG - Apr 09", prizes:[0,    0,  15,  25,  10]},
+];
+const HIST_PLAYERS=["Vinay K","Adipolygon","Ram","Vijay","Tham"];
+function mergeHistoricalData(data){
+  const d=JSON.parse(JSON.stringify(data));
+  d.players=d.players||{};d.knownMatches=d.knownMatches||{};
+  for(const{id,title,prizes}of HIST_MATCH_LIST){
+    const k=String(id);
+    if(d.knownMatches[k])continue;
+    d.knownMatches[k]={title,leagueCode:"HIST",done:true};
+    const ranks=_histRanks(prizes);
+    HIST_PLAYERS.forEach((name,i)=>{
+      if(!d.players[name])d.players[name]={matches:{},teamName:HIST_TEAMS[name]};
+      d.players[name].matches[k]={
+        pts:0,rank:ranks[i],title,done:true,joined:true,
+        teamName:HIST_TEAMS[name],leagueCode:"HIST",
+        _manualOverride:true,_teamCount:5
+      };
+    });
+  }
+  return d;
+}
+
 async function loadSeasonStats(){
   // 1. Server (shared, primary)
   try{
     const r=await fetch("/api/season/"+SEASON_KEY);
-    if(r.ok){const d=await r.json();if(d&&(d.players||d.knownMatches))return d;}
+    if(r.ok){const d=await r.json();if(d&&(d.players||d.knownMatches))return mergeHistoricalData(d);}
   }catch{}
   // 2. localStorage fallback
-  try{const ls=localStorage.getItem("ipl_season_"+SEASON_KEY);if(ls)return JSON.parse(ls);}catch{}
-  return{players:{},knownMatches:{}};
+  try{const ls=localStorage.getItem("ipl_season_"+SEASON_KEY);if(ls)return mergeHistoricalData(JSON.parse(ls));}catch{}
+  return mergeHistoricalData({players:{},knownMatches:{}});
 }
 async function saveSeasonStats(stats){
   // 1. Server (shared, primary)
