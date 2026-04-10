@@ -31,8 +31,6 @@ router.post("/intel", async (req, res) => {
       body: JSON.stringify({
         model: "grok-3",
         max_tokens: 2000,
-        // Enable Grok's live search — equivalent to web_search_20250305 on Anthropic
-        search_parameters: { mode: "auto" },
         messages: [
           {
             role: "system",
