@@ -3743,12 +3743,29 @@ export default function App(){
 
         // Step 2: single Anthropic call with web_search for all 7 sections
         const venue=match.v||"";
+        // Extract player names from XI for targeted matchup research
+        const xiPlayers={t1:[],t2:[]};
+        if(xiInfo2){
+          xiInfo2.split("|").forEach(part=>{
+            const [teamRaw,...rest]=part.split(":");
+            const team=teamRaw?.trim();
+            const players=(rest.join(":")).split(",").map(n=>n.trim()).filter(Boolean);
+            if(team?.toLowerCase().includes(match.t1.toLowerCase().split(" ")[0].toLowerCase()))xiPlayers.t1=players;
+            else xiPlayers.t2=players;
+          });
+        }
+        const matchupHint=xiPlayers.t1.length&&xiPlayers.t2.length
+          ? `Playing XI known. ${match.t1} batters: ${xiPlayers.t1.slice(0,6).join(", ")}. ${match.t2} bowlers: ${xiPlayers.t2.slice(0,6).join(", ")}. Research H2H IPL/T20 stats for 4 specific batter-vs-bowler matchups (2 from each side): top-order ${match.t1} batters vs ${match.t2}'s key bowlers, and top-order ${match.t2} batters vs ${match.t1}'s key bowlers.`
+          : `Research 4 key H2H batter-vs-bowler matchups for this game based on likely IPL 2026 playing XIs.`;
+
         const prompt=`You are a cricket intelligence analyst. Research and provide a match preview for ${match.t1} vs ${match.t2} at ${venue} on ${match.d} for IPL 2026.
 
 ${tossInfo?"Toss result: "+tossInfo:""}
 ${xiInfo2?"Playing XI from scorecard: "+xiInfo2:""}
 
 Using web search, find and provide ALL of the following in a structured JSON format. Return ONLY valid JSON, no markdown:
+
+For playerMatchups: ${matchupHint} For each matchup search their IPL career head-to-head: balls faced, runs scored, dismissals, strike rate. State clearly who holds the edge and why (e.g. "Bowler leads — 3 dismissals in 42 balls").
 
 {
   "pitchReport": "2-3 sentence summary of current pitch conditions",
@@ -3759,7 +3776,12 @@ Using web search, find and provide ALL of the following in a structured JSON for
   },
   "pitchCharacteristics": "soil type, typical behavior, spin vs pace, dew factor",
   "lastMatchAtVenue": "last IPL match at ${venue}: teams, scores, result, key performers",
-  "playerMatchups": "3-4 key head-to-head battles to watch today",
+  "playerMatchups": [
+    {"batter":"Name","batterTeam":"${match.t1}","bowler":"Name","bowlerTeam":"${match.t2}","balls":0,"runs":0,"dismissals":0,"sr":0.0,"edge":"Batter|Bowler|Even","edgeNote":"one-line reason with stats"},
+    {"batter":"Name","batterTeam":"${match.t2}","bowler":"Name","bowlerTeam":"${match.t1}","balls":0,"runs":0,"dismissals":0,"sr":0.0,"edge":"Batter|Bowler|Even","edgeNote":"one-line reason with stats"},
+    {"batter":"Name","batterTeam":"${match.t1}","bowler":"Name","bowlerTeam":"${match.t2}","balls":0,"runs":0,"dismissals":0,"sr":0.0,"edge":"Batter|Bowler|Even","edgeNote":"one-line reason with stats"},
+    {"batter":"Name","batterTeam":"${match.t2}","bowler":"Name","bowlerTeam":"${match.t1}","balls":0,"runs":0,"dismissals":0,"sr":0.0,"edge":"Batter|Bowler|Even","edgeNote":"one-line reason with stats"}
+  ],
   "weather": "temperature, humidity, rain chance, dew forecast for match time"
 }`;
 
@@ -3947,7 +3969,51 @@ Using web search, find and provide ALL of the following in a structured JSON for
           </Section>
 
           <Section title="Key Player Matchups" icon="⚔️">
-            {intelData.playerMatchups||"Not available"}
+            {Array.isArray(intelData.playerMatchups)?(
+              <div style={{display:"flex",flexDirection:"column",gap:8}}>
+                {intelData.playerMatchups.map((m,i)=>{
+                  const edgeBatter=m.edge==="Batter";
+                  const edgeEven=m.edge==="Even";
+                  const edgeColor=edgeBatter?"#34D399":edgeEven?"#FCD34D":"#F87171";
+                  const edgeBg=edgeBatter?"rgba(52,211,153,0.08)":edgeEven?"rgba(252,211,77,0.08)":"rgba(248,113,113,0.08)";
+                  const edgeBorder=edgeBatter?"rgba(52,211,153,0.25)":edgeEven?"rgba(252,211,77,0.25)":"rgba(248,113,113,0.25)";
+                  return(
+                    <div key={i} style={{background:edgeBg,border:"1px solid "+edgeBorder,borderRadius:10,padding:"10px 12px"}}>
+                      {/* Batter vs Bowler header */}
+                      <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:7}}>
+                        <div style={{flex:1,textAlign:"center"}}>
+                          <div style={{fontSize:12,fontWeight:800,color:th.t1}}>{m.batter}</div>
+                          <div style={{fontSize:9,color:th.t3,fontWeight:600}}>{m.batterTeam}</div>
+                        </div>
+                        <div style={{fontSize:11,color:th.t3,fontWeight:700,flexShrink:0}}>⚔️</div>
+                        <div style={{flex:1,textAlign:"center"}}>
+                          <div style={{fontSize:12,fontWeight:800,color:th.t1}}>{m.bowler}</div>
+                          <div style={{fontSize:9,color:th.t3,fontWeight:600}}>{m.bowlerTeam}</div>
+                        </div>
+                      </div>
+                      {/* Stats row */}
+                      <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:4,marginBottom:7}}>
+                        {[["Balls",m.balls],["Runs",m.runs],["Wkts",m.dismissals],["SR",m.sr]].map(([lbl,val])=>(
+                          <div key={lbl} style={{background:th.card2,borderRadius:6,padding:"4px 0",textAlign:"center"}}>
+                            <div style={{fontSize:12,fontWeight:800,color:th.t1}}>{val??"-"}</div>
+                            <div style={{fontSize:8,color:th.t3,fontWeight:600}}>{lbl}</div>
+                          </div>
+                        ))}
+                      </div>
+                      {/* Edge badge */}
+                      <div style={{display:"flex",alignItems:"center",gap:6}}>
+                        <div style={{fontSize:9,fontWeight:800,color:edgeColor,background:edgeBg,border:"1px solid "+edgeBorder,borderRadius:5,padding:"2px 8px",flexShrink:0}}>
+                          {edgeEven?"EVEN":edgeBatter?"BATTER LEADS":"BOWLER LEADS"}
+                        </div>
+                        <div style={{fontSize:10,color:th.t2,lineHeight:1.3}}>{m.edgeNote}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ):(
+              <span style={{color:th.t2}}>{intelData.playerMatchups||"Not available"}</span>
+            )}
           </Section>
 
           <Section title="Weather Forecast" icon="🌤">
