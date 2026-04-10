@@ -531,6 +531,8 @@ export default function App(){
   const[seasonStats,setSeasonStats]=useState({players:{},knownMatches:{}});
   const[viewingPlayer,setViewingPlayer]=useState(null); // drill-down in season tab
   const[seasonAdmin,setSeasonAdmin]=useState(false);    // admin mode — loggedInUser==="ADIPOLYGON" check
+  const[backupLoading,setBackupLoading]=useState(false);
+  const[backupMsg,setBackupMsg]=useState("");
   const[confirmDelete,setConfirmDelete]=useState(false);
   /* CricAPI matchId (UUID) — stored so completed matches can still be re-fetched */
   const matchIdRef=useRef(null);
@@ -753,6 +755,17 @@ export default function App(){
     await saveSeasonStats(empty);
     setSeasonStats(computeSeasonStats(empty));
     setViewingPlayer(null);
+  }
+  async function doDriveBackup(){
+    setBackupLoading(true);setBackupMsg("");
+    try{
+      const r=await api("/api/backup/drive",{method:"POST"});
+      const d=await r.json();
+      if(d.success)setBackupMsg("✓ Backed up: "+d.files.join(", "));
+      else setBackupMsg("✗ "+(d.error||"Upload failed"));
+    }catch(e){setBackupMsg("✗ "+e.message);}
+    setBackupLoading(false);
+    setTimeout(()=>setBackupMsg(""),6000);
   }
   async function editPlayerMatchPts(playerName,matchId,newPts){
     const raw=await loadSeasonStats();
@@ -3222,6 +3235,9 @@ export default function App(){
         {s.hdr("IPL 2026 Season","Cumulative standings · all matches",null,
           <div style={{display:"flex",gap:6,alignItems:"center"}}>
             {loggedInUser==="ADIPOLYGON"&&<button onClick={()=>setSeasonAdmin(a=>!a)} style={{background:seasonAdmin?"rgba(248,113,113,0.15)":"rgba(255,255,255,0.07)",border:"1px solid "+(seasonAdmin?"rgba(248,113,113,0.3)":"rgba(255,255,255,0.12)"),borderRadius:8,padding:"5px 9px",color:seasonAdmin?"#F87171":"#8B949E",fontSize:12,cursor:"pointer",fontWeight:700,flexShrink:0}}>{seasonAdmin?"Exit Admin":"⚙"}</button>}
+            {loggedInUser==="ADIPOLYGON"&&<button onClick={doDriveBackup} disabled={backupLoading} title="Backup to Google Drive" style={{background:backupLoading?"#374151":"rgba(255,255,255,0.07)",border:"1px solid rgba(255,255,255,0.12)",borderRadius:8,padding:"5px 9px",color:backupLoading?th.t3:"#8B949E",fontSize:12,cursor:backupLoading?"default":"pointer",fontWeight:700,flexShrink:0,opacity:backupLoading?0.7:1}}>
+              {backupLoading?"⏳":"☁"}
+            </button>}
             <button onClick={()=>rebuildSeasonFromAllLeagues()} disabled={seasonLoading}
               style={{background:seasonLoading?"#374151":th.successBg,border:"1px solid "+(seasonLoading?"#374151":th.success+"40"),borderRadius:8,padding:"5px 9px",color:seasonLoading?th.t3:th.success,fontSize:12,cursor:seasonLoading?"default":"pointer",fontWeight:700,flexShrink:0,opacity:seasonLoading?0.7:1}}>
               {seasonLoading?"⏳":"⚡"}
@@ -3246,6 +3262,7 @@ export default function App(){
         </div>
 
         {seasonMsg&&<div style={{margin:"4px 14px 0",padding:"7px 12px",background:seasonMsg.startsWith("✓")?th.successBg:"rgba(248,113,113,0.07)",border:"1px solid "+(seasonMsg.startsWith("✓")?th.success+"30":"rgba(248,113,113,0.2)"),borderRadius:8,fontSize:11,color:seasonMsg.startsWith("✓")?th.success:"#F87171",fontWeight:600,textAlign:"center"}}>{seasonMsg}</div>}
+        {backupMsg&&<div style={{margin:"4px 14px 0",padding:"7px 12px",background:backupMsg.startsWith("✓")?th.successBg:"rgba(248,113,113,0.07)",border:"1px solid "+(backupMsg.startsWith("✓")?th.success+"30":"rgba(248,113,113,0.2)"),borderRadius:8,fontSize:11,color:backupMsg.startsWith("✓")?th.success:"#F87171",fontWeight:600,textAlign:"center"}}>☁ {backupMsg}</div>}
         {rankedByProfit.length===0&&(
           <div style={{padding:"48px 24px",textAlign:"center"}}>
             <div style={{fontSize:40,marginBottom:12}}>📈</div>

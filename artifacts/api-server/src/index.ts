@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { runBackup } from "./routes/backup";
 
 const rawPort = process.env["PORT"];
 
@@ -49,4 +50,26 @@ app.listen(port, (err) => {
     }, delay);
   }
   scheduleDailyBackfill();
+
+  // ── Nightly Drive backup: standings + season at 11:30 PM IST (18:00 UTC) ──
+  function scheduleNightlyBackup() {
+    const now = new Date();
+    const next = new Date();
+    next.setUTCHours(18, 0, 0, 0); // 11:30 PM IST = 18:00 UTC
+    if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
+    const delay = next.getTime() - now.getTime();
+    logger.info({ nextRun: next.toISOString() }, "Nightly Drive backup scheduled");
+    setTimeout(async () => {
+      logger.info("Running nightly Drive backup...");
+      try {
+        const result = await runBackup();
+        if (result.success) logger.info({ files: result.files, date: result.date }, "Drive backup complete");
+        else logger.warn({ error: result.error, date: result.date }, "Drive backup failed");
+      } catch (e: any) {
+        logger.warn({ error: e.message }, "Drive backup error");
+      }
+      scheduleNightlyBackup(); // schedule next day
+    }, delay);
+  }
+  scheduleNightlyBackup();
 });

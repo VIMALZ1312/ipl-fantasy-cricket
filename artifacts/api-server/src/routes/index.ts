@@ -6,6 +6,7 @@ import cricapiRouter from "./cricapi";
 import authRouter from "./auth";
 import userRouter from "./user";
 import intelRouter from "./intel";
+import backupRouter from "./backup";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(userRouter);
 router.use(leagueRouter);
 router.use(cricapiRouter);
 router.use(intelRouter);
+router.use(backupRouter);
 
 export default router;
