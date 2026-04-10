@@ -1829,13 +1829,13 @@ export default function App(){
                 {matchStatus==="Not Started"?(<div><div style={{fontSize:20,fontWeight:800,color:"#FCD34D",lineHeight:1}}>{fmtStart(match)}</div><div style={{fontSize:11,color:"#8B949E",marginTop:2}}>until {dispT(match)} IST · {match.d}</div></div>):(<div style={{fontSize:12,color:"#C9D1D9",fontWeight:600,lineHeight:1.5}}>{scoreStr||match.t1+" vs "+match.t2}</div>)}
               </div>
               <div style={{textAlign:"right",flexShrink:0}}>
-                <div style={{fontSize:28,fontWeight:900,color:th.success,lineHeight:1}}>{teamTotal}</div>
-                <div style={{fontSize:9,color:"#4ade80",fontWeight:600,textTransform:"uppercase"}}>Total pts</div>
+                <div style={{fontSize:28,fontWeight:900,color:"#00FF87",lineHeight:1,textShadow:"0 0 12px rgba(0,255,135,0.5)"}}>{teamTotal}</div>
+                <div style={{fontSize:9,color:"#00FF87",fontWeight:700,textTransform:"uppercase",opacity:0.85}}>Total pts</div>
                 <div style={{fontSize:10,color:"#484F58",marginTop:2}}>{teamName}</div>
               </div>
             </div>
             {!locked
-              ?<button onClick={()=>setPhase("pick")} style={{marginTop:8,width:"100%",background:"rgba(255,255,255,0.06)",color:"#8B949E",border:"none",borderRadius:7,padding:"7px",fontSize:11,cursor:"pointer"}}>Edit team · locks at {dispT(match)} IST</button>
+              ?<button onClick={()=>setPhase("pick")} style={{marginTop:8,width:"100%",background:"rgba(99,102,241,0.15)",color:"#818CF8",border:"1px solid rgba(99,102,241,0.35)",borderRadius:7,padding:"7px",fontSize:11,cursor:"pointer",fontWeight:600}}>✏️ Edit team · locks at {dispT(match)} IST</button>
               :<div style={{marginTop:8,textAlign:"center",fontSize:10,color:"rgba(248,113,113,0.5)",padding:"5px 0"}}>Team locked · match started</div>
             }
           </div>
