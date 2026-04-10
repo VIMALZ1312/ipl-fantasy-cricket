@@ -420,6 +420,13 @@ async function saveSeasonStats(stats){
 }
 const SEASON_PRIZE=[25,15,10,0]; // default 4+ players: rank-1 indexed — total ₹50
 const ENTRY_FEE=10; // ₹ per match joined
+
+/* ── HALL OF FAME — hardcoded, add entry when each IPL season ends ──────
+   Fields: year, winner, runnerUp, third (team names as strings)          */
+const HALL_OF_FAME=[
+  // { year:"IPL 2025", winner:"Winterfell Wolves", runnerUp:"Game of sixer", third:"Dragonshire" },
+  // IPL 2026 → add after this season ends
+];
 // Prize varies by how many players entered that match (total pool always ₹50)
 function getMatchPrize(rank,playerCount){
   if(playerCount<=2)return([30,20][rank-1]??0);             // 2p: ₹30 + ₹20 = ₹50
@@ -3447,6 +3454,44 @@ export default function App(){
             <button onClick={()=>{if(window.confirm("Clear all player data?"))clearAllSeasonData();}} style={{background:"rgba(248,113,113,0.15)",border:"1px solid rgba(248,113,113,0.35)",borderRadius:6,padding:"3px 10px",color:"#F87171",fontSize:10,fontWeight:700,cursor:"pointer"}}>Clear All Data</button>
           </div>}
         </>}
+
+        {/* ── Hall of Fame ── always visible, hardcoded per season ── */}
+        <div style={{margin:"16px 14px 8px",borderRadius:10,border:"1px solid "+th.brd,overflow:"hidden"}}>
+          <div style={{background:"linear-gradient(135deg,rgba(252,211,77,0.13),rgba(252,211,77,0.03))",padding:"10px 14px",borderBottom:"1px solid "+th.brd,display:"flex",alignItems:"center",gap:8}}>
+            <span style={{fontSize:18,lineHeight:1}}>🏆</span>
+            <div>
+              <div style={{fontSize:12,fontWeight:800,color:"#FCD34D",letterSpacing:"0.3px"}}>Hall of Fame</div>
+              <div style={{fontSize:9,color:th.t3,marginTop:1,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.4px"}}>Season champions · all-time</div>
+            </div>
+          </div>
+          {HALL_OF_FAME.length===0?(
+            <div style={{padding:"18px 16px",textAlign:"center"}}>
+              <div style={{fontSize:26,marginBottom:8,opacity:0.4}}>🏏</div>
+              <div style={{fontSize:11,fontWeight:700,color:th.t2}}>IPL 2026 · Season in progress</div>
+              <div style={{fontSize:10,color:th.t3,marginTop:4}}>Champions will be crowned when the season ends</div>
+            </div>
+          ):(
+            HALL_OF_FAME.map((hof,i)=>(
+              <div key={hof.year} style={{padding:"11px 14px",borderBottom:i<HALL_OF_FAME.length-1?"1px solid "+th.brd:"none",background:i%2===0?"transparent":th.card2+"50"}}>
+                <div style={{fontSize:9,fontWeight:800,color:th.t3,textTransform:"uppercase",letterSpacing:"0.6px",marginBottom:7}}>{hof.year}</div>
+                <div style={{display:"flex",gap:14,flexWrap:"wrap",alignItems:"center"}}>
+                  <div style={{display:"flex",alignItems:"center",gap:5}}>
+                    <span style={{fontSize:14}}>🥇</span>
+                    <span style={{fontSize:13,fontWeight:800,color:"#FCD34D"}}>{hof.winner}</span>
+                  </div>
+                  {hof.runnerUp&&<div style={{display:"flex",alignItems:"center",gap:5}}>
+                    <span style={{fontSize:13}}>🥈</span>
+                    <span style={{fontSize:12,fontWeight:600,color:"#9CA3AF"}}>{hof.runnerUp}</span>
+                  </div>}
+                  {hof.third&&<div style={{display:"flex",alignItems:"center",gap:5}}>
+                    <span style={{fontSize:13}}>🥉</span>
+                    <span style={{fontSize:12,fontWeight:600,color:"#CD7F32"}}>{hof.third}</span>
+                  </div>}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
       </div>
     );
   }
