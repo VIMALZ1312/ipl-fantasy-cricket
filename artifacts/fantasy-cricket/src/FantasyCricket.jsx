@@ -3502,7 +3502,7 @@ export default function App(){
                   <span style={{fontSize:18,lineHeight:1}}>🏆</span>
                   <div style={{flex:1}}>
                     <div style={{fontSize:12,fontWeight:800,color:"#FCD34D",letterSpacing:"0.3px"}}>Hall of Fame</div>
-                    <div style={{fontSize:9,color:th.t3,marginTop:1,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.4px"}}>{HALL_OF_FAME.length} tournaments · {hofR.length} legends</div>
+                    <div style={{fontSize:9,color:th.t3,marginTop:1,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.4px"}}>Since {HALL_OF_FAME[0]?.year.split(" ")[0]} · {HALL_OF_FAME.length} tournaments · {hofR.length} legends</div>
                   </div>
                   <div style={{background:"rgba(252,211,77,0.14)",border:"1px solid rgba(252,211,77,0.3)",borderRadius:7,padding:"4px 9px",textAlign:"center",flexShrink:0}}>
                     <div style={{fontSize:7,fontWeight:800,color:"#FCD34D",textTransform:"uppercase",letterSpacing:"0.5px"}}>Defending</div>
