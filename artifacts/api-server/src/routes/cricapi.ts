@@ -460,6 +460,22 @@ router.get("/cricapi/score", async (req, res) => {
           info: "Scorecard no longer available from CricAPI for this completed match.",
         });
       }
+      // For LIVE matches: CricAPI scorecard not available yet — try Cricbuzz as primary source
+      if (found.ms === "live" && RAPID_KEY) {
+        const cbPlayers = await fetchCricbuzzPlayers(t1, t2);
+        if (cbPlayers && Object.keys(cbPlayers).length > 0) {
+          console.log(`[CB primary] Live scorecard for ${t1} vs ${t2} (CricAPI not ready)`);
+          const scoreStr = [found.t1s, found.t2s].filter(Boolean).join(" | ");
+          return res.json({
+            matchStatus: "Live",
+            score: scoreStr,
+            players: cbPlayers,
+            matchName: found.name || `${t1} vs ${t2}`,
+            matchId: found.id,
+            fromCricbuzz: true,
+          });
+        }
+      }
       return res.status(502).json({
         error: "Scorecard error: " + scData.status,
         rateLimit: false,
