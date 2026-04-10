@@ -2,9 +2,10 @@ import { Router, type IRouter } from "express";
 
 const router: IRouter = Router();
 
-const XAI_API = "https://api.x.ai/v1/chat/completions";
+const XAI_RESPONSES_API = "https://api.x.ai/v1/responses";
 
-// POST /api/intel — Match intelligence via xAI Grok with live web search
+// POST /api/intel — Match intelligence via xAI Grok 4 with live web search
+// Uses Responses API (grok-4-0709) — the only endpoint that supports live web search.
 // Key stays server-side (XAI_API_KEY env var), never exposed to the browser.
 router.post("/intel", async (req, res) => {
   const apiKey = process.env.XAI_API_KEY || "";
@@ -14,7 +15,7 @@ router.post("/intel", async (req, res) => {
     return;
   }
 
-  const { prompt, match } = req.body as { prompt?: string; match?: Record<string, string> };
+  const { prompt } = req.body as { prompt?: string; match?: Record<string, string> };
 
   if (!prompt) {
     res.status(400).json({ error: "Missing prompt in request body." });
@@ -22,43 +23,50 @@ router.post("/intel", async (req, res) => {
   }
 
   try {
-    const response = await fetch(XAI_API, {
+    const response = await fetch(XAI_RESPONSES_API, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: "grok-3",
-        max_tokens: 2000,
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are a cricket intelligence analyst for IPL 2026. " +
-              "Use live web search to find current, accurate match information. " +
-              "Always return valid JSON only — no markdown, no preamble.",
-          },
-          {
-            role: "user",
-            content: prompt,
-          },
-        ],
+        model: "grok-4-0709",
+        tools: [{ type: "web_search" }],
+        instructions:
+          "You are a cricket intelligence analyst for IPL 2026. " +
+          "Use live web search to find current, accurate match information from Cricbuzz, Cricinfo, and IPL official sources. " +
+          "Always return valid JSON only — no markdown, no preamble.",
+        input: prompt,
       }),
     });
 
     if (!response.ok) {
       const err = await response.json().catch(() => ({})) as Record<string, unknown>;
-      res.status(response.status).json({
-        error: (err as { error?: { message?: string } }).error?.message || `xAI error ${response.status}`,
-      });
+      const msg = (err as { error?: string })?.error
+        || (err as { message?: string })?.message
+        || `xAI error ${response.status}`;
+      res.status(response.status).json({ error: msg });
       return;
     }
 
     const data = await response.json() as {
-      choices?: Array<{ message?: { content?: string } }>;
+      output?: Array<{
+        type: string;
+        content?: Array<{ type: string; text?: string }>;
+      }>;
     };
-    const text = data.choices?.[0]?.message?.content ?? "";
+
+    // Extract text from the message output block
+    let text = "";
+    for (const block of (data.output || [])) {
+      if (block.type === "message") {
+        for (const part of (block.content || [])) {
+          if (part.type === "output_text" && part.text) {
+            text += part.text;
+          }
+        }
+      }
+    }
 
     res.json({ text });
   } catch (err: unknown) {
