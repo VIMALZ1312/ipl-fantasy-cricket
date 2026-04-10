@@ -395,7 +395,7 @@ function mergeHistoricalData(data){
       d.players[name].matches[k]={
         pts:0,rank:ranks[i],title,done:true,joined:true,
         teamName:HIST_TEAMS[name],leagueCode:"HIST",
-        _manualOverride:true,_teamCount:5
+        _manualOverride:true,_teamCount:5,_prizeAmt:prizes[i]
       };
     });
   }
@@ -440,8 +440,9 @@ function computeSeasonStats(stats){
       total+=m.pts||0;
       if(m.rank===1)wins++;
       if(m.rank<=3)top3++;
-      if(getMatchPrize(m.rank,m._teamCount||4)===0)zeros++; // won ₹0 this match
-      winAmount+=getMatchPrize(m.rank,m._teamCount||4);
+      const mp=m._prizeAmt!=null?m._prizeAmt:getMatchPrize(m.rank,m._teamCount||4);
+      if(mp===0)zeros++; // won ₹0 this match
+      winAmount+=mp;
     }
     const misses=totalMatchCount-played;
     const entryFee=played*ENTRY_FEE;
