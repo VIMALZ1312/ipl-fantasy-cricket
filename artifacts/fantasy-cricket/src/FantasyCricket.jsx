@@ -78,6 +78,18 @@ function RoleIcon({role,size=14}){
   return <span style={{fontSize:size,lineHeight:1}}>{ROLE_ICO[role]}</span>;
 }
 
+/* IPL team logo from official scores CDN */
+function TeamLogo({team,size=22,style={}}){
+  return(
+    <img
+      src={"https://scores.iplt20.com/ipl/teamlogos/"+team+".png"}
+      alt={team}
+      onError={e=>{e.target.style.display="none";}}
+      style={{width:size,height:size,objectFit:"contain",flexShrink:0,...style}}
+    />
+  );
+}
+
 const TC={RCB:"#c8102e",SRH:"#ff6b00",MI:"#0057a8",KKR:"#6b3fa0",CSK:"#c9a227",RR:"#e84393",GT:"#1d7a8c",PBKS:"#ed1f27",DC:"#00a0e3",LSG:"#00b4d8"};
 const RC={WK:"#D97706",BAT:"#6366F1",AR:"#8B5CF6",BWL:"#0EA5E9"};
 const MON={Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
@@ -356,13 +368,13 @@ async function saveSeasonStats(stats){
   // 2. localStorage fallback
   try{localStorage.setItem("ipl_season_"+SEASON_KEY,JSON.stringify(stats));}catch{}
 }
-const SEASON_PRIZE=[25,15,10,0]; // default 4+ players: rank-1 indexed — total ₹50
+const SEASON_PRIZE=[30,15,10,5]; // default 4+ players: rank-1 indexed
 const ENTRY_FEE=10; // ₹ per match joined
-// Prize varies by how many players entered that match (total pool always ₹50)
+// Prize varies by how many players entered that match
 function getMatchPrize(rank,playerCount){
-  if(playerCount<=2)return([30,20][rank-1]??0);             // 2p: ₹30 + ₹20 = ₹50
-  if(playerCount===3)return([25,15,10][rank-1]??0);         // 3p: ₹25 + ₹15 + ₹10 = ₹50
-  return(SEASON_PRIZE[rank-1]??0); // 4+ players: ₹25+₹15+₹10+₹0 = ₹50
+  if(playerCount<=2)return([40,20][rank-1]??0);
+  if(playerCount===3)return([32.5,16.25,11.25][rank-1]??0);
+  return(SEASON_PRIZE[rank-1]??0); // 4+ players
 }
 function computeSeasonStats(stats){
   // Derive aggregate fields for each player from their match history
@@ -1722,12 +1734,12 @@ export default function App(){
           {/* Two-column team header */}
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",background:"#0D1117",borderBottom:"1px solid "+th.sep,flexShrink:0}}>
             <div style={{padding:"6px 10px",borderRight:"1px solid "+th.sep,display:"flex",alignItems:"center",gap:6}}>
-              <div style={{width:20,height:20,borderRadius:"50%",background:c1+"25",display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:800,color:c1,flexShrink:0}}>{match.t1.slice(0,2)}</div>
+              <TeamLogo team={match.t1} size={22}/>
               <span style={{fontSize:12,fontWeight:700,color:c1}}>{match.t1}</span>
               <span style={{fontSize:10,color:th.t3,marginLeft:"auto"}}>{left.length} players</span>
             </div>
             <div style={{padding:"6px 10px",display:"flex",alignItems:"center",gap:6}}>
-              <div style={{width:20,height:20,borderRadius:"50%",background:c2+"25",display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:800,color:c2,flexShrink:0}}>{match.t2.slice(0,2)}</div>
+              <TeamLogo team={match.t2} size={22}/>
               <span style={{fontSize:12,fontWeight:700,color:c2}}>{match.t2}</span>
               <span style={{fontSize:10,color:th.t3,marginLeft:"auto"}}>{right.length} players</span>
             </div>
@@ -1829,13 +1841,13 @@ export default function App(){
                 {matchStatus==="Not Started"?(<div><div style={{fontSize:20,fontWeight:800,color:"#FCD34D",lineHeight:1}}>{fmtStart(match)}</div><div style={{fontSize:11,color:"#8B949E",marginTop:2}}>until {dispT(match)} IST · {match.d}</div></div>):(<div style={{fontSize:12,color:"#C9D1D9",fontWeight:600,lineHeight:1.5}}>{scoreStr||match.t1+" vs "+match.t2}</div>)}
               </div>
               <div style={{textAlign:"right",flexShrink:0}}>
-                <div style={{fontSize:28,fontWeight:900,color:"#00FF87",lineHeight:1,textShadow:"0 0 12px rgba(0,255,135,0.5)"}}>{teamTotal}</div>
-                <div style={{fontSize:9,color:"#00FF87",fontWeight:700,textTransform:"uppercase",opacity:0.85}}>Total pts</div>
+                <div style={{fontSize:28,fontWeight:900,color:th.success,lineHeight:1}}>{teamTotal}</div>
+                <div style={{fontSize:9,color:"#4ade80",fontWeight:600,textTransform:"uppercase"}}>Total pts</div>
                 <div style={{fontSize:10,color:"#484F58",marginTop:2}}>{teamName}</div>
               </div>
             </div>
             {!locked
-              ?<button onClick={()=>setPhase("pick")} style={{marginTop:8,width:"100%",background:"rgba(99,102,241,0.15)",color:"#818CF8",border:"1px solid rgba(99,102,241,0.35)",borderRadius:7,padding:"7px",fontSize:11,cursor:"pointer",fontWeight:600}}>✏️ Edit team · locks at {dispT(match)} IST</button>
+              ?<button onClick={()=>setPhase("pick")} style={{marginTop:8,width:"100%",background:"rgba(255,255,255,0.06)",color:"#8B949E",border:"none",borderRadius:7,padding:"7px",fontSize:11,cursor:"pointer"}}>Edit team · locks at {dispT(match)} IST</button>
               :<div style={{marginTop:8,textAlign:"center",fontSize:10,color:"rgba(248,113,113,0.5)",padding:"5px 0"}}>Team locked · match started</div>
             }
           </div>
@@ -1927,8 +1939,10 @@ export default function App(){
             <div style={{width:26,height:26,borderRadius:7,background:th.card,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:700,color:done?th.t3:th.t3,flexShrink:0}}>{s2.m}</div>
             <div style={{flex:1,minWidth:0}}>
               <div style={{display:"flex",alignItems:"center",gap:4,flexWrap:"wrap"}}>
+                <TeamLogo team={s2.t1} size={18} style={{opacity:done?0.4:1}}/>
                 <span style={{fontWeight:700,fontSize:13,color:done?th.t3:c1}}>{s2.t1}</span>
                 <span style={{color:th.t3,fontSize:11}}>vs</span>
+                <TeamLogo team={s2.t2} size={18} style={{opacity:done?0.4:1}}/>
                 <span style={{fontWeight:700,fontSize:13,color:done?th.t3:c2}}>{s2.t2}</span>
                 {done&&<span style={{background:th.pill,color:th.t3,borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:600}}>DONE</span>}
                 {!done&&today&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:700}}>TODAY</span>}
@@ -1984,6 +1998,7 @@ export default function App(){
         <div style={{background:"#0D1117",padding:"14px 16px 12px"}}>
           <div style={{display:"grid",gridTemplateColumns:"1fr auto 1fr",alignItems:"center",gap:10,marginBottom:10}}>
             <div>
+              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}><TeamLogo team={lm.t1} size={32}/></div>
               <div style={{fontSize:22,fontWeight:900,color:c1}}>{lm.t1}</div>
               <div style={{fontSize:10,color:"#8B949E",marginTop:2}}>{(SQUADS[lm.t1]||[]).length} in squad</div>
             </div>
@@ -1993,6 +2008,7 @@ export default function App(){
               <div style={{fontSize:10,color:"#8B949E",marginTop:2}}>{dispT(lm)} IST</div>
             </div>
             <div style={{textAlign:"right"}}>
+              <div style={{display:"flex",alignItems:"center",justifyContent:"flex-end",gap:8,marginBottom:4}}><TeamLogo team={lm.t2} size={32}/></div>
               <div style={{fontSize:22,fontWeight:900,color:c2}}>{lm.t2}</div>
               <div style={{fontSize:10,color:"#8B949E",marginTop:2,textAlign:"right"}}>{(SQUADS[lm.t2]||[]).length} in squad</div>
             </div>
@@ -2116,8 +2132,10 @@ export default function App(){
               <div style={{display:"flex",alignItems:"center",gap:10}}>
                 <div style={{flex:1,minWidth:0}}>
                   <div style={{display:"flex",alignItems:"center",gap:5,flexWrap:"wrap",marginBottom:3}}>
+                    <TeamLogo team={m.t1} size={18}/>
                     <span style={{fontWeight:700,fontSize:13,color:c1}}>{m.t1}</span>
                     <span style={{color:th.t3,fontSize:11}}>vs</span>
+                    <TeamLogo team={m.t2} size={18}/>
                     <span style={{fontWeight:700,fontSize:13,color:c2}}>{m.t2}</span>
                     {live2&&<span style={{background:th.successBg,color:th.success,borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:700}}>LIVE</span>}
                     {isCompleted(m)&&<span style={{background:"rgba(139,92,246,0.12)",color:"#A78BFA",borderRadius:3,padding:"1px 5px",fontSize:9,fontWeight:700}}>DONE</span>}
@@ -2761,10 +2779,10 @@ export default function App(){
                       {!isLive&&!isDone&&lgMatch&&<span style={{fontSize:8,background:th.card2,color:th.t3,borderRadius:3,padding:"1px 5px",fontWeight:600}}>UPCOMING</span>}
                     </div>
                     <div style={{fontSize:13,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{lg.name||lg.code}</div>
-                    <div style={{fontSize:10,color:th.t2,marginTop:1}}>
-                      {lgMatch?lgMatch.t1+" vs "+lgMatch.t2:lg.matchTitle||lg.code}
-                      {" · "}{teams.length} teams
-                      {myRankInThis>0&&<span style={{color:th.accent,fontWeight:600}}> · #{myRankInThis} rank</span>}
+                    <div style={{fontSize:10,color:th.t2,marginTop:1,display:"flex",alignItems:"center",gap:4,flexWrap:"wrap"}}>
+                      {lgMatch?<><TeamLogo team={lgMatch.t1} size={14}/><span>{lgMatch.t1}</span><span>vs</span><TeamLogo team={lgMatch.t2} size={14}/><span>{lgMatch.t2}</span></>:<span>{lg.matchTitle||lg.code}</span>}
+                      <span>· {teams.length} teams</span>
+                      {myRankInThis>0&&<span style={{color:th.accent,fontWeight:600}}>· #{myRankInThis} rank</span>}
                     </div>
                     {teams[0]?.points>0&&<div style={{fontSize:9,color:"#FCD34D",marginTop:2}}>🏆 {teams[0].teamName||teams[0].ownerName} · {teams[0].points}pts</div>}
                   </div>
@@ -2815,8 +2833,10 @@ export default function App(){
                             :String(Math.floor(stdCountdown/60)).padStart(2,"0")+":"+String(stdCountdown%60).padStart(2,"0")}
                         </div>
                       </div>
-                      <div style={{textAlign:"right"}}>
-                        <div style={{fontSize:10,color:th.t2}}>{lgMatch.t1} vs {lgMatch.t2}</div>
+                      <div style={{textAlign:"right",display:"flex",alignItems:"center",justifyContent:"flex-end",gap:4}}>
+                        <TeamLogo team={lgMatch.t1} size={16}/><span style={{fontSize:10,color:th.t2,fontWeight:600}}>{lgMatch.t1}</span>
+                        <span style={{fontSize:10,color:th.t3}}>vs</span>
+                        <TeamLogo team={lgMatch.t2} size={16}/><span style={{fontSize:10,color:th.t2,fontWeight:600}}>{lgMatch.t2}</span>
                       </div>
                     </div>
                   )}
@@ -3525,18 +3545,24 @@ Using web search, find and provide ALL of the following in a structured JSON for
   "weather": "temperature, humidity, rain chance, dew forecast for match time"
 }`;
 
-        // Use xAI Grok via /api/intel — key stays server-side
-        const r=await fetch("/api/intel",{
+        const r=await fetch("/api/messages",{
           method:"POST",
-          credentials:"include",
           headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({prompt,match:{t1:match.t1,t2:match.t2,d:match.d,v:match.v}})
+          body:JSON.stringify({
+            model:"claude-sonnet-4-20250514",
+            max_tokens:2000,
+            tools:[{type:"web_search_20250305",name:"web_search"}],
+            messages:[{role:"user",content:prompt}]
+          })
         });
-        if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||"Intel API error "+r.status);}
+        if(!r.ok)throw new Error("API error "+r.status);
         const resp=await r.json();
 
-        // /api/intel returns {text: string}
-        const text=resp.text||"";
+        // Extract text blocks (Claude's final response after web search)
+        const text=resp.content
+          .filter(b=>b.type==="text")
+          .map(b=>b.text)
+          .join("");
 
         // Parse JSON from response
         const clean=text.replace(/```json|```/g,"").trim();
