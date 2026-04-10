@@ -3755,8 +3755,8 @@ export default function App(){
           });
         }
         const matchupHint=xiPlayers.t1.length&&xiPlayers.t2.length
-          ? `Playing XI known. ${match.t1} batters: ${xiPlayers.t1.slice(0,6).join(", ")}. ${match.t2} bowlers: ${xiPlayers.t2.slice(0,6).join(", ")}. Research H2H IPL/T20 stats for 4 specific batter-vs-bowler matchups (2 from each side): top-order ${match.t1} batters vs ${match.t2}'s key bowlers, and top-order ${match.t2} batters vs ${match.t1}'s key bowlers.`
-          : `Research 4 key H2H batter-vs-bowler matchups for this game based on likely IPL 2026 playing XIs.`;
+          ? `Playing XI known. ${match.t1} players: ${xiPlayers.t1.slice(0,6).join(", ")}. ${match.t2} players: ${xiPlayers.t2.slice(0,6).join(", ")}. Research H2H stats from IPL 2025 season only for 4-5 specific batter-vs-bowler matchups (2 from each side): top-order ${match.t1} batters vs ${match.t2}'s key bowlers, and top-order ${match.t2} batters vs ${match.t1}'s key bowlers.`
+          : `Research 4-5 key H2H batter-vs-bowler matchups from IPL 2025 season only for this game based on likely IPL 2026 playing XIs.`;
 
         const prompt=`You are a cricket intelligence analyst. Research and provide a match preview for ${match.t1} vs ${match.t2} at ${venue} on ${match.d} for IPL 2026.
 
@@ -3765,7 +3765,7 @@ ${xiInfo2?"Playing XI from scorecard: "+xiInfo2:""}
 
 Using web search, find and provide ALL of the following in a structured JSON format. Return ONLY valid JSON, no markdown:
 
-For playerMatchups: ${matchupHint} For each matchup search their IPL career head-to-head: balls faced, runs scored, dismissals, strike rate. State clearly who holds the edge and why (e.g. "Bowler leads — 3 dismissals in 42 balls").
+For playerMatchups: ${matchupHint} For each matchup search their IPL 2025 season head-to-head: balls faced, runs scored, dismissals, strike rate. State clearly who holds the edge and why. Assign each matchup a criticality score 1-10 based on: how likely these two players will actually face each other in a decisive moment, how influential the result could be on the match outcome, and how high-stakes the H2H history is. Return matchups sorted by criticality DESCENDING (most critical first).
 
 {
   "pitchReport": "2-3 sentence summary of current pitch conditions",
@@ -3777,10 +3777,10 @@ For playerMatchups: ${matchupHint} For each matchup search their IPL career head
   "pitchCharacteristics": "soil type, typical behavior, spin vs pace, dew factor",
   "lastMatchAtVenue": "last IPL match at ${venue}: teams, scores, result, key performers",
   "playerMatchups": [
-    {"batter":"Name","batterTeam":"${match.t1}","bowler":"Name","bowlerTeam":"${match.t2}","balls":0,"runs":0,"dismissals":0,"sr":0.0,"edge":"Batter|Bowler|Even","edgeNote":"one-line reason with stats"},
-    {"batter":"Name","batterTeam":"${match.t2}","bowler":"Name","bowlerTeam":"${match.t1}","balls":0,"runs":0,"dismissals":0,"sr":0.0,"edge":"Batter|Bowler|Even","edgeNote":"one-line reason with stats"},
-    {"batter":"Name","batterTeam":"${match.t1}","bowler":"Name","bowlerTeam":"${match.t2}","balls":0,"runs":0,"dismissals":0,"sr":0.0,"edge":"Batter|Bowler|Even","edgeNote":"one-line reason with stats"},
-    {"batter":"Name","batterTeam":"${match.t2}","bowler":"Name","bowlerTeam":"${match.t1}","balls":0,"runs":0,"dismissals":0,"sr":0.0,"edge":"Batter|Bowler|Even","edgeNote":"one-line reason with stats"}
+    {"batter":"Name","batterTeam":"${match.t1}","bowler":"Name","bowlerTeam":"${match.t2}","balls":0,"runs":0,"dismissals":0,"sr":0.0,"edge":"Batter|Bowler|Even","edgeNote":"one-line reason with IPL 2025 stats","criticality":10},
+    {"batter":"Name","batterTeam":"${match.t2}","bowler":"Name","bowlerTeam":"${match.t1}","balls":0,"runs":0,"dismissals":0,"sr":0.0,"edge":"Batter|Bowler|Even","edgeNote":"one-line reason with IPL 2025 stats","criticality":8},
+    {"batter":"Name","batterTeam":"${match.t1}","bowler":"Name","bowlerTeam":"${match.t2}","balls":0,"runs":0,"dismissals":0,"sr":0.0,"edge":"Batter|Bowler|Even","edgeNote":"one-line reason with IPL 2025 stats","criticality":7},
+    {"batter":"Name","batterTeam":"${match.t2}","bowler":"Name","bowlerTeam":"${match.t1}","balls":0,"runs":0,"dismissals":0,"sr":0.0,"edge":"Batter|Bowler|Even","edgeNote":"one-line reason with IPL 2025 stats","criticality":6}
   ],
   "weather": "temperature, humidity, rain chance, dew forecast for match time"
 }`;
@@ -3971,7 +3971,7 @@ For playerMatchups: ${matchupHint} For each matchup search their IPL career head
           <Section title="Key Player Matchups" icon="⚔️">
             {Array.isArray(intelData.playerMatchups)?(
               <div style={{display:"flex",flexDirection:"column",gap:8}}>
-                {intelData.playerMatchups.map((m,i)=>{
+                {[...intelData.playerMatchups].sort((a,b)=>(b.criticality||0)-(a.criticality||0)).map((m,i)=>{
                   const edgeBatter=m.edge==="Batter";
                   const edgeEven=m.edge==="Even";
                   const edgeColor=edgeBatter?"#34D399":edgeEven?"#FCD34D":"#F87171";
@@ -3979,6 +3979,17 @@ For playerMatchups: ${matchupHint} For each matchup search their IPL career head
                   const edgeBorder=edgeBatter?"rgba(52,211,153,0.25)":edgeEven?"rgba(252,211,77,0.25)":"rgba(248,113,113,0.25)";
                   return(
                     <div key={i} style={{background:edgeBg,border:"1px solid "+edgeBorder,borderRadius:10,padding:"10px 12px"}}>
+                      {/* Criticality badge + rank */}
+                      {m.criticality!=null&&(
+                        <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:6}}>
+                          <div style={{fontSize:8,fontWeight:800,color:th.t3,textTransform:"uppercase",letterSpacing:"0.5px"}}>#{i+1} Matchup</div>
+                          <div style={{flex:1,height:1,background:th.sep}}/>
+                          <div style={{display:"flex",alignItems:"center",gap:3,background:m.criticality>=8?"rgba(248,113,113,0.12)":m.criticality>=5?"rgba(252,211,77,0.1)":"rgba(99,102,241,0.1)",border:"1px solid "+(m.criticality>=8?"rgba(248,113,113,0.3)":m.criticality>=5?"rgba(252,211,77,0.25)":"rgba(99,102,241,0.2)"),borderRadius:5,padding:"2px 7px"}}>
+                            <span style={{fontSize:9}}>🔥</span>
+                            <span style={{fontSize:9,fontWeight:800,color:m.criticality>=8?"#F87171":m.criticality>=5?"#FCD34D":"#818CF8"}}>{m.criticality}/10</span>
+                          </div>
+                        </div>
+                      )}
                       {/* Batter vs Bowler header */}
                       <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:7}}>
                         <div style={{flex:1,textAlign:"center"}}>
