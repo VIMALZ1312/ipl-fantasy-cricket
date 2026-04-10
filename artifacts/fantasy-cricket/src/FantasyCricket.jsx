@@ -368,13 +368,13 @@ async function saveSeasonStats(stats){
   // 2. localStorage fallback
   try{localStorage.setItem("ipl_season_"+SEASON_KEY,JSON.stringify(stats));}catch{}
 }
-const SEASON_PRIZE=[30,15,10,5]; // default 4+ players: rank-1 indexed
+const SEASON_PRIZE=[25,15,10,0]; // default 4+ players: rank-1 indexed — total ₹50
 const ENTRY_FEE=10; // ₹ per match joined
-// Prize varies by how many players entered that match
+// Prize varies by how many players entered that match (total pool always ₹50)
 function getMatchPrize(rank,playerCount){
-  if(playerCount<=2)return([40,20][rank-1]??0);
-  if(playerCount===3)return([32.5,16.25,11.25][rank-1]??0);
-  return(SEASON_PRIZE[rank-1]??0); // 4+ players
+  if(playerCount<=2)return([30,20][rank-1]??0);             // 2p: ₹30 + ₹20 = ₹50
+  if(playerCount===3)return([25,15,10][rank-1]??0);         // 3p: ₹25 + ₹15 + ₹10 = ₹50
+  return(SEASON_PRIZE[rank-1]??0); // 4+ players: ₹25+₹15+₹10+₹0 = ₹50
 }
 function computeSeasonStats(stats){
   // Derive aggregate fields for each player from their match history
@@ -1841,13 +1841,13 @@ export default function App(){
                 {matchStatus==="Not Started"?(<div><div style={{fontSize:20,fontWeight:800,color:"#FCD34D",lineHeight:1}}>{fmtStart(match)}</div><div style={{fontSize:11,color:"#8B949E",marginTop:2}}>until {dispT(match)} IST · {match.d}</div></div>):(<div style={{fontSize:12,color:"#C9D1D9",fontWeight:600,lineHeight:1.5}}>{scoreStr||match.t1+" vs "+match.t2}</div>)}
               </div>
               <div style={{textAlign:"right",flexShrink:0}}>
-                <div style={{fontSize:28,fontWeight:900,color:th.success,lineHeight:1}}>{teamTotal}</div>
-                <div style={{fontSize:9,color:"#4ade80",fontWeight:600,textTransform:"uppercase"}}>Total pts</div>
+                <div style={{fontSize:28,fontWeight:900,color:"#00FF87",lineHeight:1,textShadow:"0 0 12px rgba(0,255,135,0.5)"}}>{teamTotal}</div>
+                <div style={{fontSize:9,color:"#00FF87",fontWeight:700,textTransform:"uppercase",opacity:0.85}}>Total pts</div>
                 <div style={{fontSize:10,color:"#484F58",marginTop:2}}>{teamName}</div>
               </div>
             </div>
             {!locked
-              ?<button onClick={()=>setPhase("pick")} style={{marginTop:8,width:"100%",background:"rgba(255,255,255,0.06)",color:"#8B949E",border:"none",borderRadius:7,padding:"7px",fontSize:11,cursor:"pointer"}}>Edit team · locks at {dispT(match)} IST</button>
+              ?<button onClick={()=>setPhase("pick")} style={{marginTop:8,width:"100%",background:"rgba(99,102,241,0.15)",color:"#818CF8",border:"1px solid rgba(99,102,241,0.35)",borderRadius:7,padding:"7px",fontSize:11,cursor:"pointer",fontWeight:600}}>✏️ Edit team · locks at {dispT(match)} IST</button>
               :<div style={{marginTop:8,textAlign:"center",fontSize:10,color:"rgba(248,113,113,0.5)",padding:"5px 0"}}>Team locked · match started</div>
             }
           </div>
@@ -3545,24 +3545,18 @@ Using web search, find and provide ALL of the following in a structured JSON for
   "weather": "temperature, humidity, rain chance, dew forecast for match time"
 }`;
 
-        const r=await fetch("/api/messages",{
+        // Use xAI Grok via /api/intel — key stays server-side
+        const r=await fetch("/api/intel",{
           method:"POST",
+          credentials:"include",
           headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({
-            model:"claude-sonnet-4-20250514",
-            max_tokens:2000,
-            tools:[{type:"web_search_20250305",name:"web_search"}],
-            messages:[{role:"user",content:prompt}]
-          })
+          body:JSON.stringify({prompt,match:{t1:match.t1,t2:match.t2,d:match.d,v:match.v}})
         });
-        if(!r.ok)throw new Error("API error "+r.status);
+        if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||"Intel API error "+r.status);}
         const resp=await r.json();
 
-        // Extract text blocks (Claude's final response after web search)
-        const text=resp.content
-          .filter(b=>b.type==="text")
-          .map(b=>b.text)
-          .join("");
+        // /api/intel returns {text: string}
+        const text=resp.text||"";
 
         // Parse JSON from response
         const clean=text.replace(/```json|```/g,"").trim();
