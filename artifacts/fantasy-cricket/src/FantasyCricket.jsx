@@ -3463,43 +3463,138 @@ export default function App(){
           </div>}
         </>}
 
-        {/* ── Hall of Fame ── always visible, hardcoded per season ── */}
-        <div style={{margin:"16px 14px 8px",borderRadius:10,border:"1px solid "+th.brd,overflow:"hidden"}}>
-          <div style={{background:"linear-gradient(135deg,rgba(252,211,77,0.13),rgba(252,211,77,0.03))",padding:"10px 14px",borderBottom:"1px solid "+th.brd,display:"flex",alignItems:"center",gap:8}}>
-            <span style={{fontSize:18,lineHeight:1}}>🏆</span>
-            <div>
-              <div style={{fontSize:12,fontWeight:800,color:"#FCD34D",letterSpacing:"0.3px"}}>Hall of Fame</div>
-              <div style={{fontSize:9,color:th.t3,marginTop:1,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.4px"}}>Season champions · all-time</div>
-            </div>
-          </div>
-          {HALL_OF_FAME.length===0?(
-            <div style={{padding:"18px 16px",textAlign:"center"}}>
-              <div style={{fontSize:26,marginBottom:8,opacity:0.4}}>🏏</div>
-              <div style={{fontSize:11,fontWeight:700,color:th.t2}}>IPL 2026 · Season in progress</div>
-              <div style={{fontSize:10,color:th.t3,marginTop:4}}>Champions will be crowned when the season ends</div>
-            </div>
-          ):(
-            HALL_OF_FAME.map((hof,i)=>(
-              <div key={hof.year} style={{padding:"11px 14px",borderBottom:i<HALL_OF_FAME.length-1?"1px solid "+th.brd:"none",background:i%2===0?"transparent":th.card2+"50"}}>
-                <div style={{fontSize:9,fontWeight:800,color:th.t3,textTransform:"uppercase",letterSpacing:"0.6px",marginBottom:7}}>{hof.year}</div>
-                <div style={{display:"flex",gap:14,flexWrap:"wrap",alignItems:"center"}}>
-                  <div style={{display:"flex",alignItems:"center",gap:5}}>
-                    <span style={{fontSize:14}}>🥇</span>
-                    <span style={{fontSize:13,fontWeight:800,color:"#FCD34D"}}>{hof.winner}</span>
+        {/* ── Hall of Fame — creative stats view ── */}
+        {(()=>{
+          /* compute medal tallies */
+          const hofM={};
+          HALL_OF_FAME.forEach(({winner,runnerUp,third})=>{
+            [[winner,'g'],[runnerUp,'s'],[third,'b']].forEach(([nm,k])=>{
+              const n=nm?.trim();if(!n)return;
+              if(!hofM[n])hofM[n]={g:0,s:0,b:0};
+              hofM[n][k]++;
+            });
+          });
+          const hofR=Object.entries(hofM)
+            .map(([name,m])=>({name,...m,tot:m.g+m.s+m.b}))
+            .sort((a,b)=>b.g-a.g||b.s-a.s||b.b-a.b);
+          const maxTot=Math.max(...hofR.map(p=>p.tot),1);
+          const defending=HALL_OF_FAME[HALL_OF_FAME.length-1]?.winner;
+          /* back-to-back winners */
+          const b2b=[];
+          HALL_OF_FAME.forEach((h,i)=>{if(i>0&&HALL_OF_FAME[i-1].winner===h.winner)b2b.push(h.winner);});
+          const uniqueB2b=[...new Set(b2b)];
+          /* goat = most gold; never bronze */
+          const goat=hofR[0];
+          /* heartbreaker = most podiums with 0 gold */
+          const hb=hofR.filter(p=>p.g===0).sort((a,b)=>b.tot-a.tot)[0];
+          /* insights cards */
+          const cards=[
+            {icon:"👑",label:"The GOAT",name:goat?.name,desc:`${goat?.g} golds · ${goat?.b===0?"never finished 3rd":goat?.b+"× 3rd"} in ${HALL_OF_FAME.length} editions`},
+            {icon:"🛡️",label:"Defending Champ",name:defending,desc:`${HALL_OF_FAME[HALL_OF_FAME.length-1]?.year} winner`},
+            {icon:"⚡",label:"Back-to-Back Club",name:uniqueB2b.join(", "),desc:`Won consecutive tournaments`},
+            {icon:"💔",label:"The Heartbreaker",name:hb?.name,desc:`${hb?.tot} podiums · ${hb?.g===0?"still hunting first gold":""}`.trim()},
+          ];
+          return(
+            <div style={{margin:"16px 14px 8px"}}>
+              <div style={{borderRadius:10,border:"1px solid "+th.brd,overflow:"hidden"}}>
+                {/* Header */}
+                <div style={{background:"linear-gradient(135deg,rgba(252,211,77,0.15),rgba(252,211,77,0.03))",padding:"10px 14px",borderBottom:"1px solid "+th.brd,display:"flex",alignItems:"center",gap:8}}>
+                  <span style={{fontSize:18,lineHeight:1}}>🏆</span>
+                  <div style={{flex:1}}>
+                    <div style={{fontSize:12,fontWeight:800,color:"#FCD34D",letterSpacing:"0.3px"}}>Hall of Fame</div>
+                    <div style={{fontSize:9,color:th.t3,marginTop:1,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.4px"}}>{HALL_OF_FAME.length} tournaments · {hofR.length} legends</div>
                   </div>
-                  {hof.runnerUp&&<div style={{display:"flex",alignItems:"center",gap:5}}>
-                    <span style={{fontSize:13}}>🥈</span>
-                    <span style={{fontSize:12,fontWeight:600,color:"#9CA3AF"}}>{hof.runnerUp}</span>
-                  </div>}
-                  {hof.third&&<div style={{display:"flex",alignItems:"center",gap:5}}>
-                    <span style={{fontSize:13}}>🥉</span>
-                    <span style={{fontSize:12,fontWeight:600,color:"#CD7F32"}}>{hof.third}</span>
-                  </div>}
+                  <div style={{background:"rgba(252,211,77,0.14)",border:"1px solid rgba(252,211,77,0.3)",borderRadius:7,padding:"4px 9px",textAlign:"center",flexShrink:0}}>
+                    <div style={{fontSize:7,fontWeight:800,color:"#FCD34D",textTransform:"uppercase",letterSpacing:"0.5px"}}>Defending</div>
+                    <div style={{fontSize:11,fontWeight:800,color:"#FCD34D"}}>{defending}</div>
+                  </div>
+                </div>
+
+                {/* ① Medal Tally */}
+                <div style={{padding:"10px 12px 6px",borderBottom:"1px solid "+th.brd}}>
+                  <div style={{fontSize:8,fontWeight:800,color:th.t3,textTransform:"uppercase",letterSpacing:"0.6px",marginBottom:8}}>All-time medal tally</div>
+                  <div style={{display:"grid",gridTemplateColumns:"1fr 22px 22px 22px 80px",gap:4,alignItems:"center",marginBottom:5,paddingBottom:4,borderBottom:"1px solid "+th.sep}}>
+                    {["Legend","🥇","🥈","🥉","Podiums"].map((h,i)=>(
+                      <div key={h} style={{fontSize:8,color:th.t3,fontWeight:700,textAlign:i===0?"left":"center"}}>{h}</div>
+                    ))}
+                  </div>
+                  {hofR.map((p,i)=>{
+                    const pct=Math.max(6,Math.round((p.tot/maxTot)*100));
+                    const barColor=i===0?"#FCD34D":i===1?"rgba(156,163,175,0.8)":i===2?"rgba(205,127,50,0.8)":th.accent+"80";
+                    const nameColor=i===0?"#FCD34D":p.g===0?"#F87171":th.t1;
+                    return(
+                      <div key={p.name} style={{display:"grid",gridTemplateColumns:"1fr 22px 22px 22px 80px",gap:4,alignItems:"center",padding:"5px 0",borderBottom:i<hofR.length-1?"1px solid "+th.sep+"50":"none"}}>
+                        <div style={{display:"flex",alignItems:"center",gap:4}}>
+                          {i===0&&<span style={{fontSize:9}}>👑</span>}
+                          {p.g===0&&p.tot>0&&<span style={{fontSize:9}}>💔</span>}
+                          <span style={{fontSize:11,fontWeight:i<3?700:500,color:nameColor,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{p.name}</span>
+                        </div>
+                        <div style={{fontSize:12,fontWeight:800,color:"#FCD34D",textAlign:"center"}}>{p.g||"–"}</div>
+                        <div style={{fontSize:11,fontWeight:600,color:"#9CA3AF",textAlign:"center"}}>{p.s||"–"}</div>
+                        <div style={{fontSize:11,color:"#CD7F32",textAlign:"center"}}>{p.b||"–"}</div>
+                        <div>
+                          <div style={{height:5,background:th.card2,borderRadius:3,overflow:"hidden",marginBottom:2}}>
+                            <div style={{height:"100%",width:pct+"%",background:barColor,borderRadius:3,transition:"width 0.4s"}}/>
+                          </div>
+                          <div style={{fontSize:8,color:th.t3}}>{p.tot} podium{p.tot!==1?"s":""}</div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* ② Insight Cards */}
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"1px",borderBottom:"1px solid "+th.brd,background:th.brd}}>
+                  {cards.map(({icon,label,name,desc})=>(
+                    <div key={label} style={{background:th.card,padding:"10px 11px"}}>
+                      <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:5}}>
+                        <span style={{fontSize:15,lineHeight:1}}>{icon}</span>
+                        <span style={{fontSize:8,fontWeight:800,color:th.t3,textTransform:"uppercase",letterSpacing:"0.4px"}}>{label}</span>
+                      </div>
+                      <div style={{fontSize:12,fontWeight:800,color:th.t1,marginBottom:2}}>{name}</div>
+                      <div style={{fontSize:9,color:th.t3,lineHeight:1.4}}>{desc}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* ③ Tournament Timeline — most recent first */}
+                <div style={{padding:"8px 0 0"}}>
+                  <div style={{padding:"0 14px 6px"}}>
+                    <span style={{fontSize:8,fontWeight:800,color:th.t3,textTransform:"uppercase",letterSpacing:"0.6px"}}>Tournament history</span>
+                  </div>
+                  {[...HALL_OF_FAME].reverse().map((h,i)=>{
+                    const isLatest=i===0;
+                    const isB2b=b2b.includes(h.winner)&&(()=>{const idx=HALL_OF_FAME.indexOf(HALL_OF_FAME.find(f=>f.year===h.year));return idx>0&&HALL_OF_FAME[idx-1].winner===h.winner;})();
+                    return(
+                      <div key={h.year} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px",borderTop:"1px solid "+th.sep,background:isLatest?"rgba(252,211,77,0.04)":"transparent"}}>
+                        <div style={{width:68,flexShrink:0}}>
+                          <div style={{fontSize:9,fontWeight:800,color:isLatest?"#FCD34D":th.t3,textTransform:"uppercase",letterSpacing:"0.3px"}}>{h.year}</div>
+                          {isLatest&&<div style={{fontSize:7,fontWeight:700,color:"#FCD34D",opacity:0.7}}>LATEST</div>}
+                        </div>
+                        <div style={{flex:1,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+                          <span style={{fontSize:11,fontWeight:800,color:"#FCD34D"}}>🥇 {h.winner}</span>
+                          {h.runnerUp&&<span style={{fontSize:10,color:"#9CA3AF"}}>🥈 {h.runnerUp}</span>}
+                          {h.third&&<span style={{fontSize:10,color:"#CD7F32"}}>🥉 {h.third}</span>}
+                        </div>
+                        {isB2b&&<div style={{fontSize:7,fontWeight:800,color:"#00FF87",background:"rgba(0,255,135,0.1)",border:"1px solid rgba(0,255,135,0.25)",borderRadius:4,padding:"2px 5px",flexShrink:0}}>B2B</div>}
+                      </div>
+                    );
+                  })}
+                  {/* IPL 2026 — in progress */}
+                  <div style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px",borderTop:"1px solid "+th.sep,background:"rgba(99,102,241,0.04)"}}>
+                    <div style={{width:68,flexShrink:0}}>
+                      <div style={{fontSize:9,fontWeight:800,color:th.accent,textTransform:"uppercase",letterSpacing:"0.3px"}}>2026 IPL</div>
+                    </div>
+                    <div style={{flex:1}}>
+                      <span style={{fontSize:10,color:th.accent,fontWeight:600}}>🏏 Season in progress…</span>
+                    </div>
+                    <div style={{fontSize:7,fontWeight:800,color:th.accent,background:"rgba(99,102,241,0.12)",border:"1px solid rgba(99,102,241,0.3)",borderRadius:4,padding:"2px 5px",flexShrink:0}}>LIVE</div>
+                  </div>
                 </div>
               </div>
-            ))
-          )}
-        </div>
+            </div>
+          );
+        })()}
       </div>
     );
   }
