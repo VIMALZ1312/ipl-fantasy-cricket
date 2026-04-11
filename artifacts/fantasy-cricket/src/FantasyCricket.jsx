@@ -3581,6 +3581,49 @@ export default function App(){
             <span style={{fontSize:10,color:th.t3,fontWeight:600}}>{totalMatches} MATCH{totalMatches!==1?"ES":""} TRACKED · TAP ROW FOR HISTORY</span>
           </div>
 
+          {/* Prediction Accuracy bar chart */}
+          {(()=>{
+            const km=seasonStats.knownMatches||{};
+            const acc={}; // {ownerName:{correct,total}}
+            Object.values(km).forEach(info=>{
+              const pd=predMap[info?.leagueCode];
+              if(!pd||!pd.result)return;
+              Object.entries(pd.picks||{}).forEach(([owner,pick])=>{
+                if(!acc[owner])acc[owner]={correct:0,total:0};
+                acc[owner].total++;
+                if(pick===pd.result)acc[owner].correct++;
+              });
+            });
+            const rows=Object.entries(acc).sort((a,b)=>{
+              const pa=a[1].total?a[1].correct/a[1].total:0;
+              const pb=b[1].total?b[1].correct/b[1].total:0;
+              return pb-pa||b[1].total-a[1].total;
+            });
+            if(!rows.length)return null;
+            return(
+              <div style={{margin:"6px 14px 0",borderRadius:10,border:"1px solid "+th.brd,overflow:"hidden"}}>
+                <div style={{background:th.card2,padding:"7px 12px 5px",borderBottom:"1px solid "+th.brd,display:"flex",alignItems:"center",gap:6}}>
+                  <span style={{fontSize:9,fontWeight:700,color:"#A78BFA",textTransform:"uppercase",letterSpacing:"0.5px"}}>🎯 Prediction Accuracy</span>
+                </div>
+                {rows.map(([name,{correct,total}],i)=>{
+                  const isMe=name===myOwnerName;
+                  const pct=total?Math.round((correct/total)*100):0;
+                  const barColor=pct>=60?th.success:pct>=40?th.warn:"#F87171";
+                  return(
+                    <div key={name} style={{display:"flex",alignItems:"center",gap:10,padding:"7px 12px",borderBottom:i<rows.length-1?"1px solid "+th.brd:"none",background:isMe?barColor+"08":"transparent"}}>
+                      <div style={{width:64,fontSize:10,fontWeight:isMe?700:500,color:isMe?th.t1:th.t2,flexShrink:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{name}</div>
+                      <div style={{flex:1,height:10,background:th.card2,borderRadius:5,overflow:"hidden"}}>
+                        <div style={{height:"100%",width:pct+"%",background:barColor,borderRadius:5,opacity:isMe?1:0.65,transition:"width 0.4s"}}/>
+                      </div>
+                      <div style={{fontSize:10,fontWeight:700,color:barColor,flexShrink:0,minWidth:28,textAlign:"right"}}>{pct}%</div>
+                      <div style={{fontSize:9,color:th.t3,flexShrink:0,minWidth:24,textAlign:"right"}}>{correct}/{total}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+
           {/* Bar charts: Wins · Top 3 · Zeroes */}
           {rankedByProfit.length>0&&(()=>{
             const charts=[
