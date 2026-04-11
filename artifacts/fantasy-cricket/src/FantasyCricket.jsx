@@ -618,9 +618,11 @@ export default function App(){
   const[archiveList,setArchiveList]=useState([]); // list of archived league snapshots
   const[archiveView,setArchiveView]=useState(null); // currently viewing an archived league
   const[expandedLeagues,setExpandedLeagues]=useState(()=>new Set());
+  const[predMap,setPredMap]=useState({}); // {leagueCode: {picks:{ownerName:team},result:null|team,t1,t2}}
   /* Toast */
   const[err,setErr]=useState("");
 
+  const predFetchedRef=useRef(new Set()); // codes we've already fetched pred data for
   const refreshRef=useRef(null),liveRef=useRef(null),cdRef=useRef(null),lockRef=useRef(null);
   const rcdMaxRef=useRef(900);
   const currentOvRef=useRef(0); // current over count, updated on each score fetch — drives refresh interval
@@ -931,6 +933,33 @@ export default function App(){
       });
     }
   },[league?.code]);
+
+  /* Fetch prediction data whenever a league is expanded (lazy, once per code) */
+  useEffect(()=>{
+    for(const code of expandedLeagues){
+      if(!predFetchedRef.current.has(code)){
+        predFetchedRef.current.add(code);
+        fetch("/api/pred/"+code).then(r=>r.ok?r.json():null).then(d=>{
+          if(d)setPredMap(m=>({...m,[code]:d}));
+        }).catch(()=>{});
+      }
+    }
+  },[expandedLeagues]);
+
+  /* Batch-fetch pred records for all known matches when Season tab opens */
+  useEffect(()=>{
+    if(tab!==3)return;
+    const km=seasonStats.knownMatches||{};
+    Object.values(km).forEach((info)=>{
+      const code=info?.leagueCode;
+      if(code&&!predFetchedRef.current.has(code)){
+        predFetchedRef.current.add(code);
+        fetch("/api/pred/"+code).then(r=>r.ok?r.json():null).then(d=>{
+          if(d)setPredMap(m=>({...m,[code]:d}));
+        }).catch(()=>{});
+      }
+    });
+  },[tab,seasonStats]);
 
   /* Fetch all leagues from server for the quick-switch panel — runs when active league changes */
   useEffect(()=>{
@@ -1662,6 +1691,25 @@ export default function App(){
     const f=await LG.refresh(league.code);
     if(f)setLeague(f);
     setLgLoading(false);
+  }
+  async function savePick(code,pick,t1,t2){
+    const prev=predMap[code]||{picks:{},result:null};
+    const newPick=prev.picks[myOwnerName]===pick?null:pick; // toggle off if clicking same team
+    setPredMap(m=>({...m,[code]:{...prev,picks:{...prev.picks,...(newPick?{[myOwnerName]:newPick}:{})},t1:t1||prev.t1,t2:t2||prev.t2}}));
+    if(!newPick){
+      const updated={...prev.picks};delete updated[myOwnerName];
+      setPredMap(m=>({...m,[code]:{...prev,picks:updated}}));
+    }
+    try{
+      const r=await fetch("/api/pred/"+code,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ownerName:myOwnerName,pick:newPick,t1,t2})});
+      if(r.ok){const d=await r.json();setPredMap(m=>({...m,[code]:{...(m[code]||{}),picks:d.picks}}));}
+    }catch{}
+  }
+  async function setMatchResult(code,result){
+    const prev=predMap[code]||{picks:{},result:null};
+    const newResult=prev.result===result?null:result; // toggle off if same
+    setPredMap(m=>({...m,[code]:{...prev,result:newResult}}));
+    try{await fetch("/api/pred/"+code+"/result",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({result:newResult})});}catch{}
   }
   function copyText(text,id){try{navigator.clipboard.writeText(text).then(()=>{setCopied(id);setTimeout(()=>setCopied(""),2500);});}catch{}}
   async function loadDemo(){
@@ -2936,6 +2984,87 @@ export default function App(){
                   )}
                   {/* sfMsg — only for active; green=success, yellow=warning, red=error */}
                   {isActive&&sfMsg&&!lStarted&&<div style={{margin:"6px 14px 0",padding:"6px 10px",background:sfMsg.startsWith("✓")?th.successBg:sfMsg.includes("⚠")||sfMsg.includes("Scorecard")?"rgba(245,158,11,0.07)":"rgba(248,113,113,0.07)",border:"1px solid "+(sfMsg.startsWith("✓")?th.success+"30":sfMsg.includes("⚠")||sfMsg.includes("Scorecard")?"rgba(245,158,11,0.25)":"rgba(248,113,113,0.2)"),borderRadius:7,fontSize:10,color:sfMsg.startsWith("✓")?th.success:sfMsg.includes("⚠")||sfMsg.includes("Scorecard")?"#F59E0B":"#F87171",fontWeight:600,textAlign:"center"}}>{sfMsg}</div>}
+                  {/* ── Prediction section ── */}
+                  {(()=>{
+                    const pred=predMap[lg.code]||{picks:{},result:null};
+                    const myPick=pred.picks[myOwnerName];
+                    const result=pred.result;
+                    const pickEntries=Object.entries(pred.picks||{});
+                    const hasAnyPick=pickEntries.length>0;
+                    const revealPicks=lStarted||isDone||!lgMatch;
+                    const t1=lgMatch?.t1||pred.t1;
+                    const t2=lgMatch?.t2||pred.t2;
+                    if(!t1&&!t2&&!hasAnyPick)return null;
+                    return(
+                      <div style={{borderTop:"1px solid "+th.sep,padding:"8px 14px 10px"}}>
+                        <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:7}}>
+                          <span style={{fontSize:9,fontWeight:800,color:th.t3,textTransform:"uppercase",letterSpacing:"0.6px"}}>Match Prediction</span>
+                          {result&&<span style={{fontSize:9,fontWeight:700,color:th.success,background:th.successBg,padding:"1px 6px",borderRadius:10}}>Winner: {result}</span>}
+                          {!result&&isDone&&myOwnerName==="ADIPOLYGON"&&t1&&t2&&(
+                            <span style={{display:"flex",gap:3,marginLeft:"auto"}}>
+                              <span style={{fontSize:9,color:th.t3,alignSelf:"center",flexShrink:0}}>Mark winner:</span>
+                              {[t1,t2].map(tm=>(
+                                <button key={tm} onClick={()=>setMatchResult(lg.code,tm)}
+                                  style={{padding:"2px 8px",borderRadius:6,border:"1px solid "+th.brd,background:th.card2,color:th.t1,fontSize:9,cursor:"pointer",fontWeight:700}}>
+                                  {tm}
+                                </button>
+                              ))}
+                            </span>
+                          )}
+                          {result&&myOwnerName==="ADIPOLYGON"&&(
+                            <button onClick={()=>setMatchResult(lg.code,result)} style={{marginLeft:"auto",padding:"1px 6px",borderRadius:5,border:"1px solid rgba(248,113,113,0.3)",background:"transparent",color:"#F87171",fontSize:8,cursor:"pointer"}}>✕ clear</button>
+                          )}
+                        </div>
+                        {/* Before lock: show pick buttons */}
+                        {!revealPicks&&t1&&t2&&(
+                          <div style={{display:"flex",gap:6}}>
+                            {[t1,t2].map(tm=>{
+                              const isPicked=myPick===tm;
+                              const tC=TC[tm]||th.accent;
+                              return(
+                                <button key={tm} onClick={()=>savePick(lg.code,tm,t1,t2)}
+                                  style={{flex:1,padding:"8px 4px",borderRadius:9,
+                                    border:"1.5px solid "+(isPicked?tC:th.brd),
+                                    background:isPicked?tC+"22":"transparent",
+                                    color:isPicked?tC:th.t2,fontSize:12,fontWeight:isPicked?800:600,
+                                    cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:5,transition:"all 0.15s"}}>
+                                  <TeamLogo team={tm} size={14}/>
+                                  {tm}
+                                  {isPicked&&<span style={{fontSize:10}}>✓</span>}
+                                </button>
+                              );
+                            })}
+                            <div style={{fontSize:9,color:th.t3,alignSelf:"center",flexShrink:0,paddingLeft:2}}>{pickEntries.length}/{teams.length}</div>
+                          </div>
+                        )}
+                        {/* Before lock: show my pick as confirmation if already picked */}
+                        {!revealPicks&&myPick&&<div style={{marginTop:5,fontSize:10,color:TC[myPick]||th.accent,fontWeight:700}}>Your pick: {myPick} ✓ · {pickEntries.length} of {teams.length} picked</div>}
+                        {/* After lock: reveal all picks */}
+                        {revealPicks&&(
+                          <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
+                            {pickEntries.length===0&&<span style={{fontSize:10,color:th.t3}}>No predictions made</span>}
+                            {pickEntries.map(([name,pick])=>{
+                              const correct=result?pick===result:null;
+                              const tC=TC[pick]||th.accent;
+                              const isMe=name===myOwnerName;
+                              return(
+                                <div key={name} style={{
+                                  display:"flex",alignItems:"center",gap:4,
+                                  padding:"3px 9px",borderRadius:20,
+                                  background:correct===true?th.successBg:correct===false?"rgba(248,113,113,0.1)":th.card2,
+                                  border:"1.5px solid "+(correct===true?th.success+"50":correct===false?"rgba(248,113,113,0.35)":isMe?th.accent+"50":th.brd)}}>
+                                  <span style={{fontSize:9,fontWeight:isMe?800:600,color:isMe?th.accent:th.t2}}>{name}</span>
+                                  <span style={{fontSize:9,fontWeight:800,color:tC}}>→{pick}</span>
+                                  {correct===true&&<span style={{fontSize:10,color:th.success}}>✓</span>}
+                                  {correct===false&&<span style={{fontSize:10,color:"#F87171"}}>✗</span>}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                   {/* Leaderboard */}
                   <div style={{padding:"6px 14px 8px"}}>
                     {teams.map((team,i)=>{
@@ -3241,7 +3370,7 @@ export default function App(){
           )}
           {/* Player summary */}
           <div style={{padding:"10px 14px"}}>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginBottom:14}}>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginBottom:6}}>
               {[["Total",p.total||0,th.success],["Wins",p.wins||0,th.warn],["Top 3",p.top3||0,th.accent],["Misses",p.misses||0,"#F87171"]].map(([l,v,cl])=>(
                 <div key={l} style={{...s.card({padding:"9px 6px",textAlign:"center"})}}>
                   <div style={{fontSize:18,fontWeight:800,color:cl,lineHeight:1}}>{v}</div>
@@ -3249,6 +3378,34 @@ export default function App(){
                 </div>
               ))}
             </div>
+            {(()=>{
+              const km=seasonStats.knownMatches||{};
+              let total=0,correct=0;
+              Object.values(km).forEach(info=>{
+                const lc=info?.leagueCode;
+                const pd=predMap[lc];
+                if(!pd||!pd.result)return;
+                if(!(viewingPlayer in (pd.picks||{})))return;
+                total++;
+                if(pd.picks[viewingPlayer]===pd.result)correct++;
+              });
+              if(total===0)return null;
+              const pct=Math.round((correct/total)*100);
+              const color=pct>=60?th.success:pct>=40?th.warn:"#F87171";
+              return(
+                <div style={{...s.card({padding:"8px 12px",marginBottom:8,display:"flex",alignItems:"center",gap:10})}}>
+                  <span style={{fontSize:14}}>🎯</span>
+                  <div style={{flex:1}}>
+                    <div style={{fontSize:11,fontWeight:700,color:th.t1}}>Match Predictions</div>
+                    <div style={{fontSize:9,color:th.t3,marginTop:1}}>{correct} correct out of {total} picks</div>
+                  </div>
+                  <div style={{textAlign:"right"}}>
+                    <div style={{fontSize:18,fontWeight:800,color,lineHeight:1}}>{pct}%</div>
+                    <div style={{fontSize:9,color:th.t3}}>{correct}/{total}</div>
+                  </div>
+                </div>
+              );
+            })()}
             {seasonAdmin&&<div style={{marginBottom:10,padding:"7px 10px",background:"rgba(248,113,113,0.07)",border:"1px solid rgba(248,113,113,0.2)",borderRadius:8,fontSize:10,color:"#F87171",fontWeight:600}}>⚙ Admin mode · tap rank/pts to edit · ✕ to remove entry</div>}
             {/* Match-by-match history */}
             {history.map(h=>{

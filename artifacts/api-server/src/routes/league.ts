@@ -300,4 +300,52 @@ router.post("/season-player-pts", async (req, res) => {
   }
 });
 
+// ── Match predictions ─────────────────────────────────────────────────────────
+// pred:{leagueCode} → { picks: {ownerName: teamAbbr}, result: null|teamAbbr, t1: string, t2: string }
+
+router.get("/pred/:code", async (req, res) => {
+  try {
+    const val = await dbGet(`pred:${req.params.code.toUpperCase()}`);
+    res.json(val ?? { picks: {}, result: null, t1: null, t2: null });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.post("/pred/:code", async (req, res) => {
+  try {
+    const code = req.params.code.toUpperCase();
+    const { ownerName, pick, t1, t2 } = req.body as { ownerName: string; pick: string | null; t1?: string; t2?: string };
+    if (!ownerName) { res.status(400).json({ error: "Missing ownerName" }); return; }
+    const key = `pred:${code}`;
+    const existing = (await dbGet(key)) as any ?? { picks: {}, result: null, t1: null, t2: null };
+    existing.picks = existing.picks || {};
+    if (pick === null) {
+      delete existing.picks[ownerName];
+    } else {
+      existing.picks[ownerName] = pick;
+    }
+    if (t1) existing.t1 = t1;
+    if (t2) existing.t2 = t2;
+    await dbSet(key, existing);
+    res.json({ ok: true, picks: existing.picks });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+router.post("/pred/:code/result", async (req, res) => {
+  try {
+    const code = req.params.code.toUpperCase();
+    const { result } = req.body as { result: string | null };
+    const key = `pred:${code}`;
+    const existing = (await dbGet(key)) as any ?? { picks: {}, result: null, t1: null, t2: null };
+    existing.result = result ?? null;
+    await dbSet(key, existing);
+    res.json({ ok: true, result: existing.result });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
 export default router;
