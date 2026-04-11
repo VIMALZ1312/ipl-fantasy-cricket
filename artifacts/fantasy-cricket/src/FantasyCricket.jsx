@@ -1749,7 +1749,7 @@ export default function App(){
             </div>
             <div style={{display:"flex",alignItems:"center",gap:6,marginTop:3,width:"100%",flexDirection:isLeft?"row":"row-reverse"}}>
               <div style={{fontSize:10,fontWeight:700,color:tC}}>{player.c}cr</div>
-              {seasonPlayerPts[player.n]>0&&<div style={{fontSize:8,color:th.t3,fontWeight:600}}>{seasonPlayerPts[player.n]}pts</div>}
+              {seasonPlayerPts[player.n]>0&&<div style={{fontSize:9,color:th.t1,fontWeight:800}}>{seasonPlayerPts[player.n]}pts</div>}
               {/* + / ✓ button */}
               <button onClick={e=>{e.stopPropagation();toggle(player);}} disabled={locked&&!inTeam} style={{
                 width:20,height:20,borderRadius:"50%",border:"2px solid "+(inTeam?tC:th.t3),
@@ -2967,9 +2967,6 @@ export default function App(){
                           <div style={{width:22,height:22,borderRadius:"50%",flexShrink:0,background:i<3?rankG[i]:th.card2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:800,color:i<3?"#1a1a1a":th.t3,marginLeft:4}}>
                             {isWinner?"🏆":i+1}
                           </div>
-                          <div style={{width:24,height:24,borderRadius:"50%",flexShrink:0,background:rc2+"25",border:"1.5px solid "+rc2+"50",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:rc2}}>
-                            {(team.ownerName||"?").charAt(0).toUpperCase()}
-                          </div>
                           <div style={{flex:1,minWidth:0}}>
                             <div style={{fontSize:11,fontWeight:700,color:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
                               {team.teamName||team.ownerName}
@@ -3245,7 +3242,7 @@ export default function App(){
           {/* Player summary */}
           <div style={{padding:"10px 14px"}}>
             <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginBottom:14}}>
-              {[["Total",p.total||0,th.success],["Wins",p.wins||0,"#FCD34D"],["Top 3",p.top3||0,th.accent],["Misses",p.misses||0,"#F87171"]].map(([l,v,cl])=>(
+              {[["Total",p.total||0,th.success],["Wins",p.wins||0,th.warn],["Top 3",p.top3||0,th.accent],["Misses",p.misses||0,"#F87171"]].map(([l,v,cl])=>(
                 <div key={l} style={{...s.card({padding:"9px 6px",textAlign:"center"})}}>
                   <div style={{fontSize:18,fontWeight:800,color:cl,lineHeight:1}}>{v}</div>
                   <div style={{fontSize:9,color:th.t3,marginTop:2}}>{l}</div>
@@ -3255,7 +3252,7 @@ export default function App(){
             {seasonAdmin&&<div style={{marginBottom:10,padding:"7px 10px",background:"rgba(248,113,113,0.07)",border:"1px solid rgba(248,113,113,0.2)",borderRadius:8,fontSize:10,color:"#F87171",fontWeight:600}}>⚙ Admin mode · tap rank/pts to edit · ✕ to remove entry</div>}
             {/* Match-by-match history */}
             {history.map(h=>{
-              const rankColor=h.rank===1?"#FCD34D":h.rank===2?"#9CA3AF":h.rank===3?"#CD7F32":th.t2;
+              const rankColor=h.rank===1?th.warn:h.rank===2?"#9CA3AF":h.rank===3?"#CD7F32":th.t2;
               return(
                 <div key={h.mid} style={{...s.card({padding:"10px 12px",marginBottom:6,opacity:h.joined?1:0.45})}}>
                   <div style={{display:"flex",alignItems:"center",gap:10}}>
@@ -3343,7 +3340,7 @@ export default function App(){
             <div style={{fontSize:9,color:th.t3,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:5}}>Prize structure · Entry ₹{ENTRY_FEE}/match</div>
             <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
               {SEASON_PRIZE.map((v,i)=>(
-                <span key={i} style={{fontSize:10,color:i===0?"#FCD34D":i===1?"#9CA3AF":i===2?"#CD7F32":th.t2,fontWeight:600}}>
+                <span key={i} style={{fontSize:10,color:i===0?th.warn:i===1?"#9CA3AF":i===2?"#CD7F32":th.t2,fontWeight:600}}>
                   #{i+1} ₹{v}
                 </span>
               ))}
@@ -3362,7 +3359,7 @@ export default function App(){
             {/* Table rows */}
             {rankedByProfit.map(([name,p],i)=>{
               const isMe=name===myOwnerName;
-              const rankColor=i===0?"#FCD34D":i===1?"#9CA3AF":i===2?"#CD7F32":th.t3;
+              const rankColor=i===0?th.warn:i===1?"#9CA3AF":i===2?"#CD7F32":th.t3;
               const profitColor=(p.profit||0)>0?th.success:(p.profit||0)<0?"#F87171":th.t3;
               const profitStr=(p.profit||0)>=0?"+₹"+(p.profit||0):"-₹"+Math.abs(p.profit||0);
               const bg=isMe?th.accent+"12":"transparent";
@@ -3387,7 +3384,7 @@ export default function App(){
                   {/* Pts */}
                   <div style={{fontSize:11,fontWeight:700,color:th.success,textAlign:"center"}}>{p.total||0}</div>
                   {/* 1st */}
-                  <div style={{fontSize:11,fontWeight:700,color:"#FCD34D",textAlign:"center"}}>{p.wins||0}</div>
+                  <div style={{fontSize:11,fontWeight:700,color:th.warn,textAlign:"center"}}>{p.wins||0}</div>
                   {/* Won */}
                   <div style={{fontSize:11,fontWeight:600,color:th.t1,textAlign:"center"}}>₹{p.winAmount||0}</div>
                   {/* Fee */}
@@ -3407,7 +3404,7 @@ export default function App(){
           {/* Bar charts: Wins · Top 3 · Zeroes */}
           {rankedByProfit.length>0&&(()=>{
             const charts=[
-              {label:"Total Wins",key:"wins",color:"#FCD34D"},
+              {label:"Total Wins",key:"wins",color:th.warn},
               {label:"Top 3 Finishes",key:"top3",color:th.accent},
               {label:"Most Zeroes",key:"zeros",color:"#F87171"},
             ];
@@ -3498,15 +3495,15 @@ export default function App(){
             <div style={{margin:"16px 14px 8px"}}>
               <div style={{borderRadius:10,border:"1px solid "+th.brd,overflow:"hidden"}}>
                 {/* Header */}
-                <div style={{background:"linear-gradient(135deg,rgba(252,211,77,0.15),rgba(252,211,77,0.03))",padding:"10px 14px",borderBottom:"1px solid "+th.brd,display:"flex",alignItems:"center",gap:8}}>
+                <div style={{background:"linear-gradient(135deg,"+th.warnBg+",transparent)",padding:"10px 14px",borderBottom:"1px solid "+th.brd,display:"flex",alignItems:"center",gap:8}}>
                   <span style={{fontSize:18,lineHeight:1}}>🏆</span>
                   <div style={{flex:1}}>
-                    <div style={{fontSize:12,fontWeight:800,color:"#FCD34D",letterSpacing:"0.3px"}}>Hall of Fame</div>
+                    <div style={{fontSize:12,fontWeight:800,color:th.warn,letterSpacing:"0.3px"}}>Hall of Fame</div>
                     <div style={{fontSize:9,color:th.t3,marginTop:1,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.4px"}}>Since {HALL_OF_FAME[0]?.year.split(" ")[0]} · {HALL_OF_FAME.length} tournaments · {hofR.length} legends</div>
                   </div>
-                  <div style={{background:"rgba(252,211,77,0.14)",border:"1px solid rgba(252,211,77,0.3)",borderRadius:7,padding:"4px 9px",textAlign:"center",flexShrink:0}}>
-                    <div style={{fontSize:7,fontWeight:800,color:"#FCD34D",textTransform:"uppercase",letterSpacing:"0.5px"}}>Defending</div>
-                    <div style={{fontSize:11,fontWeight:800,color:"#FCD34D"}}>{defending}</div>
+                  <div style={{background:th.warnBg,border:"1px solid "+th.warn+"40",borderRadius:7,padding:"4px 9px",textAlign:"center",flexShrink:0}}>
+                    <div style={{fontSize:7,fontWeight:800,color:th.warn,textTransform:"uppercase",letterSpacing:"0.5px"}}>Defending</div>
+                    <div style={{fontSize:11,fontWeight:800,color:th.warn}}>{defending}</div>
                   </div>
                 </div>
 
@@ -3520,8 +3517,8 @@ export default function App(){
                   </div>
                   {hofR.map((p,i)=>{
                     const pct=Math.max(6,Math.round((p.tot/maxTot)*100));
-                    const barColor=i===0?"#FCD34D":i===1?"rgba(156,163,175,0.8)":i===2?"rgba(205,127,50,0.8)":th.accent+"80";
-                    const nameColor=i===0?"#FCD34D":p.g===0?"#F87171":th.t1;
+                    const barColor=i===0?th.warn:i===1?"rgba(156,163,175,0.8)":i===2?"rgba(205,127,50,0.8)":th.accent+"80";
+                    const nameColor=i===0?th.warn:p.g===0?"#F87171":th.t1;
                     return(
                       <div key={p.name} style={{display:"grid",gridTemplateColumns:"1fr 22px 22px 22px 80px",gap:4,alignItems:"center",padding:"5px 0",borderBottom:i<hofR.length-1?"1px solid "+th.sep+"50":"none"}}>
                         <div style={{display:"flex",alignItems:"center",gap:4}}>
@@ -3529,7 +3526,7 @@ export default function App(){
                           {p.g===0&&p.tot>0&&<span style={{fontSize:9}}>💔</span>}
                           <span style={{fontSize:11,fontWeight:i<3?700:500,color:nameColor,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{p.name}</span>
                         </div>
-                        <div style={{fontSize:12,fontWeight:800,color:"#FCD34D",textAlign:"center"}}>{p.g||"–"}</div>
+                        <div style={{fontSize:12,fontWeight:800,color:th.warn,textAlign:"center"}}>{p.g||"–"}</div>
                         <div style={{fontSize:11,fontWeight:600,color:"#9CA3AF",textAlign:"center"}}>{p.s||"–"}</div>
                         <div style={{fontSize:11,color:"#CD7F32",textAlign:"center"}}>{p.b||"–"}</div>
                         <div>
@@ -3566,13 +3563,13 @@ export default function App(){
                     const isLatest=i===0;
                     const isB2b=b2b.includes(h.winner)&&(()=>{const idx=HALL_OF_FAME.indexOf(HALL_OF_FAME.find(f=>f.year===h.year));return idx>0&&HALL_OF_FAME[idx-1].winner===h.winner;})();
                     return(
-                      <div key={h.year} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px",borderTop:"1px solid "+th.sep,background:isLatest?"rgba(252,211,77,0.04)":"transparent"}}>
+                      <div key={h.year} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px",borderTop:"1px solid "+th.sep,background:isLatest?th.warnBg:"transparent"}}>
                         <div style={{width:68,flexShrink:0}}>
-                          <div style={{fontSize:9,fontWeight:800,color:isLatest?"#FCD34D":th.t3,textTransform:"uppercase",letterSpacing:"0.3px"}}>{h.year}</div>
-                          {isLatest&&<div style={{fontSize:7,fontWeight:700,color:"#FCD34D",opacity:0.7}}>LATEST</div>}
+                          <div style={{fontSize:9,fontWeight:800,color:isLatest?th.warn:th.t3,textTransform:"uppercase",letterSpacing:"0.3px"}}>{h.year}</div>
+                          {isLatest&&<div style={{fontSize:7,fontWeight:700,color:th.warn,opacity:0.7}}>LATEST</div>}
                         </div>
                         <div style={{flex:1,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
-                          <span style={{fontSize:11,fontWeight:800,color:"#FCD34D"}}>🥇 {h.winner}</span>
+                          <span style={{fontSize:11,fontWeight:800,color:th.warn}}>🥇 {h.winner}</span>
                           {h.runnerUp&&<span style={{fontSize:10,color:"#9CA3AF"}}>🥈 {h.runnerUp}</span>}
                           {h.third&&<span style={{fontSize:10,color:"#CD7F32"}}>🥉 {h.third}</span>}
                         </div>
