@@ -284,6 +284,24 @@ function parseJSON(raw){
   return null;
 }
 
+/* ── Match winner detection from CricAPI result text ── */
+const WINNER_NAMES_FOR={
+  RCB:["royal challengers"],SRH:["sunrisers"],MI:["mumbai indians"],
+  KKR:["kolkata knight"],CSK:["chennai super kings"],RR:["rajasthan royals"],
+  GT:["gujarat titans"],PBKS:["punjab kings","kings xi"],
+  DC:["delhi capitals","delhi daredevils"],LSG:["lucknow super giants"],
+};
+function parseWinner(resultText,t1,t2){
+  if(!resultText||!t1||!t2)return null;
+  const rt=resultText.toLowerCase();
+  if(!rt.includes("won"))return null;
+  const before=rt.substring(0,rt.indexOf("won"));
+  const check=(code)=>(WINNER_NAMES_FOR[code]||[code.toLowerCase()]).some(n=>before.includes(n));
+  if(check(t1))return t1;
+  if(check(t2))return t2;
+  return null;
+}
+
 /* ── STORAGE — localStorage primary, localStorage secondary ── */
 function lsSet(k,v){try{localStorage.setItem(k,v);}catch{}}
 function lsGet(k){try{return localStorage.getItem(k);}catch{return null;}}
@@ -623,6 +641,7 @@ export default function App(){
   const[err,setErr]=useState("");
 
   const predFetchedRef=useRef(new Set()); // codes we've already fetched pred data for
+  const resultAutoSavedRef=useRef(new Set()); // codes where we've already auto-saved the winner
   const refreshRef=useRef(null),liveRef=useRef(null),cdRef=useRef(null),lockRef=useRef(null);
   const rcdMaxRef=useRef(900);
   const currentOvRef=useRef(0); // current over count, updated on each score fetch — drives refresh interval
@@ -1186,8 +1205,14 @@ export default function App(){
           setPStats(data.players);
           // Save to server so all users see live player points (include matchId for future re-fetch)
           if(league){
+            const lm2=SC.find(s=>s.m===league.matchId);
             try{fetch("/api/scores/"+league.code,{method:"POST",headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({players:data.players,matchStatus:data.matchStatus||"",score:data.score||"",matchId:data.matchId||matchIdRef.current||null})});}catch{}
+              body:JSON.stringify({players:data.players,matchStatus:data.matchStatus||"",score:data.score||"",resultText:data.resultText||"",matchId:data.matchId||matchIdRef.current||null})});}catch{}
+            // Auto-save prediction result when match complete
+            if(data.resultText&&lm2&&!resultAutoSavedRef.current.has(league.code)){
+              const winner=parseWinner(data.resultText,lm2.t1,lm2.t2);
+              if(winner){resultAutoSavedRef.current.add(league.code);setMatchResult(league.code,winner);}
+            }
           }
         }
       }
@@ -1251,6 +1276,11 @@ export default function App(){
           if(d.score)currentOvRef.current=parseCurrentOvers(d.score);
           if(d?.matchId)matchIdRef.current=d.matchId;
         }
+        // Auto-save prediction result from stored resultText
+        if(d?.resultText&&lm&&!resultAutoSavedRef.current.has(league.code)){
+          const winner=parseWinner(d.resultText,lm.t1,lm.t2);
+          if(winner){resultAutoSavedRef.current.add(league.code);setMatchResult(league.code,winner);}
+        }
       }).catch(()=>{});
       // Poll server every 30s (live) / 60s (done) to pick up other users' fetched scores
       const interval=live?30*1000:!isDone?10*1000:60*1000; // upcoming: 10s so new joiners appear fast
@@ -1266,6 +1296,10 @@ export default function App(){
         api("/api/leagues/all").then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d))setAllLocalLeagues(d);}).catch(()=>{});
         fetch("/api/scores/"+league.code).then(r=>r.ok?r.json():null).then(d=>{
           if(d?.players&&Object.keys(d.players).length>0)setPStats(d.players);
+          if(d?.resultText&&lm&&!resultAutoSavedRef.current.has(league.code)){
+            const winner=parseWinner(d.resultText,lm.t1,lm.t2);
+            if(winner){resultAutoSavedRef.current.add(league.code);setMatchResult(league.code,winner);}
+          }
         }).catch(()=>{});
       },interval);
       // Auto CricAPI fetch removed — scores are fetched manually by users only
@@ -3000,19 +3034,8 @@ export default function App(){
                         <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:7}}>
                           <span style={{fontSize:9,fontWeight:800,color:th.t3,textTransform:"uppercase",letterSpacing:"0.6px"}}>Match Prediction</span>
                           {result&&<span style={{fontSize:9,fontWeight:700,color:th.success,background:th.successBg,padding:"1px 6px",borderRadius:10}}>Winner: {result}</span>}
-                          {!result&&isDone&&myOwnerName==="ADIPOLYGON"&&t1&&t2&&(
-                            <span style={{display:"flex",gap:3,marginLeft:"auto"}}>
-                              <span style={{fontSize:9,color:th.t3,alignSelf:"center",flexShrink:0}}>Mark winner:</span>
-                              {[t1,t2].map(tm=>(
-                                <button key={tm} onClick={()=>setMatchResult(lg.code,tm)}
-                                  style={{padding:"2px 8px",borderRadius:6,border:"1px solid "+th.brd,background:th.card2,color:th.t1,fontSize:9,cursor:"pointer",fontWeight:700}}>
-                                  {tm}
-                                </button>
-                              ))}
-                            </span>
-                          )}
                           {result&&myOwnerName==="ADIPOLYGON"&&(
-                            <button onClick={()=>setMatchResult(lg.code,result)} style={{marginLeft:"auto",padding:"1px 6px",borderRadius:5,border:"1px solid rgba(248,113,113,0.3)",background:"transparent",color:"#F87171",fontSize:8,cursor:"pointer"}}>✕ clear</button>
+                            <button onClick={()=>{resultAutoSavedRef.current.delete(lg.code);setMatchResult(lg.code,null);}} style={{marginLeft:"auto",padding:"1px 6px",borderRadius:5,border:"1px solid rgba(248,113,113,0.3)",background:"transparent",color:"#F87171",fontSize:8,cursor:"pointer"}}>✕ clear</button>
                           )}
                         </div>
                         {/* Before lock: show pick buttons */}

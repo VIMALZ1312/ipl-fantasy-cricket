@@ -143,6 +143,7 @@ router.post("/scores/:leagueCode", async (req, res) => {
       players:     req.body.players,
       matchStatus: req.body.matchStatus,
       score:       req.body.score,
+      resultText:  req.body.resultText || existing?.resultText || null,
       matchId:     req.body.matchId || existing?.matchId || null,
       updatedAt:   Date.now(),
     });

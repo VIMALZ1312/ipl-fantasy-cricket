@@ -603,11 +603,11 @@ router.get("/cricapi/score", async (req, res) => {
     // This means even a live/mid-match fetch is saved. When CricAPI expires the
     // scorecard after the match, we serve from our own DB — no data is ever lost.
     if (Object.keys(players).length > 0) {
-      dbSet(`raw_scorecard:${found.id}`, { players, score, matchStatus, savedAt: Date.now() })
+      dbSet(`raw_scorecard:${found.id}`, { players, score, matchStatus, resultText: rawStatus, savedAt: Date.now() })
         .catch(() => {}); // fire-and-forget, never block the response
     }
 
-    return res.json({ matchStatus, score, players, matchName: found.name, matchId: found.id });
+    return res.json({ matchStatus, score, players, matchName: found.name, matchId: found.id, resultText: rawStatus });
   } catch (e: any) {
     return res.status(500).json({ error: e.message });
   }
