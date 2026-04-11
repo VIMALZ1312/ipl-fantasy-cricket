@@ -2912,6 +2912,44 @@ export default function App(){
           </div>
         )}
 
+        {/* ── Live Player Points Ticker ── */}
+        {(()=>{
+          const liveLeague=sortedStandings.find(lg=>{const m=SC.find(s=>s.m===lg.matchId);return m&&isActuallyLive(m);});
+          if(!liveLeague)return null;
+          const statEntries=Object.entries(pStats);
+          if(statEntries.length===0)return null;
+          const items=statEntries
+            .map(([name,stats])=>({name:name.trim().split(/\s+/)[0],pts:calcPts(stats).base}))
+            .filter(x=>x.pts>4)
+            .sort((a,b)=>b.pts-a.pts);
+          if(items.length===0)return null;
+          const duration=Math.max(12,items.length*2.2);
+          return(
+            <div style={{overflow:"hidden",background:"rgba(45,212,191,0.05)",borderBottom:"1px solid rgba(45,212,191,0.12)",height:30,display:"flex",alignItems:"center"}}>
+              <div style={{display:"flex",alignItems:"center",gap:5,padding:"0 10px",flexShrink:0,borderRight:"1px solid rgba(45,212,191,0.2)",height:"100%"}}>
+                <div style={{width:5,height:5,borderRadius:"50%",background:th.success,boxShadow:"0 0 5px "+th.success,animation:"tickerDot 1s ease-in-out infinite"}}/>
+                <span style={{fontSize:8,color:th.success,fontWeight:800,textTransform:"uppercase",letterSpacing:"1.5px"}}>LIVE</span>
+              </div>
+              <div style={{flex:1,overflow:"hidden",position:"relative"}}>
+                <div style={{display:"inline-flex",alignItems:"center",whiteSpace:"nowrap",
+                  animation:`tickerScroll ${duration}s linear infinite`,willChange:"transform"}}>
+                  {[...items,...items].map((it,i)=>{
+                    const cl=it.pts>=60?th.warn:it.pts>=30?th.success:th.t2;
+                    return(
+                      <span key={i} style={{display:"inline-flex",alignItems:"baseline",gap:3,marginRight:20}}>
+                        <span style={{fontSize:11,fontWeight:700,color:cl}}>{it.name}</span>
+                        <span style={{fontSize:10,fontWeight:600,color:cl,opacity:0.8}}>{it.pts}</span>
+                        <span style={{fontSize:8,color:th.t3,opacity:0.6}}>pts</span>
+                        <span style={{fontSize:10,color:th.brd,marginLeft:10,opacity:0.4}}>·</span>
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Banner: there is a LIVE match right now but user's active league is not for it */}
         {(()=>{
           const liveMatch=SC.find(m=>isActuallyLive(m));
@@ -4339,7 +4377,7 @@ For playerMatchups: ${matchupHint} For each matchup search their IPL 2025 season
   /* ── FINAL RENDER ── */
   return(
     <div style={{...FONT,minHeight:"100vh",background:th.bg,color:th.t1}}>
-      <style>{GFONT}</style>
+      <style>{GFONT}{`@keyframes tickerScroll{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}@keyframes tickerDot{0%,100%{opacity:1}50%{opacity:0.3}}`}</style>
       <Toast msg={err} onClose={()=>setErr("")}/>
       {tab===0&&renderTeamTab()}
       {tab===1&&renderLeagueTab()}
