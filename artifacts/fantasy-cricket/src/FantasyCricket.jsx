@@ -1018,12 +1018,22 @@ export default function App(){
   function fuzzyPStats(name){
     if(!name||typeof name!=="string")return undefined;
     if(pStats[name]!==undefined)return pStats[name];
-    const lN3=n=>(typeof n==="string"?n.trim().split(" ").slice(-1)[0].toLowerCase():"");
-    const f3c=n=>(typeof n==="string"?n.trim().toLowerCase().slice(0,3):"");
-    const last=lN3(name),f3=f3c(name);
-    if(!last&&!f3)return undefined;
-    const matches=pStatsKeysGlobal.filter(k=>lN3(k)===last&&f3c(k)===f3);
-    if(matches.length===1)return pStats[matches[0]];
+    const ws=n=>(typeof n==="string"?n.trim().toLowerCase().split(/\s+/):[]);
+    const lN=n=>ws(n).slice(-1)[0]||"";
+    const f3=n=>(typeof n==="string"?n.trim().toLowerCase().slice(0,3):"");
+    const f1=n=>(typeof n==="string"?n.trim().toLowerCase()[0]||"":"");
+    const last=lN(name),first3=f3(name),first1=f1(name);
+    if(!last)return undefined;
+    // 1. Last name + first 3 chars
+    const ms1=pStatsKeysGlobal.filter(k=>lN(k)===last&&f3(k)===first3);
+    if(ms1.length===1)return pStats[ms1[0]];
+    // 2. Last name + first initial (handles "A Mhatre" ↔ "Ayush Mhatre")
+    const ms2=pStatsKeysGlobal.filter(k=>lN(k)===last&&f1(k)===first1);
+    if(ms2.length===1)return pStats[ms2[0]];
+    // 3. All words of squad name appear in API name (handles "Auqib Nabi" ↔ "Auqib Nabi Dar")
+    const myW=ws(name);
+    const ms3=pStatsKeysGlobal.filter(k=>myW.every(w=>ws(k).includes(w)));
+    if(ms3.length===1)return pStats[ms3[0]];
     return undefined;
   }
   function getPts(n){const{base,log}=calcPts(fuzzyPStats(n));const isCap=n===cap,isVC=n===vc;return{total:applyMul(base,isCap,isVC),base,log,isCap,isVC};}
