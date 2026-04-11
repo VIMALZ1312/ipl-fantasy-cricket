@@ -36,8 +36,9 @@ async function dbSet(key: string, data: unknown): Promise<void> {
 // With cache: all users share one fetch per TTL window.
 interface CacheEntry { data: any; ts: number; }
 const CACHE: Record<string, CacheEntry> = {};
-const TTL_MATCHES   = 2 * 60 * 1000;  // 2 min — currentMatches list
-const TTL_SCORECARD = 5 * 60 * 1000;  // 5 min — one over of cricket
+const TTL_MATCHES        = 2 * 60 * 1000;  // 2 min — currentMatches list
+const TTL_SCORECARD      = 5 * 60 * 1000;  // 5 min — completed match scorecard
+const TTL_SCORECARD_LIVE = 60 * 1000;      // 60 s  — live match (minimise lag on top of CricAPI delay)
 
 function cacheGet(key: string, ttl: number): any | null {
   const e = CACHE[key];
@@ -403,9 +404,10 @@ router.get("/cricapi/score", async (req, res) => {
       });
     }
 
-    // Step 2: fetch scorecard (cached 5 min per matchId — all users share one API call)
+    // Step 2: fetch scorecard — 60s TTL for live, 5 min for completed (minimise stale data lag)
     const scCacheKey = `scorecard:${found.id}`;
-    let scData = cacheGet(scCacheKey, TTL_SCORECARD);
+    const scTTL = (found.ms === "live") ? TTL_SCORECARD_LIVE : TTL_SCORECARD;
+    let scData = cacheGet(scCacheKey, scTTL);
     if (!scData) {
       const scRes = await fetch(`${BASE}/match_scorecard?apikey=${KEY}&id=${found.id}`);
       scData = await scRes.json();
@@ -575,12 +577,14 @@ router.get("/cricapi/score", async (req, res) => {
     }
 
     // ── Cricbuzz backup: fetch in parallel, compare per-player pts, swap if diff > 4 ──
+    // For LIVE matches also adds any CB players entirely missing from the CricAPI scorecard
+    // (CricAPI scorecard can lag several overs behind; CB tends to be more current).
     // Runs only when RAPIDAPI_KEY is set. Any failure is caught and silently ignored.
     if (RAPID_KEY) {
       try {
         const cbPlayers = await fetchCricbuzzPlayers(t1, t2);
         if (cbPlayers) {
-          let swaps = 0;
+          let swaps = 0, adds = 0;
           for (const name of Object.keys(players)) {
             const cbKey = findInPool(name, cbPlayers);
             if (!cbKey) continue;
@@ -592,7 +596,18 @@ router.get("/cricapi/score", async (req, res) => {
               swaps++;
             }
           }
-          if (swaps > 0) console.log(`[CB] ${swaps} player(s) updated from Cricbuzz backup`);
+          // Live only: add CB players absent from CricAPI's (potentially stale) scorecard
+          if (matchStatus === "Live") {
+            for (const cbName of Object.keys(cbPlayers)) {
+              const alreadyCovered = findInPool(cbName, players) !== null;
+              if (!alreadyCovered) {
+                console.log(`[CB add] ${cbName}: added from Cricbuzz (missing in CricAPI scorecard)`);
+                players[cbName] = cbPlayers[cbName];
+                adds++;
+              }
+            }
+          }
+          if (swaps > 0 || adds > 0) console.log(`[CB] ${swaps} swap(s), ${adds} add(s) from Cricbuzz`);
         }
       } catch (e: any) {
         console.error("[CB backup] merge error:", e.message);

@@ -1650,12 +1650,23 @@ export default function App(){
       // ALL teams (mine + others) use the same matcher: exact → last name + first-3-chars fallback.
       // This handles cases like stored "Raghuvanshi" vs CricAPI "Aryan Raghuvanshi".
       const allKeys=Object.keys(data.players);
-      const lN=n=>n.trim().split(" ").slice(-1)[0].toLowerCase();
-      const f3c=n=>n.trim().toLowerCase().slice(0,3);
+      const wsN=n=>n.trim().toLowerCase().split(/\s+/);
+      const lN=n=>wsN(n).slice(-1)[0]||"";
+      const f3=n=>n.trim().toLowerCase().slice(0,3);
+      const f1=n=>n.trim().toLowerCase()[0]||"";
       const fuzz=name=>{
         if(data.players[name])return data.players[name];
-        const ms=allKeys.filter(k=>lN(k)===lN(name)&&f3c(k)===f3c(name));
-        return ms.length===1?data.players[ms[0]]:null;
+        // 1. Last name + first 3 chars
+        const ms1=allKeys.filter(k=>lN(k)===lN(name)&&f3(k)===f3(name));
+        if(ms1.length===1)return data.players[ms1[0]];
+        // 2. Last name + first initial (handles "A Mhatre" ↔ "Ayush Mhatre")
+        const ms2=allKeys.filter(k=>lN(k)===lN(name)&&f1(k)===f1(name));
+        if(ms2.length===1)return data.players[ms2[0]];
+        // 3. All words of squad name in API name (handles "Auqib Nabi" ↔ "Auqib Nabi Dar")
+        const myW=wsN(name);
+        const ms3=allKeys.filter(k=>myW.every(w=>wsN(k).includes(w)));
+        if(ms3.length===1)return data.players[ms3[0]];
+        return null;
       };
       // Calculate fresh total with the fetched stats
       const myCap=savedTeam.captain,myVC=savedTeam.vc;
