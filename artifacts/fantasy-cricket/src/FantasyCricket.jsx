@@ -3755,8 +3755,10 @@ export default function App(){
           });
         }
         const matchupHint=xiPlayers.t1.length&&xiPlayers.t2.length
-          ? `Playing XI known. ${match.t1} players: ${xiPlayers.t1.slice(0,6).join(", ")}. ${match.t2} players: ${xiPlayers.t2.slice(0,6).join(", ")}. Research H2H stats from IPL 2025 season only for 4-5 specific batter-vs-bowler matchups (2 from each side): top-order ${match.t1} batters vs ${match.t2}'s key bowlers, and top-order ${match.t2} batters vs ${match.t1}'s key bowlers.`
-          : `Research 4-5 key H2H batter-vs-bowler matchups from IPL 2025 season only for this game based on likely IPL 2026 playing XIs.`;
+          // XI already confirmed — use exact names, skip squad search
+          ? `PLAYING XI CONFIRMED. ${match.t1} XI: ${xiPlayers.t1.slice(0,8).join(", ")}. ${match.t2} XI: ${xiPlayers.t2.slice(0,8).join(", ")}. Using these confirmed players, identify 4-5 key batter-vs-bowler matchups (2 from each side). Then find their IPL 2025 season head-to-head stats.`
+          // No XI yet — tell Grok to search 2026 squad first, then 2025 H2H
+          : `STEP 1: Web-search the official IPL 2026 registered squad (not 2025) for both teams — use queries like "${match.t1} IPL 2026 squad auction" and "${match.t2} IPL 2026 squad auction". STEP 2: From those 2026 squad members, pick 4-5 likely starting players per side (top-order batters + key bowlers). STEP 3: For each of the 4-5 chosen batter-vs-bowler matchups (2 from each side), search their IPL 2025 season head-to-head stats.`;
 
         const prompt=`You are a cricket intelligence analyst. Research and provide a match preview for ${match.t1} vs ${match.t2} at ${venue} on ${match.d} for IPL 2026.
 
