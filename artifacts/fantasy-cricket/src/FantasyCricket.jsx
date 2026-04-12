@@ -973,8 +973,32 @@ export default function App(){
       const code=info?.leagueCode;
       if(code&&!predFetchedRef.current.has(code)){
         predFetchedRef.current.add(code);
-        fetch("/api/pred/"+code).then(r=>r.ok?r.json():null).then(d=>{
-          if(d)setPredMap(m=>({...m,[code]:d}));
+        fetch("/api/pred/"+code).then(r=>r.ok?r.json():null).then(pd=>{
+          if(pd){
+            setPredMap(m=>({...m,[code]:pd}));
+            // Auto-resolve winner if null and match completed
+            if(pd.result===null && !resultAutoSavedRef.current.has(code)){
+              fetch("/api/scores/"+code).then(r=>r.ok?r.json():null).then(d=>{
+                if(d?.resultText){
+                  // Find t1/t2 from pd, or seasonStats.knownMatches info, or allLocalLeagues fallback
+                  const t1=pd.t1||info.t1||allLocalLeagues.find(l=>l.code===code)?.t1;
+                  const t2=pd.t2||info.t2||allLocalLeagues.find(l=>l.code===code)?.t2;
+                  // If still missing, check SC (if matchId is known)
+                  let fT1=t1, fT2=t2;
+                  if(!fT1 || !fT2){
+                    const matchId = info.matchId || allLocalLeagues.find(l=>l.code===code)?.matchId;
+                    const scm = SC.find(s=>s.m===matchId);
+                    if(scm){ fT1=fT1||scm.t1; fT2=fT2||scm.t2; }
+                  }
+                  const winner=parseWinner(d.resultText, fT1, fT2);
+                  if(winner){
+                    resultAutoSavedRef.current.add(code);
+                    setMatchResult(code, winner);
+                  }
+                }
+              }).catch(()=>{});
+            }
+          }
         }).catch(()=>{});
       }
     });
@@ -3656,21 +3680,20 @@ export default function App(){
             });
             if(!rows.length)return null;
             return(
-              <div style={{margin:"6px 14px 0",borderRadius:10,border:"1px solid "+th.brd,overflow:"hidden"}}>
+              <div style={{margin:"6px 14px 0",borderRadius:10,border:"1px solid rgba(163,230,53,0.2)",overflow:"hidden"}}>
                 <div style={{background:th.card2,padding:"7px 12px 5px",borderBottom:"1px solid "+th.brd,display:"flex",alignItems:"center",gap:6}}>
-                  <span style={{fontSize:9,fontWeight:700,color:"#A78BFA",textTransform:"uppercase",letterSpacing:"0.5px"}}>🎯 Prediction Accuracy</span>
+                  <span style={{fontSize:9,fontWeight:700,color:"#a3e635",textTransform:"uppercase",letterSpacing:"0.5px"}}>🎯 Prediction Accuracy</span>
                 </div>
                 {rows.map(([name,{correct,total}],i)=>{
                   const isMe=name===myOwnerName;
                   const pct=total?Math.round((correct/total)*100):0;
-                  const barColor=pct>=60?th.success:pct>=40?th.warn:"#F87171";
                   return(
-                    <div key={name} style={{display:"flex",alignItems:"center",gap:10,padding:"7px 12px",borderBottom:i<rows.length-1?"1px solid "+th.brd:"none",background:isMe?barColor+"08":"transparent"}}>
+                    <div key={name} style={{display:"flex",alignItems:"center",gap:10,padding:"7px 12px",borderBottom:i<rows.length-1?"1px solid "+th.brd:"none",background:isMe?"rgba(163,230,53,0.05)":"transparent"}}>
                       <div style={{width:64,fontSize:10,fontWeight:isMe?700:500,color:isMe?th.t1:th.t2,flexShrink:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{name}</div>
-                      <div style={{flex:1,height:10,background:th.card2,borderRadius:5,overflow:"hidden"}}>
-                        <div style={{height:"100%",width:pct+"%",background:barColor,borderRadius:5,opacity:isMe?1:0.65,transition:"width 0.4s"}}/>
+                      <div style={{flex:1,height:12,background:"rgba(255,255,255,0.04)",border:"1px solid rgba(163,230,53,0.12)",borderRadius:6,overflow:"hidden"}}>
+                        <div style={{height:"100%",width:pct+"%",background:"linear-gradient(90deg, rgba(163,230,53,0.75), rgba(132,204,22,0.45))",borderRadius:6,boxShadow:"inset 0 1px 0 rgba(255,255,255,0.15)",transition:"width 0.4s"}}/>
                       </div>
-                      <div style={{fontSize:10,fontWeight:700,color:barColor,flexShrink:0,minWidth:28,textAlign:"right"}}>{pct}%</div>
+                      <div style={{fontSize:10,fontWeight:700,color:"#a3e635",flexShrink:0,minWidth:28,textAlign:"right"}}>{pct}%</div>
                       <div style={{fontSize:9,color:th.t3,flexShrink:0,minWidth:24,textAlign:"right"}}>{correct}/{total}</div>
                     </div>
                   );
@@ -3679,10 +3702,9 @@ export default function App(){
             );
           })()}
 
-          {/* Bar charts: Wins · Top 3 · Zeroes */}
+          {/* Bar charts: Top 3 · Zeroes */}
           {rankedByProfit.length>0&&(()=>{
             const charts=[
-              {label:"Total Wins",key:"wins",color:th.warn},
               {label:"Top 3 Finishes",key:"top3",color:th.accent},
               {label:"Most Zeroes",key:"zeros",color:"#F87171"},
             ];
