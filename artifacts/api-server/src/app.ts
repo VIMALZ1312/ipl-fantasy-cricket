@@ -87,6 +87,39 @@ async function patchMissingPredResults(pool: pg.Pool): Promise<void> {
   }
 }
 
+// ── Startup: fix known team mis-saves (sync issue between client and server) ──
+async function fixTeamMisalignments(pool: pg.Pool): Promise<void> {
+  try {
+    // ADIPOLYGON's Dragonshire in PUB020: last save dropped Philip Salt and stored
+    // Josh Hazlewood instead. Screenshot confirms Philip Salt was the intended pick.
+    const row = await pool.query("SELECT data FROM ipl_store WHERE key = 'league:PUB020'");
+    if (!row.rows.length) return;
+    const lg = row.rows[0].data as any;
+    const teams: any[] = lg.teams || [];
+    const idx = teams.findIndex((t: any) => t.ownerName === "ADIPOLYGON");
+    if (idx < 0) return;
+
+    const selected: any[] = teams[idx].selected || [];
+    const hasJosh  = selected.some((p: any) => p.n === "Josh Hazlewood");
+    const hasPhilip = selected.some((p: any) => p.n === "Philip Salt");
+    if (!hasJosh || hasPhilip) return; // already correct, nothing to do
+
+    teams[idx].selected = selected.map((p: any) =>
+      p.n === "Josh Hazlewood"
+        ? { c: 9.5, n: "Philip Salt", r: "WK", os: true, team: "RCB" }
+        : p
+    );
+    lg.teams = teams;
+    await pool.query(
+      "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = 'league:PUB020'",
+      [JSON.stringify(lg)]
+    );
+    logger.info("[startup] Fixed ADIPOLYGON PUB020: Josh Hazlewood → Philip Salt");
+  } catch (e: any) {
+    logger.error({ err: e.message }, "[startup] fixTeamMisalignments failed");
+  }
+}
+
 const PgSession = connectPg(session);
 
 const sessionPool = new pg.Pool({
@@ -158,5 +191,5 @@ app.use("/api", (req: Request, _res: Response, next: NextFunction) => {
 
 app.use("/api", router);
 
-export { sessionPool, patchMissingPredResults };
+export { sessionPool, patchMissingPredResults, fixTeamMisalignments };
 export default app;
