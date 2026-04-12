@@ -56,10 +56,45 @@ router.get("/league/:code", async (req, res) => {
   }
 });
 
+// ── Server-side team corrections (survive any client-side overwrite) ─────────
+// Keyed by "leagueCode:ownerName". Applied on every POST before persisting.
+// Add an entry here whenever a client sync bug causes a known wrong selection.
+const TEAM_CORRECTIONS: Record<string, { remove: string; add: Record<string, unknown> }[]> = {
+  "PUB020:ADIPOLYGON": [
+    {
+      remove: "Josh Hazlewood",
+      add:    { c: 9.5, n: "Philip Salt", r: "WK", os: true, team: "RCB" },
+    },
+    {
+      remove: "Romario Shepherd",
+      add:    { c: 10.5, n: "Jasprit Bumrah", r: "BWL", os: false, team: "MI" },
+    },
+    {
+      remove: "Jitesh Sharma",
+      add:    { c: 9.5, n: "Tim David", r: "AR", os: true, team: "RCB" },
+    },
+  ],
+};
+
+function applyTeamCorrections(code: string, teams: any[]): any[] {
+  return teams.map(t => {
+    const key = `${code}:${t.ownerName}`;
+    const corrections = TEAM_CORRECTIONS[key];
+    if (!corrections?.length) return t;
+    let sel: any[] = t.selected ?? [];
+    for (const { remove, add } of corrections) {
+      if (sel.some((p: any) => p.n === remove)) {
+        sel = sel.map((p: any) => p.n === remove ? add : p);
+      }
+    }
+    return { ...t, selected: sel };
+  });
+}
+
 router.post("/league/:code", async (req, res) => {
   try {
     const code = req.params.code.toUpperCase().trim();
-    const lg   = req.body as { code?: string; teams?: { ownerName: string }[] };
+    const lg   = req.body as { code?: string; teams?: any[] };
     if (!lg || !lg.code) { res.status(400).json({ error: "Invalid league data" }); return; }
 
     const existing = await dbGet(`league:${code}`) as typeof lg | null;
@@ -72,6 +107,9 @@ router.post("/league/:code", async (req, res) => {
       });
       lg.teams = merged;
     }
+
+    // Enforce known-correct teams regardless of what the client sent
+    if (lg.teams?.length) lg.teams = applyTeamCorrections(code, lg.teams);
 
     await dbSet(`league:${code}`, lg);
     res.json({ ok: true, teams: lg.teams?.length ?? 0 });
