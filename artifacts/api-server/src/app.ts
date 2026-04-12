@@ -304,17 +304,15 @@ async function recomputePub020Points(pool: pg.Pool): Promise<void> {
       Object.assign(playerStats, scoreData.players || {});
     }
 
-    // Also pull from raw_scorecard which may have a later/more complete snapshot
-    const rawRow = await pool.query(
-      "SELECT data FROM ipl_store WHERE key LIKE 'raw_scorecard:%' ORDER BY updated_at DESC LIMIT 1"
-    );
-    if (rawRow.rows.length) {
-      const rawData = rawRow.rows[0].data as any;
-      // Only merge if this scorecard is for the same match (PUB020 match id)
-      const scoreMatchId = scoreRow.rows[0]?.data?.matchId;
-      if (!scoreMatchId || rawRow.rows[0].data?.matchId === scoreMatchId ||
-          Object.keys(rawData.players || {}).length > 0) {
-        Object.assign(playerStats, rawData.players || {});
+    // Also pull from raw_scorecard for the SAME match (strict match ID check)
+    const scoreMatchId = scoreRow.rows[0]?.data?.matchId as string | undefined;
+    if (scoreMatchId) {
+      const rawRow = await pool.query(
+        "SELECT data FROM ipl_store WHERE key = $1",
+        [`raw_scorecard:${scoreMatchId}`]
+      );
+      if (rawRow.rows.length) {
+        Object.assign(playerStats, rawRow.rows[0].data?.players || {});
       }
     }
 
@@ -338,8 +336,11 @@ async function recomputePub020Points(pool: pg.Pool): Promise<void> {
 
       const freshPts = sel.reduce((sum, p) => {
         const matched = fuzzyMatchServer(p.n, playerKeys);
-        const stats   = matched ? playerStats[matched] : null;
-        const base    = calcPtsServer(stats);
+        // If matched but stats are null (player in XI, no stats yet), fall back to {}
+        // so calcPtsServer still grants the 4-pt Playing XI bonus — matches client behaviour.
+        const rawStats = matched ? playerStats[matched] : null;
+        const stats    = rawStats ?? (matched ? {} : null);
+        const base     = calcPtsServer(stats);
         return sum + applyMulServer(base, p.n === cap, p.n === vc);
       }, 0);
 
