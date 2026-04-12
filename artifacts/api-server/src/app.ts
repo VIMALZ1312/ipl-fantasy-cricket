@@ -205,6 +205,150 @@ async function restorePub020Teams(pool: pg.Pool): Promise<void> {
   }
 }
 
+// ── Server-side point calculation (mirrors client calcPts + applyMul exactly) ─
+function calcPtsServer(stats: Record<string, any> | null | undefined): number {
+  if (!stats) return 0;
+  let pts = 0;
+  const runs       = stats.runs       ?? stats.r    ?? 0;
+  const balls      = stats.balls      ?? stats.b    ?? 0;
+  const fours      = stats.fours      ?? stats["4s"] ?? 0;
+  const sixes      = stats.sixes      ?? stats["6s"] ?? 0;
+  const isOut      = stats.isOut      ?? stats.out  ?? false;
+  const strikeRate = stats.strikeRate ?? stats.sr   ?? null;
+  const wickets    = stats.wickets    ?? stats.w    ?? 0;
+  const oversBowled = stats.oversBowled ?? stats.ov ?? 0;
+  const economyRate = stats.economyRate ?? stats.eco ?? null;
+  const maidens    = stats.maidens    ?? stats.m    ?? 0;
+  const lbwBowled  = stats.lbwBowled  ?? stats.lb   ?? 0;
+  const catches    = stats.catches    ?? stats.ct   ?? 0;
+  const stumpings  = stats.stumpings  ?? stats.st   ?? 0;
+  const roDirect   = stats.roDirect   ?? 0;
+  const roIndirect = stats.roIndirect ?? 0;
+  const didBat  = stats.didBat  ?? (runs > 0 || balls > 0);
+  const didBowl = stats.didBowl ?? (wickets > 0 || oversBowled > 0);
+
+  pts += 4; // Playing XI bonus
+
+  if (didBat || balls > 0) {
+    if (runs)  pts += runs;
+    if (fours) pts += fours * 4;
+    if (sixes) pts += sixes * 6;
+    const ms = runs >= 100 ? 16 : runs >= 75 ? 12 : runs >= 50 ? 8 : runs >= 25 ? 4 : 0;
+    pts += ms;
+    if (runs === 0 && isOut) pts -= 2;
+    const sr = balls >= 10 ? (strikeRate !== null ? Number(strikeRate) : (runs / balls) * 100) : null;
+    if (sr !== null) {
+      const sp = sr >= 170 ? 6 : sr > 150 ? 4 : sr >= 130 ? 2 : sr < 70 && sr >= 60 ? -2 : sr < 60 && sr >= 50 ? -4 : sr < 50 ? -6 : 0;
+      pts += sp;
+    }
+  }
+
+  if (didBowl || oversBowled > 0 || wickets > 0) {
+    pts += wickets * 30;
+    pts += lbwBowled * 8;
+    const h = wickets >= 5 ? 12 : wickets >= 4 ? 8 : wickets >= 3 ? 4 : 0;
+    pts += h;
+    pts += maidens * 12;
+    const eco = economyRate !== null ? Number(economyRate)
+      : (oversBowled >= 2 && stats.runsConceded !== undefined ? stats.runsConceded / oversBowled : null);
+    if (eco !== null) {
+      const ep = eco < 5 ? 6 : eco < 6 ? 4 : eco <= 7 ? 2 : eco > 12 ? -6 : eco > 11 ? -4 : eco >= 10 ? -2 : 0;
+      pts += ep;
+    }
+  }
+
+  if (catches)   { pts += catches * 8;    if (catches >= 3) pts += 4; }
+  if (stumpings)   pts += stumpings * 12;
+  if (roDirect)    pts += roDirect * 12;
+  if (roIndirect)  pts += roIndirect * 6;
+  return pts;
+}
+
+function applyMulServer(base: number, isCap: boolean, isVC: boolean): number {
+  return isCap ? Math.round(base * 2) : isVC ? Math.round(base * 1.5) : base;
+}
+
+function fuzzyMatchServer(name: string, playerKeys: string[]): string | null {
+  if (playerKeys.includes(name)) return name;
+  const norm = (s: string) => s.trim().toLowerCase();
+  const lN   = (s: string) => { const p = norm(s).split(/\s+/); return p[p.length - 1]; };
+  const f3   = (s: string) => norm(s).slice(0, 3);
+  const f1   = (s: string) => norm(s)[0] || "";
+  const ws   = (s: string) => norm(s).split(/\s+/);
+  const last = lN(name), first3 = f3(name), first1 = f1(name);
+
+  const ms1 = playerKeys.filter(k => lN(k) === last && f3(k) === first3);
+  if (ms1.length === 1) return ms1[0];
+
+  const ms2 = playerKeys.filter(k => lN(k) === last && f1(k) === first1);
+  if (ms2.length === 1) return ms2[0];
+
+  const myW = ws(name);
+  const ms3 = playerKeys.filter(k => myW.every(w => ws(k).includes(w)));
+  if (ms3.length === 1) return ms3[0];
+
+  return null;
+}
+
+// ── Recalculate PUB020 team.points from stored scorecard after team corrections ──
+async function recomputePub020Points(pool: pg.Pool): Promise<void> {
+  try {
+    const scoreRow = await pool.query("SELECT data FROM ipl_store WHERE key = 'score:PUB020'");
+    if (!scoreRow.rows.length) return;
+    const scoreData = scoreRow.rows[0].data as any;
+    if (scoreData.matchStatus !== "Complete") {
+      logger.info("[startup] PUB020 not complete yet — skipping point recalculation");
+      return;
+    }
+    const playerStats: Record<string, any> = scoreData.players || {};
+    const playerKeys = Object.keys(playerStats);
+    if (playerKeys.length === 0) {
+      logger.info("[startup] No player stats in score:PUB020 — skipping");
+      return;
+    }
+
+    const lgRow = await pool.query("SELECT data FROM ipl_store WHERE key = 'league:PUB020'");
+    if (!lgRow.rows.length) return;
+    const lg = lgRow.rows[0].data as any;
+    const teams: any[] = lg.teams ?? [];
+    let changed = false;
+
+    for (const team of teams) {
+      const sel: any[] = team.selected || [];
+      if (sel.length !== 11) continue;
+      const cap = team.captain;
+      const vc  = team.vc;
+
+      const freshPts = sel.reduce((sum, p) => {
+        const matched = fuzzyMatchServer(p.n, playerKeys);
+        const stats   = matched ? playerStats[matched] : null;
+        const base    = calcPtsServer(stats);
+        return sum + applyMulServer(base, p.n === cap, p.n === vc);
+      }, 0);
+
+      if (freshPts !== (team.points || 0)) {
+        logger.info({ owner: team.ownerName, old: team.points, fresh: freshPts },
+          "[startup] PUB020 recalculated points");
+        team.points = freshPts;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      lg.teams = teams;
+      await pool.query(
+        "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = 'league:PUB020'",
+        [JSON.stringify(lg)]
+      );
+      logger.info("[startup] PUB020 team.points updated in DB");
+    } else {
+      logger.info("[startup] PUB020 team.points already consistent — no update needed");
+    }
+  } catch (e: any) {
+    logger.error({ err: e.message }, "[startup] recomputePub020Points failed");
+  }
+}
+
 const PgSession = connectPg(session);
 
 const sessionPool = new pg.Pool({
@@ -276,5 +420,5 @@ app.use("/api", (req: Request, _res: Response, next: NextFunction) => {
 
 app.use("/api", router);
 
-export { sessionPool, patchMissingPredResults, restorePub020Teams };
+export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points };
 export default app;

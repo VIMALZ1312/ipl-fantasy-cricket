@@ -1,4 +1,4 @@
-import app, { sessionPool, patchMissingPredResults, restorePub020Teams } from "./app";
+import app, { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points } from "./app";
 import { logger } from "./lib/logger";
 import { runBackup } from "./routes/backup";
 
@@ -26,8 +26,11 @@ app.listen(port, (err) => {
 
   // ── One-time startup: patch pred records missing a winner result ─────────────
   patchMissingPredResults(sessionPool).catch(() => {});
-  // ── One-time: restore all corrected PUB020 XIs (ADIPOLYGON/RAM/THAM, Apr 12 2026) ─
-  restorePub020Teams(sessionPool).catch(() => {});
+  // ── One-time: restore all corrected PUB020 XIs, then recalculate points ──────────
+  // Chained: points must recalculate AFTER teams are corrected in the DB.
+  restorePub020Teams(sessionPool)
+    .then(() => recomputePub020Points(sessionPool))
+    .catch(() => {});
 
   // ── Daily backfill: rebuild season_player_pts at 8am IST (2:30am UTC) ──────
   // Reads only from DB cache (raw_scorecard:* keys) — no CricAPI calls during cron.
