@@ -943,7 +943,11 @@ export default function App(){
     if(!hasBooted.current||!match||!loggedInUser)return;
     clearTimeout(autoSaveTimer.current);
     autoSaveTimer.current=setTimeout(()=>{
-      ST.save(match.m,{sel,cap,vc,teamName});
+      const data={teamName,selected:sel,captain:cap,vc,savedAt:Date.now()};
+      ST.save(match.m,data);
+      // Keep savedTeams in sync so openMatch() doesn't reload a stale explicit-save
+      // and overwrite the latest auto-save when the user navigates away and back
+      setSavedTeams(p=>({...p,[match.m]:data}));
       // Sync to league entry as long as the match hasn't locked yet
       if(league&&myOwnerName&&league.matchId===match.m&&!isLocked(match)){
         const upd={...league,teams:league.teams.map(t=>
