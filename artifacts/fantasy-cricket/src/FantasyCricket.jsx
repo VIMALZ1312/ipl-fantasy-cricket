@@ -932,13 +932,28 @@ export default function App(){
     if(loggedInUser)setLgForm(f=>({...f,owner:f.owner||loggedInUser}));
   },[loggedInUser]);
 
-  /* Auto-save team to server whenever selection changes — debounced 800ms */
+  /* Auto-save team to server whenever selection changes — debounced 800ms.
+     Also syncs to the league record so Standings always reflects the latest
+     picks regardless of which phase the user is in (live or pick). Without
+     this, changes made in "live" phase before lock time only reached the
+     personal team record, not the league — causing standings to show stale
+     player selections. */
   const autoSaveTimer=useRef(null);
   useEffect(()=>{
     if(!hasBooted.current||!match||!loggedInUser)return;
     clearTimeout(autoSaveTimer.current);
     autoSaveTimer.current=setTimeout(()=>{
       ST.save(match.m,{sel,cap,vc,teamName});
+      // Sync to league entry as long as the match hasn't locked yet
+      if(league&&myOwnerName&&league.matchId===match.m&&!isLocked(match)){
+        const upd={...league,teams:league.teams.map(t=>
+          t.ownerName===myOwnerName
+            ?{...t,teamName,captain:cap,vc,selected:sel,lastUpdated:Date.now()}
+            :t
+        )};
+        LG.save(upd);
+        setLeague(upd);
+      }
     },800);
     return()=>clearTimeout(autoSaveTimer.current);
   },[sel,cap,vc,teamName,match?.m,loggedInUser]);
