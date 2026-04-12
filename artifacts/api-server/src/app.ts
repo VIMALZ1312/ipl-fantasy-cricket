@@ -44,7 +44,10 @@ async function patchMissingPredResults(pool: pg.Pool): Promise<void> {
   try {
     const predRows = await pool.query(`
       SELECT key, data FROM ipl_store
-      WHERE key LIKE 'pred:%' AND (data->>'result' = 'null' OR data->'result' IS NULL)
+      WHERE key LIKE 'pred:%' AND (
+        data->>'result' = 'null'
+        OR (data->>'result') IS NULL
+      )
     `);
     if (!predRows.rows.length) return;
 
