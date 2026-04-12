@@ -3700,20 +3700,20 @@ export default function App(){
             });
             if(!rows.length)return null;
             return(
-              <div style={{margin:"6px 14px 0",borderRadius:10,border:"1px solid rgba(163,230,53,0.2)",overflow:"hidden"}}>
+              <div style={{margin:"6px 14px 0",borderRadius:10,border:"1px solid rgba(22,163,74,0.25)",overflow:"hidden"}}>
                 <div style={{background:th.card2,padding:"7px 12px 5px",borderBottom:"1px solid "+th.brd,display:"flex",alignItems:"center",gap:6}}>
-                  <span style={{fontSize:9,fontWeight:700,color:"#a3e635",textTransform:"uppercase",letterSpacing:"0.5px"}}>🎯 Prediction Accuracy</span>
+                  <span style={{fontSize:9,fontWeight:700,color:"#16a34a",textTransform:"uppercase",letterSpacing:"0.5px"}}>🎯 Prediction Accuracy</span>
                 </div>
                 {rows.map(([name,{correct,total}],i)=>{
                   const isMe=name===myOwnerName;
                   const pct=total?Math.round((correct/total)*100):0;
                   return(
-                    <div key={name} style={{display:"flex",alignItems:"center",gap:10,padding:"7px 12px",borderBottom:i<rows.length-1?"1px solid "+th.brd:"none",background:isMe?"rgba(163,230,53,0.05)":"transparent"}}>
+                    <div key={name} style={{display:"flex",alignItems:"center",gap:10,padding:"7px 12px",borderBottom:i<rows.length-1?"1px solid "+th.brd:"none",background:isMe?"rgba(22,163,74,0.07)":"transparent"}}>
                       <div style={{width:64,fontSize:10,fontWeight:isMe?700:500,color:isMe?th.t1:th.t2,flexShrink:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{name}</div>
-                      <div style={{flex:1,height:12,background:"rgba(255,255,255,0.04)",border:"1px solid rgba(163,230,53,0.12)",borderRadius:6,overflow:"hidden"}}>
-                        <div style={{height:"100%",width:pct+"%",background:"linear-gradient(90deg, rgba(163,230,53,0.75), rgba(132,204,22,0.45))",borderRadius:6,boxShadow:"inset 0 1px 0 rgba(255,255,255,0.15)",transition:"width 0.4s"}}/>
+                      <div style={{flex:1,height:12,background:"rgba(255,255,255,0.04)",border:"1px solid rgba(22,163,74,0.15)",borderRadius:6,overflow:"hidden"}}>
+                        <div style={{height:"100%",width:pct+"%",background:"linear-gradient(90deg, #16a34a, #15803d)",borderRadius:6,boxShadow:"inset 0 1px 0 rgba(255,255,255,0.15)",transition:"width 0.4s"}}/>
                       </div>
-                      <div style={{fontSize:10,fontWeight:700,color:"#a3e635",flexShrink:0,minWidth:28,textAlign:"right"}}>{pct}%</div>
+                      <div style={{fontSize:10,fontWeight:700,color:"#16a34a",flexShrink:0,minWidth:28,textAlign:"right"}}>{pct}%</div>
                       <div style={{fontSize:9,color:th.t3,flexShrink:0,minWidth:24,textAlign:"right"}}>{correct}/{total}</div>
                     </div>
                   );
