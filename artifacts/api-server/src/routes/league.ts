@@ -125,7 +125,7 @@ function applyTeamCorrections(code: string, teams: any[]): any[] {
 router.post("/league/:code", async (req, res) => {
   try {
     const code = req.params.code.toUpperCase().trim();
-    const lg   = req.body as { code?: string; teams?: any[] };
+    const lg   = req.body as { code?: string; matchId?: number; teams?: any[] };
     if (!lg || !lg.code) { res.status(400).json({ error: "Invalid league data" }); return; }
 
     const existing = await dbGet(`league:${code}`) as typeof lg | null;
@@ -137,6 +137,31 @@ router.post("/league/:code", async (req, res) => {
         if (idx >= 0) merged[idx] = t; else merged.push(t);
       });
       lg.teams = merged;
+    }
+
+    // ── Golden record: always source selected/captain/vc from the user's own
+    // saved team record (team:{owner}:{matchId}) — this is the last thing they
+    // saved before the match started and is the single source of truth.
+    // Client-sent data may be stale (e.g. from localStorage); the DB record is not.
+    const matchId = lg.matchId ?? (existing as any)?.matchId;
+    if (matchId && lg.teams?.length) {
+      const enrichedTeams = await Promise.all(
+        (lg.teams as any[]).map(async (t) => {
+          try {
+            const savedTeam = await dbGet(`team:${t.ownerName}:${matchId}`);
+            if (savedTeam && Array.isArray((savedTeam as any).selected) && (savedTeam as any).selected.length > 0) {
+              return {
+                ...t,
+                selected: (savedTeam as any).selected,
+                captain:  (savedTeam as any).captain  ?? t.captain,
+                vc:       (savedTeam as any).vc       ?? t.vc,
+              };
+            }
+          } catch { /* fall through to client data */ }
+          return t;
+        })
+      );
+      lg.teams = enrichedTeams;
     }
 
     // Enforce known-correct teams regardless of what the client sent

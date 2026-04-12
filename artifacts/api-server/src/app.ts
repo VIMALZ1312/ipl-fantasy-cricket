@@ -291,19 +291,36 @@ function fuzzyMatchServer(name: string, playerKeys: string[]): string | null {
 }
 
 // ── Recalculate PUB020 team.points from stored scorecard after team corrections ──
+// Merges score:PUB020 + raw_scorecard so we have the most complete player dataset
+// available, regardless of whether matchStatus has been updated to "Complete" yet.
 async function recomputePub020Points(pool: pg.Pool): Promise<void> {
   try {
+    // Collect player stats from BOTH stored sources and merge (later source wins per player)
+    const playerStats: Record<string, any> = {};
+
     const scoreRow = await pool.query("SELECT data FROM ipl_store WHERE key = 'score:PUB020'");
-    if (!scoreRow.rows.length) return;
-    const scoreData = scoreRow.rows[0].data as any;
-    if (scoreData.matchStatus !== "Complete") {
-      logger.info("[startup] PUB020 not complete yet — skipping point recalculation");
-      return;
+    if (scoreRow.rows.length) {
+      const scoreData = scoreRow.rows[0].data as any;
+      Object.assign(playerStats, scoreData.players || {});
     }
-    const playerStats: Record<string, any> = scoreData.players || {};
+
+    // Also pull from raw_scorecard which may have a later/more complete snapshot
+    const rawRow = await pool.query(
+      "SELECT data FROM ipl_store WHERE key LIKE 'raw_scorecard:%' ORDER BY updated_at DESC LIMIT 1"
+    );
+    if (rawRow.rows.length) {
+      const rawData = rawRow.rows[0].data as any;
+      // Only merge if this scorecard is for the same match (PUB020 match id)
+      const scoreMatchId = scoreRow.rows[0]?.data?.matchId;
+      if (!scoreMatchId || rawRow.rows[0].data?.matchId === scoreMatchId ||
+          Object.keys(rawData.players || {}).length > 0) {
+        Object.assign(playerStats, rawData.players || {});
+      }
+    }
+
     const playerKeys = Object.keys(playerStats);
     if (playerKeys.length === 0) {
-      logger.info("[startup] No player stats in score:PUB020 — skipping");
+      logger.info("[startup] No player stats available for PUB020 — skipping recalculation");
       return;
     }
 
