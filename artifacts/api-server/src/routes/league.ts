@@ -167,6 +167,29 @@ router.post("/league/:code", async (req, res) => {
     // Enforce known-correct teams regardless of what the client sent
     if (lg.teams?.length) lg.teams = applyTeamCorrections(code, lg.teams);
 
+    // ── Recompute points from authoritative selected × current score snapshot ──
+    // The server just replaced selected/captain/vc with the real saved XI above.
+    // The client's `points` were computed from its (possibly stale/wrong) copy of
+    // selected — they are now wrong. Recompute from the actual saved XI so the
+    // stored total always matches what the drill-down per-player sum will show.
+    try {
+      const scoreSnap = await dbGet(`score:${code}`) as { players?: Record<string, any> } | null;
+      if (scoreSnap?.players && Object.keys(scoreSnap.players).length > 0) {
+        const playerKeys = Object.keys(scoreSnap.players);
+        lg.teams = (lg.teams as any[]).map((t: any) => {
+          if (!Array.isArray(t.selected) || t.selected.length !== 11) return t;
+          const freshPts = t.selected.reduce((sum: number, p: any) => {
+            const matchedKey = scoreFuzzyMatch(p.n, playerKeys);
+            const rawStats   = matchedKey ? (scoreSnap.players as Record<string, any>)[matchedKey] : null;
+            const stats      = rawStats ?? (matchedKey ? {} : null);
+            const base       = scoreCalcPts(stats);
+            return sum + scoreApplyMul(base, p.n === t.captain, p.n === t.vc);
+          }, 0);
+          return { ...t, points: freshPts };
+        });
+      }
+    } catch { /* non-fatal — at worst we keep client's value */ }
+
     await dbSet(`league:${code}`, lg);
     res.json({ ok: true, teams: lg.teams?.length ?? 0 });
   } catch (e: unknown) {
