@@ -1719,8 +1719,9 @@ export default function App(){
         return st&&Object.keys(st).length>0&&(st.r>0||st.b>0||st.ov>0||st.w>0||st.ct>0||st.st>0);
       }).length;
       const freshTotal=savedTeam.selected.reduce((sum,p)=>{
-        // null → player not in scorecard → 0 pts (no XI bonus for non-playing XI)
-        const{base}=calcPts(fuzz(p.n));
+        // fuzz returns null if name not matched — fall back to {} so every selected
+        // player gets at least the 4pt Playing XI bonus (matches compare/drill-down view)
+        const{base}=calcPts(fuzz(p.n)??{});
         return sum+applyMul(base,p.n===myCap,p.n===myVC);
       },0);
       // Update MY entry
@@ -1738,7 +1739,7 @@ export default function App(){
         const theirSel=t.selected||[];
         if(theirSel.length===11){
           const theirTotal=theirSel.reduce((sum,p)=>{
-            const{base}=calcPts(fuzz(p.n));
+            const{base}=calcPts(fuzz(p.n)??{});
             return sum+applyMul(base,p.n===t.captain,p.n===t.vc);
           },0);
           return{...t,points:theirTotal,lastUpdated:Date.now()};
