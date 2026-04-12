@@ -87,53 +87,55 @@ async function patchMissingPredResults(pool: pg.Pool): Promise<void> {
   }
 }
 
-// ── ONE-TIME: restore ADIPOLYGON's PUB020 team to Philip Salt (Apr 12 2026) ──
-// Evidence: screenshot taken at ~20:15 IST shows Philip Salt (119 pts) as the
-// intended last pick. A navigate-away within the 800ms auto-save window caused
-// the stale savedTeams cache to reload Josh Hazlewood and overwrite the server.
-// This patch runs idempotently: if Salt is already present it exits immediately.
+// ── ONE-TIME: restore ADIPOLYGON's PUB020 XI (Apr 12 2026) ─────────────────
+// Exact XI confirmed from screenshot taken at ~20:15 IST Apr 12 2026.
+// Captain: Virat Kohli, VC: Suryakumar Yadav.
+const ADIPOLYGON_PUB020_CORRECT_XI = [
+  { c: 10,   n: "Rohit Sharma",      r: "BAT", os: false, team: "MI"  },
+  { c: 8.5,  n: "Ryan Rickelton",    r: "WK",  os: true,  team: "MI"  },
+  { c: 10.5, n: "Suryakumar Yadav",  r: "BAT", os: false, team: "MI"  },
+  { c: 10.5, n: "Virat Kohli",       r: "BAT", os: false, team: "RCB" },
+  { c: 9.5,  n: "Philip Salt",       r: "WK",  os: true,  team: "RCB" },
+  { c: 9.5,  n: "Rajat Patidar",     r: "BAT", os: false, team: "RCB" },
+  { c: 8.5,  n: "Devdutt Padikkal",  r: "BAT", os: false, team: "RCB" },
+  { c: 7,    n: "Jacob Duffy",       r: "BWL", os: true,  team: "RCB" },
+  { c: 10,   n: "Hardik Pandya",     r: "AR",  os: false, team: "MI"  },
+  { c: 9.5,  n: "Tim David",         r: "AR",  os: true,  team: "RCB" },
+  { c: 10.5, n: "Jasprit Bumrah",    r: "BWL", os: false, team: "MI"  },
+];
+
 async function restoreAdipolygonPub020(pool: pg.Pool): Promise<void> {
   try {
+    // ── League record ─────────────────────────────────────────────────────────
     const row = await pool.query("SELECT data FROM ipl_store WHERE key = 'league:PUB020'");
     if (!row.rows.length) return;
     const lg = row.rows[0].data as any;
     const teams: any[] = lg.teams ?? [];
     const idx = teams.findIndex((t: any) => t.ownerName === "ADIPOLYGON");
     if (idx < 0) return;
+
     const sel: any[] = teams[idx].selected ?? [];
-    if (sel.some((p: any) => p.n === "Philip Salt")) return; // already correct
-    if (!sel.some((p: any) => p.n === "Josh Hazlewood")) return; // unexpected state
-    teams[idx].selected = sel.map((p: any) =>
-      p.n === "Josh Hazlewood"
-        ? { c: 9.5, n: "Philip Salt", r: "WK", os: true, team: "RCB" }
-        : p
-    );
+    const names = sel.map((p: any) => p.n).sort().join(",");
+    const correctNames = ADIPOLYGON_PUB020_CORRECT_XI.map(p => p.n).sort().join(",");
+    if (names === correctNames) {
+      logger.info("[startup] ADIPOLYGON PUB020 already correct — skipping");
+      return;
+    }
+
+    teams[idx].selected = ADIPOLYGON_PUB020_CORRECT_XI;
     lg.teams = teams;
     await pool.query(
       "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = 'league:PUB020'",
       [JSON.stringify(lg)]
     );
-    // Also fix the personal team record
-    await pool.query(`
-      UPDATE ipl_store SET
-        data = jsonb_set(
-          data,
-          '{selected}',
-          (
-            SELECT jsonb_agg(
-              CASE WHEN p->>'n' = 'Josh Hazlewood'
-                THEN '{"c":9.5,"n":"Philip Salt","r":"WK","os":true,"team":"RCB"}'::jsonb
-                ELSE p
-              END
-            )
-            FROM jsonb_array_elements(data->'selected') p
-          )
-        ),
-        updated_at = NOW()
-      WHERE key = 'team:ADIPOLYGON:20'
-        AND data->'selected' @> '[{"n":"Josh Hazlewood"}]'
-    `);
-    logger.info("[startup] Restored ADIPOLYGON PUB020: Philip Salt (screenshot evidence)");
+
+    // ── Personal team record ──────────────────────────────────────────────────
+    await pool.query(
+      "UPDATE ipl_store SET data = jsonb_set(data, '{selected}', $1::jsonb), updated_at = NOW() WHERE key = 'team:ADIPOLYGON:20'",
+      [JSON.stringify(ADIPOLYGON_PUB020_CORRECT_XI)]
+    );
+
+    logger.info("[startup] Restored ADIPOLYGON PUB020 XI to screenshot-confirmed team (Philip Salt, no Hazlewood)");
   } catch (e: any) {
     logger.error({ err: e.message }, "[startup] restoreAdipolygonPub020 failed");
   }
