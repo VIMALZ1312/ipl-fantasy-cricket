@@ -135,18 +135,66 @@ router.post("/season/:leagueCode", async (req, res) => {
 
 // ── Match scores — shared so all users see same player points ────────────────
 
+const WINNER_NAMES_FOR: Record<string, string[]> = {
+  RCB:  ["royal challengers"],
+  SRH:  ["sunrisers"],
+  MI:   ["mumbai indians"],
+  KKR:  ["kolkata knight"],
+  CSK:  ["chennai super kings"],
+  RR:   ["rajasthan royals"],
+  GT:   ["gujarat titans"],
+  PBKS: ["punjab kings", "kings xi"],
+  DC:   ["delhi capitals", "delhi daredevils"],
+  LSG:  ["lucknow super giants"],
+};
+
+function parseWinnerServer(resultText: string, t1: string, t2: string): string | null {
+  if (!resultText || !t1 || !t2) return null;
+  const rt = resultText.toLowerCase();
+  if (!rt.includes("won")) return null;
+  const before = rt.substring(0, rt.indexOf("won"));
+  const check = (code: string) =>
+    (WINNER_NAMES_FOR[code] || [code.toLowerCase()]).some(n => before.includes(n));
+  if (check(t1)) return t1;
+  if (check(t2)) return t2;
+  return null;
+}
+
 router.post("/scores/:leagueCode", async (req, res) => {
   try {
-    const key      = `score:${req.params.leagueCode}`;
-    const existing = await dbGet(key) as { matchId?: string } | null;
+    const code     = req.params.leagueCode;
+    const key      = `score:${code}`;
+    const existing = await dbGet(key) as { matchId?: string; resultText?: string } | null;
+    const resultText = req.body.resultText || existing?.resultText || null;
+
     await dbSet(key, {
       players:     req.body.players,
       matchStatus: req.body.matchStatus,
       score:       req.body.score,
-      resultText:  req.body.resultText || existing?.resultText || null,
+      resultText,
       matchId:     req.body.matchId || existing?.matchId || null,
       updatedAt:   Date.now(),
     });
+
+    // ── Auto-resolve prediction winner server-side ───────────────────────────
+    // The moment any user posts scores with a resultText, we immediately save
+    // the match winner so the prediction never relies on client-side timing.
+    if (resultText) {
+      try {
+        const predKey = `pred:${code}`;
+        const pred = await dbGet(predKey) as { t1?: string; t2?: string; result?: string | null; picks?: Record<string, string> } | null;
+        if (pred && pred.result === null && pred.t1 && pred.t2) {
+          const winner = parseWinnerServer(resultText, pred.t1, pred.t2);
+          if (winner) {
+            await dbSet(predKey, { ...pred, result: winner });
+            console.log(`[pred] Auto-saved winner ${winner} for ${code}`);
+          }
+        }
+      } catch (pe: unknown) {
+        console.error("[pred auto-resolve]", (pe as Error).message);
+      }
+    }
+
     res.json({ ok: true });
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });

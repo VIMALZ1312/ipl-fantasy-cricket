@@ -1,4 +1,4 @@
-import app from "./app";
+import app, { sessionPool, patchMissingPredResults } from "./app";
 import { logger } from "./lib/logger";
 import { runBackup } from "./routes/backup";
 
@@ -23,6 +23,9 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+
+  // ── One-time startup: patch pred records missing a winner result ─────────────
+  patchMissingPredResults(sessionPool).catch(() => {});
 
   // ── Daily backfill: rebuild season_player_pts at 8am IST (2:30am UTC) ──────
   // Reads only from DB cache (raw_scorecard:* keys) — no CricAPI calls during cron.

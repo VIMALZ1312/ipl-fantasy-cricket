@@ -8,6 +8,85 @@ import router from "./routes";
 import { logger } from "./lib/logger";
 import { trackCall } from "./lib/apiMetrics";
 
+// ── Startup: fix any pred:* records where result is null but winner is knowable ──
+// Runs in the production container using the production DATABASE_URL.
+const WINNER_NAMES_STARTUP: Record<string, string[]> = {
+  RCB:  ["royal challengers"], SRH:  ["sunrisers"],   MI:   ["mumbai indians"],
+  KKR:  ["kolkata knight"],    CSK:  ["chennai super kings"], RR:  ["rajasthan royals"],
+  GT:   ["gujarat titans"],    PBKS: ["punjab kings", "kings xi"],
+  DC:   ["delhi capitals", "delhi daredevils"], LSG: ["lucknow super giants"],
+};
+
+function parseWinnerStartup(resultText: string, t1: string, t2: string): string | null {
+  if (!resultText || !t1 || !t2) return null;
+  const rt = resultText.toLowerCase();
+  if (!rt.includes("won")) return null;
+  const before = rt.substring(0, rt.indexOf("won"));
+  const check = (c: string) => (WINNER_NAMES_STARTUP[c] || [c.toLowerCase()]).some(n => before.includes(n));
+  return check(t1) ? t1 : check(t2) ? t2 : null;
+}
+
+function inferWinnerFromScore(scoreStr: string, t1: string, t2: string): string | null {
+  // Format: "Team Name R/W (O) | Team Name R/W (O)"
+  const parts = scoreStr.split("|").map((s: string) => s.trim());
+  if (parts.length < 2) return null;
+  const getR = (s: string) => { const m = s.match(/(\d+)\/\d+\s*\(\d/); return m ? parseInt(m[1]) : null; };
+  const r1 = getR(parts[0]), r2 = getR(parts[1]);
+  if (r1 === null || r2 === null || r1 === r2) return null;
+  const check = (s: string, c: string) => (WINNER_NAMES_STARTUP[c] || [c.toLowerCase()]).some(n => s.toLowerCase().includes(n));
+  const winner = r1 > r2 ? parts[0] : parts[1];
+  if (check(winner, t1)) return t1;
+  if (check(winner, t2)) return t2;
+  return null;
+}
+
+async function patchMissingPredResults(pool: pg.Pool): Promise<void> {
+  try {
+    const predRows = await pool.query(`
+      SELECT key, data FROM ipl_store
+      WHERE key LIKE 'pred:%' AND (data->>'result' = 'null' OR data->'result' IS NULL)
+    `);
+    if (!predRows.rows.length) return;
+
+    for (const row of predRows.rows as any[]) {
+      const pred = row.data as any;
+      if (pred.result !== null && pred.result !== undefined) continue;
+      if (!pred.t1 || !pred.t2) continue;
+
+      const code = (row.key as string).replace("pred:", "");
+      const scoreRow = await pool.query("SELECT data FROM ipl_store WHERE key = $1", [`score:${code}`]);
+      const score = scoreRow.rows[0]?.data as any;
+      if (!score || score.matchStatus !== "Complete") continue;
+
+      let winner: string | null = null;
+
+      // 1. Try stored resultText on the score record
+      if (score.resultText) winner = parseWinnerStartup(score.resultText, pred.t1, pred.t2);
+
+      // 2. Try raw_scorecard resultText (saved by cricapi route during live fetch)
+      if (!winner && score.matchId) {
+        const rawRow = await pool.query("SELECT data FROM ipl_store WHERE key = $1", [`raw_scorecard:${score.matchId}`]);
+        const raw = rawRow.rows[0]?.data as any;
+        if (raw?.resultText) winner = parseWinnerStartup(raw.resultText, pred.t1, pred.t2);
+      }
+
+      // 3. Infer from score string (higher runs wins in T20)
+      if (!winner && score.score) winner = inferWinnerFromScore(score.score, pred.t1, pred.t2);
+
+      if (winner) {
+        pred.result = winner;
+        await pool.query(
+          "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = $2",
+          [JSON.stringify(pred), row.key]
+        );
+        logger.info({ code, winner }, "[startup] Patched missing pred result");
+      }
+    }
+  } catch (e: any) {
+    logger.error({ err: e.message }, "[startup] patchMissingPredResults failed");
+  }
+}
+
 const PgSession = connectPg(session);
 
 const sessionPool = new pg.Pool({
@@ -79,4 +158,5 @@ app.use("/api", (req: Request, _res: Response, next: NextFunction) => {
 
 app.use("/api", router);
 
+export { sessionPool, patchMissingPredResults };
 export default app;
