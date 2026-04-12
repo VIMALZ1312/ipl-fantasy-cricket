@@ -227,6 +227,80 @@ router.post("/season/:leagueCode", async (req, res) => {
   }
 });
 
+// ── Scoring helpers (mirrors client calcPts / applyMul exactly) ──────────────
+
+function scoreCalcPts(stats: Record<string, any> | null | undefined): number {
+  if (!stats) return 0;
+  let pts = 0;
+  const runs = stats.runs ?? stats.r ?? 0;
+  const balls = stats.balls ?? stats.b ?? 0;
+  const fours = stats.fours ?? stats["4s"] ?? 0;
+  const sixes = stats.sixes ?? stats["6s"] ?? 0;
+  const isOut = stats.isOut ?? stats.out ?? false;
+  const strikeRate = stats.strikeRate ?? stats.sr ?? null;
+  const wickets = stats.wickets ?? stats.w ?? 0;
+  const oversBowled = stats.oversBowled ?? stats.ov ?? 0;
+  const economyRate = stats.economyRate ?? stats.eco ?? null;
+  const maidens = stats.maidens ?? stats.m ?? 0;
+  const lbwBowled = stats.lbwBowled ?? stats.lb ?? 0;
+  const catches = stats.catches ?? stats.ct ?? 0;
+  const stumpings = stats.stumpings ?? stats.st ?? 0;
+  const roDirect = stats.roDirect ?? 0;
+  const roIndirect = stats.roIndirect ?? 0;
+  const didBat = stats.didBat ?? (runs > 0 || balls > 0);
+  const didBowl = stats.didBowl ?? (wickets > 0 || oversBowled > 0);
+  pts += 4;
+  if (didBat || balls > 0) {
+    if (runs)  pts += runs;
+    if (fours) pts += fours * 4;
+    if (sixes) pts += sixes * 6;
+    pts += runs >= 100 ? 16 : runs >= 75 ? 12 : runs >= 50 ? 8 : runs >= 25 ? 4 : 0;
+    if (runs === 0 && isOut) pts -= 2;
+    const sr = balls >= 10 ? (strikeRate !== null ? Number(strikeRate) : (runs / balls) * 100) : null;
+    if (sr !== null) {
+      pts += sr >= 170 ? 6 : sr > 150 ? 4 : sr >= 130 ? 2 : sr < 70 && sr >= 60 ? -2 : sr < 60 && sr >= 50 ? -4 : sr < 50 ? -6 : 0;
+    }
+  }
+  if (didBowl || oversBowled > 0 || wickets > 0) {
+    pts += wickets * 30;
+    pts += lbwBowled * 8;
+    pts += wickets >= 5 ? 12 : wickets >= 4 ? 8 : wickets >= 3 ? 4 : 0;
+    pts += maidens * 12;
+    const eco = economyRate !== null ? Number(economyRate)
+      : (oversBowled >= 2 && stats.runsConceded !== undefined ? stats.runsConceded / oversBowled : null);
+    if (eco !== null) {
+      pts += eco < 5 ? 6 : eco < 6 ? 4 : eco <= 7 ? 2 : eco > 12 ? -6 : eco > 11 ? -4 : eco >= 10 ? -2 : 0;
+    }
+  }
+  if (catches) { pts += catches * 8; if (catches >= 3) pts += 4; }
+  if (stumpings)  pts += stumpings * 12;
+  if (roDirect)   pts += roDirect * 12;
+  if (roIndirect) pts += roIndirect * 6;
+  return pts;
+}
+
+function scoreApplyMul(base: number, isCap: boolean, isVC: boolean): number {
+  return isCap ? Math.round(base * 2) : isVC ? Math.round(base * 1.5) : base;
+}
+
+function scoreFuzzyMatch(name: string, keys: string[]): string | null {
+  if (keys.includes(name)) return name;
+  const norm = (s: string) => s.trim().toLowerCase();
+  const lN = (s: string) => { const p = norm(s).split(/\s+/); return p[p.length - 1]; };
+  const f3 = (s: string) => norm(s).slice(0, 3);
+  const f1 = (s: string) => norm(s)[0] || "";
+  const ws = (s: string) => norm(s).split(/\s+/);
+  const last = lN(name), first3 = f3(name), first1 = f1(name);
+  const ms1 = keys.filter(k => lN(k) === last && f3(k) === first3);
+  if (ms1.length === 1) return ms1[0];
+  const ms2 = keys.filter(k => lN(k) === last && f1(k) === first1);
+  if (ms2.length === 1) return ms2[0];
+  const myW = ws(name);
+  const ms3 = keys.filter(k => myW.every(w => ws(k).includes(w)));
+  if (ms3.length === 1) return ms3[0];
+  return null;
+}
+
 // ── Match scores — shared so all users see same player points ────────────────
 
 const WINNER_NAMES_FOR: Record<string, string[]> = {
@@ -287,6 +361,34 @@ router.post("/scores/:leagueCode", async (req, res) => {
       } catch (pe: unknown) {
         console.error("[pred auto-resolve]", (pe as Error).message);
       }
+    }
+
+    // ── Atomically recompute league team.points from the new player stats ──────
+    // This keeps standings totals and drill-down per-player sums in perfect sync:
+    // both always come from the exact same snapshot of player data.
+    const newPlayers = req.body.players as Record<string, any> | undefined;
+    if (newPlayers && Object.keys(newPlayers).length > 0) {
+      try {
+        const lgData = await dbGet(`league:${code}`) as any;
+        if (lgData?.teams?.length) {
+          const playerKeys = Object.keys(newPlayers);
+          let changed = false;
+          const updatedTeams = (lgData.teams as any[]).map((team: any) => {
+            if (!Array.isArray(team.selected) || team.selected.length !== 11) return team;
+            const freshPts = team.selected.reduce((sum: number, p: any) => {
+              const matchedKey = scoreFuzzyMatch(p.n, playerKeys);
+              const rawStats   = matchedKey ? newPlayers[matchedKey] : null;
+              // null entry (player in XI, no stats yet) → {} → 4pt XI bonus
+              const stats      = rawStats ?? (matchedKey ? {} : null);
+              const base       = scoreCalcPts(stats);
+              return sum + scoreApplyMul(base, p.n === team.captain, p.n === team.vc);
+            }, 0);
+            if (freshPts !== team.points) { changed = true; return { ...team, points: freshPts }; }
+            return team;
+          });
+          if (changed) await dbSet(`league:${code}`, { ...lgData, teams: updatedTeams });
+        }
+      } catch { /* non-fatal — score was already saved above */ }
     }
 
     res.json({ ok: true });

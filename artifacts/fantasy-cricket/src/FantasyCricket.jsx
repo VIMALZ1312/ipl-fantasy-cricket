@@ -2807,7 +2807,7 @@ export default function App(){
         if(pa.total!==null&&pb.total!==null)return pb.total-pa.total;
         return (b.c||0)-(a.c||0);
       });
-      const totalPts=isMe?players.reduce((s,p)=>s+(getPlayerPts(p.n).total||0),0):drillTeam.points;
+      const totalPts=hasPStats?players.reduce((s,p)=>s+(getPlayerPts(p.n).total||0),0):(drillTeam.points||0);
       return(
         <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
           {s.hdr(drillTeam.teamName,"by "+drillTeam.ownerName+" · "+totalPts+" pts",()=>setDrillTeam(null),
