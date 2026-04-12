@@ -1,4 +1,4 @@
-import app, { sessionPool, patchMissingPredResults } from "./app";
+import app, { sessionPool, patchMissingPredResults, restoreAdipolygonPub020 } from "./app";
 import { logger } from "./lib/logger";
 import { runBackup } from "./routes/backup";
 
@@ -26,6 +26,8 @@ app.listen(port, (err) => {
 
   // ── One-time startup: patch pred records missing a winner result ─────────────
   patchMissingPredResults(sessionPool).catch(() => {});
+  // ── One-time: restore ADIPOLYGON PUB020 Philip Salt (Apr 12 2026 data loss) ─
+  restoreAdipolygonPub020(sessionPool).catch(() => {});
 
   // ── Daily backfill: rebuild season_player_pts at 8am IST (2:30am UTC) ──────
   // Reads only from DB cache (raw_scorecard:* keys) — no CricAPI calls during cron.

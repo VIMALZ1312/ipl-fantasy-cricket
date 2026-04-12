@@ -87,6 +87,58 @@ async function patchMissingPredResults(pool: pg.Pool): Promise<void> {
   }
 }
 
+// ── ONE-TIME: restore ADIPOLYGON's PUB020 team to Philip Salt (Apr 12 2026) ──
+// Evidence: screenshot taken at ~20:15 IST shows Philip Salt (119 pts) as the
+// intended last pick. A navigate-away within the 800ms auto-save window caused
+// the stale savedTeams cache to reload Josh Hazlewood and overwrite the server.
+// This patch runs idempotently: if Salt is already present it exits immediately.
+async function restoreAdipolygonPub020(pool: pg.Pool): Promise<void> {
+  try {
+    const row = await pool.query("SELECT data FROM ipl_store WHERE key = 'league:PUB020'");
+    if (!row.rows.length) return;
+    const lg = row.rows[0].data as any;
+    const teams: any[] = lg.teams ?? [];
+    const idx = teams.findIndex((t: any) => t.ownerName === "ADIPOLYGON");
+    if (idx < 0) return;
+    const sel: any[] = teams[idx].selected ?? [];
+    if (sel.some((p: any) => p.n === "Philip Salt")) return; // already correct
+    if (!sel.some((p: any) => p.n === "Josh Hazlewood")) return; // unexpected state
+    teams[idx].selected = sel.map((p: any) =>
+      p.n === "Josh Hazlewood"
+        ? { c: 9.5, n: "Philip Salt", r: "WK", os: true, team: "RCB" }
+        : p
+    );
+    lg.teams = teams;
+    await pool.query(
+      "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = 'league:PUB020'",
+      [JSON.stringify(lg)]
+    );
+    // Also fix the personal team record
+    await pool.query(`
+      UPDATE ipl_store SET
+        data = jsonb_set(
+          data,
+          '{selected}',
+          (
+            SELECT jsonb_agg(
+              CASE WHEN p->>'n' = 'Josh Hazlewood'
+                THEN '{"c":9.5,"n":"Philip Salt","r":"WK","os":true,"team":"RCB"}'::jsonb
+                ELSE p
+              END
+            )
+            FROM jsonb_array_elements(data->'selected') p
+          )
+        ),
+        updated_at = NOW()
+      WHERE key = 'team:ADIPOLYGON:20'
+        AND data->'selected' @> '[{"n":"Josh Hazlewood"}]'
+    `);
+    logger.info("[startup] Restored ADIPOLYGON PUB020: Philip Salt (screenshot evidence)");
+  } catch (e: any) {
+    logger.error({ err: e.message }, "[startup] restoreAdipolygonPub020 failed");
+  }
+}
+
 const PgSession = connectPg(session);
 
 const sessionPool = new pg.Pool({
@@ -158,5 +210,5 @@ app.use("/api", (req: Request, _res: Response, next: NextFunction) => {
 
 app.use("/api", router);
 
-export { sessionPool, patchMissingPredResults };
+export { sessionPool, patchMissingPredResults, restoreAdipolygonPub020 };
 export default app;
