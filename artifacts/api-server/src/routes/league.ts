@@ -59,7 +59,13 @@ router.get("/league/:code", async (req, res) => {
 // ── Server-side team corrections (survive any client-side overwrite) ─────────
 // Keyed by "leagueCode:ownerName". Applied on every POST before persisting.
 // Add an entry here whenever a client sync bug causes a known wrong selection.
-const TEAM_CORRECTIONS: Record<string, { remove: string; add: Record<string, unknown> }[]> = {
+// Each entry may have: remove/add (player swap), setCaptain, setVC.
+const TEAM_CORRECTIONS: Record<string, {
+  remove?: string;
+  add?: Record<string, unknown>;
+  setCaptain?: string;
+  setVC?: string;
+}[]> = {
   "PUB020:ADIPOLYGON": [
     {
       remove: "Josh Hazlewood",
@@ -74,6 +80,25 @@ const TEAM_CORRECTIONS: Record<string, { remove: string; add: Record<string, unk
       add:    { c: 9.5, n: "Tim David", r: "AR", os: true, team: "RCB" },
     },
   ],
+  // RAM's league entry had stale data (Hazlewood + Hardik) vs their saved team (Jacob Duffy + Krunal)
+  "PUB020:RAM": [
+    {
+      remove: "Josh Hazlewood",
+      add:    { c: 7, n: "Jacob Duffy", r: "BWL", os: true, team: "RCB" },
+    },
+    {
+      remove: "Hardik Pandya",
+      add:    { c: 9, n: "Krunal Pandya", r: "AR", os: false, team: "RCB" },
+    },
+  ],
+  // THAM's league entry had Hazlewood instead of Jacob Duffy, and captain/VC were swapped
+  "PUB020:THAM": [
+    {
+      remove: "Josh Hazlewood",
+      add:    { c: 7, n: "Jacob Duffy", r: "BWL", os: true, team: "RCB" },
+    },
+    { setCaptain: "Rohit Sharma", setVC: "Virat Kohli" },
+  ],
 };
 
 function applyTeamCorrections(code: string, teams: any[]): any[] {
@@ -82,12 +107,18 @@ function applyTeamCorrections(code: string, teams: any[]): any[] {
     const corrections = TEAM_CORRECTIONS[key];
     if (!corrections?.length) return t;
     let sel: any[] = t.selected ?? [];
-    for (const { remove, add } of corrections) {
-      if (sel.some((p: any) => p.n === remove)) {
-        sel = sel.map((p: any) => p.n === remove ? add : p);
+    let captain = t.captain;
+    let vc = t.vc;
+    for (const { remove, add, setCaptain, setVC } of corrections) {
+      if (remove && add) {
+        if (sel.some((p: any) => p.n === remove)) {
+          sel = sel.map((p: any) => p.n === remove ? add : p);
+        }
       }
+      if (setCaptain) captain = setCaptain;
+      if (setVC) vc = setVC;
     }
-    return { ...t, selected: sel };
+    return { ...t, selected: sel, captain, vc };
   });
 }
 

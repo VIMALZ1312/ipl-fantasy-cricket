@@ -87,57 +87,118 @@ async function patchMissingPredResults(pool: pg.Pool): Promise<void> {
   }
 }
 
-// ── ONE-TIME: restore ADIPOLYGON's PUB020 XI (Apr 12 2026) ─────────────────
-// Exact XI confirmed from screenshot taken at ~20:15 IST Apr 12 2026.
-// Captain: Virat Kohli, VC: Suryakumar Yadav.
-const ADIPOLYGON_PUB020_CORRECT_XI = [
-  { c: 10,   n: "Rohit Sharma",      r: "BAT", os: false, team: "MI"  },
-  { c: 8.5,  n: "Ryan Rickelton",    r: "WK",  os: true,  team: "MI"  },
-  { c: 10.5, n: "Suryakumar Yadav",  r: "BAT", os: false, team: "MI"  },
-  { c: 10.5, n: "Virat Kohli",       r: "BAT", os: false, team: "RCB" },
-  { c: 9.5,  n: "Philip Salt",       r: "WK",  os: true,  team: "RCB" },
-  { c: 9.5,  n: "Rajat Patidar",     r: "BAT", os: false, team: "RCB" },
-  { c: 8.5,  n: "Devdutt Padikkal",  r: "BAT", os: false, team: "RCB" },
-  { c: 7,    n: "Jacob Duffy",       r: "BWL", os: true,  team: "RCB" },
-  { c: 10,   n: "Hardik Pandya",     r: "AR",  os: false, team: "MI"  },
-  { c: 9.5,  n: "Tim David",         r: "AR",  os: true,  team: "RCB" },
-  { c: 10.5, n: "Jasprit Bumrah",    r: "BWL", os: false, team: "MI"  },
-];
+// ── ONE-TIME: restore all corrected PUB020 XIs (Apr 12 2026) ────────────────
+// Applied at every startup until teams are confirmed correct.
+// ADIPOLYGON: screenshot-confirmed (Philip Salt, not Hazlewood). C: Kohli, VC: SKY.
+// RAM: individual save at 19:24 IST had Jacob Duffy + Krunal Pandya (league had Hazlewood + Hardik).
+// THAM: individual save had Jacob Duffy (not Hazlewood) and Rohit C / Kohli VC (league had them swapped).
 
-async function restoreAdipolygonPub020(pool: pg.Pool): Promise<void> {
+const PUB020_CORRECT_TEAMS: Record<string, {
+  selected: any[];
+  captain: string;
+  vc: string;
+}> = {
+  ADIPOLYGON: {
+    captain: "Virat Kohli",
+    vc:      "Suryakumar Yadav",
+    selected: [
+      { c: 10,   n: "Rohit Sharma",      r: "BAT", os: false, team: "MI"  },
+      { c: 8.5,  n: "Ryan Rickelton",    r: "WK",  os: true,  team: "MI"  },
+      { c: 10.5, n: "Suryakumar Yadav",  r: "BAT", os: false, team: "MI"  },
+      { c: 10.5, n: "Virat Kohli",       r: "BAT", os: false, team: "RCB" },
+      { c: 9.5,  n: "Philip Salt",       r: "WK",  os: true,  team: "RCB" },
+      { c: 9.5,  n: "Rajat Patidar",     r: "BAT", os: false, team: "RCB" },
+      { c: 8.5,  n: "Devdutt Padikkal",  r: "BAT", os: false, team: "RCB" },
+      { c: 7,    n: "Jacob Duffy",       r: "BWL", os: true,  team: "RCB" },
+      { c: 10,   n: "Hardik Pandya",     r: "AR",  os: false, team: "MI"  },
+      { c: 9.5,  n: "Tim David",         r: "AR",  os: true,  team: "RCB" },
+      { c: 10.5, n: "Jasprit Bumrah",    r: "BWL", os: false, team: "MI"  },
+    ],
+  },
+  RAM: {
+    captain: "Virat Kohli",
+    vc:      "Devdutt Padikkal",
+    selected: [
+      { c: 8.5,  n: "Devdutt Padikkal",  r: "BAT", os: false, team: "RCB" },
+      { c: 9.5,  n: "Rajat Patidar",     r: "BAT", os: false, team: "RCB" },
+      { c: 9.5,  n: "Tim David",         r: "AR",  os: true,  team: "RCB" },
+      { c: 10.5, n: "Virat Kohli",       r: "BAT", os: false, team: "RCB" },
+      { c: 10,   n: "Rohit Sharma",      r: "BAT", os: false, team: "MI"  },
+      { c: 8.5,  n: "Ryan Rickelton",    r: "WK",  os: true,  team: "MI"  },
+      { c: 10.5, n: "Suryakumar Yadav",  r: "BAT", os: false, team: "MI"  },
+      { c: 10.5, n: "Jasprit Bumrah",    r: "BWL", os: false, team: "MI"  },
+      { c: 8.5,  n: "Bhuvneshwar Kumar", r: "BWL", os: false, team: "RCB" },
+      { c: 7,    n: "Jacob Duffy",       r: "BWL", os: true,  team: "RCB" },
+      { c: 9,    n: "Krunal Pandya",     r: "AR",  os: false, team: "RCB" },
+    ],
+  },
+  THAM: {
+    captain: "Rohit Sharma",
+    vc:      "Virat Kohli",
+    selected: [
+      { c: 10.5, n: "Virat Kohli",       r: "BAT", os: false, team: "RCB" },
+      { c: 9.5,  n: "Rajat Patidar",     r: "BAT", os: false, team: "RCB" },
+      { c: 10.5, n: "Suryakumar Yadav",  r: "BAT", os: false, team: "MI"  },
+      { c: 10,   n: "Rohit Sharma",      r: "BAT", os: false, team: "MI"  },
+      { c: 10,   n: "Hardik Pandya",     r: "AR",  os: false, team: "MI"  },
+      { c: 8.5,  n: "Devdutt Padikkal",  r: "BAT", os: false, team: "RCB" },
+      { c: 8.5,  n: "Ryan Rickelton",    r: "WK",  os: true,  team: "MI"  },
+      { c: 9,    n: "Krunal Pandya",     r: "AR",  os: false, team: "RCB" },
+      { c: 10.5, n: "Jasprit Bumrah",    r: "BWL", os: false, team: "MI"  },
+      { c: 7,    n: "Jacob Duffy",       r: "BWL", os: true,  team: "RCB" },
+      { c: 9.5,  n: "Tilak Varma",       r: "BAT", os: false, team: "MI"  },
+    ],
+  },
+};
+
+async function restorePub020Teams(pool: pg.Pool): Promise<void> {
   try {
-    // ── League record ─────────────────────────────────────────────────────────
     const row = await pool.query("SELECT data FROM ipl_store WHERE key = 'league:PUB020'");
     if (!row.rows.length) return;
     const lg = row.rows[0].data as any;
     const teams: any[] = lg.teams ?? [];
-    const idx = teams.findIndex((t: any) => t.ownerName === "ADIPOLYGON");
-    if (idx < 0) return;
+    let changed = false;
 
-    const sel: any[] = teams[idx].selected ?? [];
-    const names = sel.map((p: any) => p.n).sort().join(",");
-    const correctNames = ADIPOLYGON_PUB020_CORRECT_XI.map(p => p.n).sort().join(",");
-    if (names === correctNames) {
-      logger.info("[startup] ADIPOLYGON PUB020 already correct — skipping");
-      return;
+    for (const [owner, correct] of Object.entries(PUB020_CORRECT_TEAMS)) {
+      const idx = teams.findIndex((t: any) => t.ownerName === owner);
+      if (idx < 0) continue;
+
+      const existing = teams[idx];
+      const existingNames = (existing.selected ?? []).map((p: any) => p.n).sort().join(",");
+      const correctNames  = correct.selected.map(p => p.n).sort().join(",");
+      const captainOk     = existing.captain === correct.captain;
+      const vcOk          = existing.vc === correct.vc;
+
+      if (existingNames === correctNames && captainOk && vcOk) {
+        logger.info({ owner }, "[startup] PUB020 team already correct — skipping");
+        continue;
+      }
+
+      teams[idx] = { ...existing, selected: correct.selected, captain: correct.captain, vc: correct.vc };
+      changed = true;
+      logger.info({ owner, captain: correct.captain, vc: correct.vc }, "[startup] Restored PUB020 team");
+
+      // ── Also sync the personal team record ───────────────────────────────
+      await pool.query(
+        `UPDATE ipl_store
+         SET data = data
+           || jsonb_build_object('selected', $1::jsonb, 'captain', $2::text, 'vc', $3::text),
+           updated_at = NOW()
+         WHERE key = $4`,
+        [JSON.stringify(correct.selected), correct.captain, correct.vc, `team:${owner}:20`]
+      );
     }
 
-    teams[idx].selected = ADIPOLYGON_PUB020_CORRECT_XI;
-    lg.teams = teams;
-    await pool.query(
-      "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = 'league:PUB020'",
-      [JSON.stringify(lg)]
-    );
-
-    // ── Personal team record ──────────────────────────────────────────────────
-    await pool.query(
-      "UPDATE ipl_store SET data = jsonb_set(data, '{selected}', $1::jsonb), updated_at = NOW() WHERE key = 'team:ADIPOLYGON:20'",
-      [JSON.stringify(ADIPOLYGON_PUB020_CORRECT_XI)]
-    );
-
-    logger.info("[startup] Restored ADIPOLYGON PUB020 XI to screenshot-confirmed team (Philip Salt, no Hazlewood)");
+    if (changed) {
+      lg.teams = teams;
+      await pool.query(
+        "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = 'league:PUB020'",
+        [JSON.stringify(lg)]
+      );
+      logger.info("[startup] league:PUB020 teams written to DB");
+    }
   } catch (e: any) {
-    logger.error({ err: e.message }, "[startup] restoreAdipolygonPub020 failed");
+    logger.error({ err: e.message }, "[startup] restorePub020Teams failed");
   }
 }
 
@@ -212,5 +273,5 @@ app.use("/api", (req: Request, _res: Response, next: NextFunction) => {
 
 app.use("/api", router);
 
-export { sessionPool, patchMissingPredResults, restoreAdipolygonPub020 };
+export { sessionPool, patchMissingPredResults, restorePub020Teams };
 export default app;
