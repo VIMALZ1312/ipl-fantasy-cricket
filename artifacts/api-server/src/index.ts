@@ -1,4 +1,4 @@
-import app, { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points } from "./app";
+import app, { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason } from "./app";
 import { logger } from "./lib/logger";
 import { runBackup } from "./routes/backup";
 
@@ -30,6 +30,7 @@ app.listen(port, (err) => {
   // Chained: points must recalculate AFTER teams are corrected in the DB.
   restorePub020Teams(sessionPool)
     .then(() => recomputePub020Points(sessionPool))
+    .then(() => fixFinalptsPUB020AndSeason(sessionPool))
     .catch(() => {});
 
   // ── Daily backfill: rebuild season_player_pts at 8am IST (2:30am UTC) ──────

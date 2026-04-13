@@ -367,6 +367,85 @@ async function recomputePub020Points(pool: pg.Pool): Promise<void> {
   }
 }
 
+// ── One-time fix: finalpts:PUB020 was locked before points were corrected ──────
+// league:PUB020 now has correct points (ADIPOLYGON=930, rank 1) but finalpts was
+// frozen at 774 (rank 3) because it was locked before the XI-correction fix ran.
+// This upgrades finalpts and patches season:IPL2026 match 20 rankings.
+async function fixFinalptsPUB020AndSeason(pool: pg.Pool): Promise<void> {
+  try {
+    const lgRow = await pool.query("SELECT data FROM ipl_store WHERE key = 'league:PUB020'");
+    if (!lgRow.rows.length) return;
+    const lg = lgRow.rows[0].data as any;
+    const lgTeams: any[] = lg.teams ?? [];
+    if (!lgTeams.length) return;
+
+    const fpRow = await pool.query("SELECT data FROM ipl_store WHERE key = 'finalpts:PUB020'");
+    if (!fpRow.rows.length) return;
+    const fp = fpRow.rows[0].data as any;
+    const fpTeams: any[] = fp.teams ?? [];
+
+    // Upgrade finalpts: if league has higher points for any team, update it
+    let fpChanged = false;
+    const updatedFpTeams = fpTeams.map((ft: any) => {
+      const lt = lgTeams.find((t: any) => t.ownerName === ft.ownerName);
+      if (lt && (lt.points || 0) > (ft.points || 0)) {
+        logger.info({ owner: ft.ownerName, old: ft.points, fresh: lt.points },
+          "[startup] Upgrading finalpts:PUB020");
+        fpChanged = true;
+        return { ...ft, points: lt.points };
+      }
+      return ft;
+    });
+    if (fpChanged) {
+      await pool.query(
+        "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = 'finalpts:PUB020'",
+        [JSON.stringify({ ...fp, teams: updatedFpTeams })]
+      );
+      logger.info("[startup] finalpts:PUB020 upgraded");
+    }
+
+    // Also fix season:IPL2026 match 20 ranks/pts from the corrected teams
+    const seasonRow = await pool.query("SELECT data FROM ipl_store WHERE key = 'season:IPL2026'");
+    if (!seasonRow.rows.length) return;
+    const season = seasonRow.rows[0].data as any;
+    const players = season.players as Record<string, any>;
+
+    // Build corrected match 20 scores: map ownerName → league points
+    const correctPts: Record<string, number> = {};
+    lgTeams.forEach((t: any) => { correctPts[t.ownerName.toUpperCase()] = t.points || 0; });
+
+    // Sort to determine new ranks
+    const ranked = Object.entries(correctPts).sort((a, b) => b[1] - a[1]);
+    const rankMap: Record<string, number> = {};
+    ranked.forEach(([owner, _], i) => { rankMap[owner] = i + 1; });
+
+    let seasonChanged = false;
+    Object.entries(players).forEach(([playerKey, playerData]: [string, any]) => {
+      const m20 = playerData?.matches?.["20"];
+      if (!m20 || m20.leagueCode !== "PUB020") return;
+      const ownerUpper = playerKey.toUpperCase();
+      const newPts  = correctPts[ownerUpper];
+      const newRank = rankMap[ownerUpper];
+      if (newPts === undefined) return;
+      if (m20.pts !== newPts || m20.rank !== newRank) {
+        players[playerKey].matches["20"] = { ...m20, pts: newPts, rank: newRank };
+        logger.info({ player: playerKey, oldPts: m20.pts, newPts, oldRank: m20.rank, newRank },
+          "[startup] Fixed season:IPL2026 match 20");
+        seasonChanged = true;
+      }
+    });
+    if (seasonChanged) {
+      await pool.query(
+        "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = 'season:IPL2026'",
+        [JSON.stringify({ ...season, players })]
+      );
+      logger.info("[startup] season:IPL2026 match 20 fixed");
+    }
+  } catch (e: any) {
+    logger.error({ err: e.message }, "[startup] fixFinalptsPUB020AndSeason failed");
+  }
+}
+
 const PgSession = connectPg(session);
 
 const sessionPool = new pg.Pool({
@@ -438,5 +517,5 @@ app.use("/api", (req: Request, _res: Response, next: NextFunction) => {
 
 app.use("/api", router);
 
-export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points };
+export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason };
 export default app;
