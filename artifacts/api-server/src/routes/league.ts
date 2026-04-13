@@ -234,8 +234,70 @@ router.post("/prefs/:key", async (req, res) => {
 
 router.get("/season/:leagueCode", async (req, res) => {
   try {
-    const val = await dbGet(`season:${req.params.leagueCode}`);
-    res.json(val ?? { players: {}, knownMatches: {} });
+    const base = (await dbGet(`season:${req.params.leagueCode}`)) as {
+      players: Record<string, { matches: Record<string, any>; teamName?: string }>;
+      knownMatches: Record<string, any>;
+    } | null;
+    const season = base ?? { players: {}, knownMatches: {} };
+
+    // ── Live overlay: fetch finalpts:* and league:* from DB ──────────────────
+    // For any match where leagueCode != "HIST" and not _manualOverride, replace
+    // pts/rank with the live authoritative value — same approach as GET /leagues/all.
+    const [fpRows, lgRows] = await Promise.all([
+      pool.query("SELECT key, data FROM ipl_store WHERE key LIKE 'finalpts:%'"),
+      pool.query("SELECT key, data FROM ipl_store WHERE key LIKE 'league:%' LIMIT 80"),
+    ]);
+
+    // Build map: leagueCode → sorted team list (finalpts preferred over league)
+    const leagueMap = new Map<string, { ownerName: string; points: number }[]>();
+    for (const r of lgRows.rows as any[]) {
+      const d = r.data as any;
+      const code: string = d.code || r.key.replace("league:", "");
+      const teams: { ownerName: string; points: number }[] = (d.teams || []).map((t: any) => ({
+        ownerName: t.ownerName,
+        points: t.points || 0,
+      }));
+      leagueMap.set(code, teams);
+    }
+    // finalpts overrides league points
+    for (const r of fpRows.rows as any[]) {
+      const code: string = r.key.replace("finalpts:", "");
+      const fpTeams: { ownerName: string; points: number }[] = ((r.data as any)?.teams || []).map((t: any) => ({
+        ownerName: t.ownerName,
+        points: t.points || 0,
+      }));
+      const existing = leagueMap.get(code) || [];
+      // Merge: use finalpts for any team present there, keep league data otherwise
+      const merged = existing.map(t => {
+        const fp = fpTeams.find(f => f.ownerName === t.ownerName);
+        return fp ?? t;
+      });
+      // Add any finalpts teams not in league
+      fpTeams.forEach(f => { if (!merged.find(m => m.ownerName === f.ownerName)) merged.push(f); });
+      leagueMap.set(code, merged);
+    }
+
+    // Overlay fresh points/ranks into season data for non-HIST, non-manual matches
+    const players = season.players || {};
+    for (const [playerKey, playerData] of Object.entries(players)) {
+      const matches = playerData.matches || {};
+      for (const [, m] of Object.entries(matches)) {
+        if (!m || m.leagueCode === "HIST" || m._manualOverride) continue;
+        const liveTeams = leagueMap.get(m.leagueCode);
+        if (!liveTeams || liveTeams.length === 0) continue;
+        // Rank all teams by descending points (consistent ordering)
+        const sorted = [...liveTeams].sort((a, b) => b.points - a.points);
+        // Match player by case-insensitive ownerName comparison
+        // season:IPL2026 uses title-case keys ("Adipolygon") but league uses original case ("ADIPOLYGON")
+        const playerKeyUpper = playerKey.toUpperCase();
+        const idx = sorted.findIndex(t => t.ownerName.toUpperCase() === playerKeyUpper);
+        if (idx < 0) continue;
+        m.pts = sorted[idx].points;
+        m.rank = idx + 1;
+      }
+    }
+
+    res.json(season);
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });
   }
