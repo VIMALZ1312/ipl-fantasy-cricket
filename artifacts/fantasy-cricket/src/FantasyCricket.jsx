@@ -2781,12 +2781,12 @@ export default function App(){
       const first3=n=>(typeof n==="string"?n.trim().toLowerCase().slice(0,3):"");
       function fuzzyFindStats(playerName){
         if(!playerName||typeof playerName!=="string")return {};
-        if(pStats[playerName]!==undefined)return pStats[playerName];
+        if(pStats[playerName]!==undefined)return pStats[playerName]??{};
         // Match on last name + first-3-letters (swa≠abh prevents Singh false positives)
         const last=lastName(playerName),f3=first3(playerName);
         if(!last&&!f3)return {};
         const matches=pStatsKeys.filter(k=>lastName(k)===last&&first3(k)===f3);
-        if(matches.length===1)return pStats[matches[0]];
+        if(matches.length===1)return pStats[matches[0]]??{};
         // Not found → return empty object so calcPts gives 4pts (Playing XI baseline), never '-'
         return {};
       }
