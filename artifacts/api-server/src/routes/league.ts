@@ -630,6 +630,70 @@ router.post("/season-player-pts", async (req, res) => {
   }
 });
 
+// ── Admin: Backfill season player pts from all stored raw scorecards ──────────
+// Reads raw_scorecard:* keys (saved during every live/final scorecard fetch),
+// computes fantasy points for every player in every match, aggregates per player,
+// and stores the result in season_player_pts:IPL2026.
+// Falls back to score:* (per-league snapshots) for any match not in raw_scorecard.
+// Deduplicates by matchId so each match only counts once per player.
+// Admin-only — or internal localhost call from the daily cron.
+router.post("/admin/backfill-season-pts", async (req, res) => {
+  try {
+    const username = (req.session as any)?.username;
+    const isInternal = req.hostname === "localhost" || req.ip === "127.0.0.1" || req.ip === "::1";
+    if (username !== "ADIPOLYGON" && !isInternal) {
+      res.status(403).json({ error: "Admin only" });
+      return;
+    }
+
+    // ── Step 1: aggregate from raw_scorecard:* (keyed by CricAPI matchId) ──
+    const rawRows = await pool.query(
+      "SELECT key, data FROM ipl_store WHERE key LIKE 'raw_scorecard:%' ORDER BY updated_at DESC"
+    );
+    const seenMatchIds = new Set<string>();
+    const totals: Record<string, number> = {};
+
+    for (const row of rawRows.rows as any[]) {
+      const matchId: string = row.key.replace("raw_scorecard:", "");
+      if (seenMatchIds.has(matchId)) continue;
+      seenMatchIds.add(matchId);
+      const data = row.data as { players?: Record<string, any>; matchStatus?: string };
+      if (!data?.players || Object.keys(data.players).length === 0) continue;
+      // Only count completed matches — live/incomplete stats should not be baked in
+      if (data.matchStatus && data.matchStatus !== "Complete") continue;
+      for (const [name, stats] of Object.entries(data.players)) {
+        const pts = scoreCalcPts(stats as Record<string, any>);
+        if (pts > 0) totals[name] = (totals[name] || 0) + pts;
+      }
+    }
+
+    // ── Step 2: supplement with score:* for matches not in raw_scorecard ──
+    // score:* is keyed by leagueCode — may have multiple per match. Use matchId to dedup.
+    const scoreRows = await pool.query(
+      "SELECT key, data FROM ipl_store WHERE key LIKE 'score:%' ORDER BY updated_at DESC"
+    );
+    for (const row of scoreRows.rows as any[]) {
+      const data = row.data as { players?: Record<string, any>; matchId?: string; matchStatus?: string };
+      if (!data?.players || Object.keys(data.players).length === 0) continue;
+      if (data.matchStatus && data.matchStatus !== "Complete") continue;
+      const mId = data.matchId || row.key; // fall back to key if no matchId
+      if (seenMatchIds.has(mId)) continue; // already counted this match from raw_scorecard
+      seenMatchIds.add(mId);
+      for (const [name, stats] of Object.entries(data.players)) {
+        const pts = scoreCalcPts(stats as Record<string, any>);
+        if (pts > 0) totals[name] = (totals[name] || 0) + pts;
+      }
+    }
+
+    const matchesProcessed = seenMatchIds.size;
+    const players = Object.keys(totals).length;
+    await dbSet("season_player_pts:IPL2026", { totals, matchesProcessed, updatedAt: Date.now() });
+    res.json({ ok: true, players, matchesProcessed });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
 // ── Match predictions ─────────────────────────────────────────────────────────
 // pred:{leagueCode} → { picks: {ownerName: teamAbbr}, result: null|teamAbbr, t1: string, t2: string }
 
