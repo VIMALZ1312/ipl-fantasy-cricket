@@ -1,6 +1,25 @@
 import { Router } from "express";
 import { Pool } from "pg";
+import { mergeFaceMap, getFaceMap, backfillFaceMapByName } from "../lib/faceMap";
+import { trackProvider } from "../lib/apiMetrics";
 const router = Router();
+
+// Map raw Cricbuzz state (matchInfo.state / matchHeader.state) → our matchStatus enum.
+// CB states observed: Preview, Toss, In Progress, Innings Break, Stumps, Tea, Lunch,
+//                     Drinks, Rain, Bad Light, Abandon, Complete, Cancelled
+function cbStateToMatchStatus(state: string): string {
+  const s = (state || "").toLowerCase().trim();
+  if (!s) return "";
+  if (s === "complete" || s === "result") return "Complete";
+  if (s === "cancelled" || s === "abandon" || s === "abandoned" || s === "no result") return "Complete";
+  if (s === "in progress" || s === "live") return "Live";
+  if (s === "innings break") return "Innings Break";
+  // Mid-match interruptions where ball 1 has already been bowled → still "Live"
+  if (s === "stumps" || s === "tea" || s === "lunch" || s === "drinks") return "Live";
+  // Pre-ball-1: lock should NOT engage
+  if (s === "preview" || s === "toss" || s === "rain" || s === "bad light" || s === "delayed") return "Not Started";
+  return "";
+}
 
 const KEY       = process.env.CRICAPI_KEY  || "";
 const BASE      = "https://api.cricapi.com/v1";
@@ -30,6 +49,37 @@ async function dbSet(key: string, data: unknown): Promise<void> {
     );
   } catch (e: any) { console.error("[cricapi dbSet]", e.message); }
 }
+
+// ── Cricbuzz player face-image map endpoint (data updated by mergeFaceMap) ──
+router.get("/face-map", async (_req, res) => {
+  try {
+    res.json(await getFaceMap());
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Admin: walk every league in the DB, collect every unique selected player name,
+// and resolve each unknown name to a real Cricbuzz faceImageId via player search.
+// One-shot bulk backfill — keeps faces correct across all leagues forever.
+router.post("/face-map/backfill", async (_req, res) => {
+  try {
+    const r = await pool.query("SELECT data FROM ipl_store WHERE key LIKE 'league:%'");
+    const names = new Set<string>();
+    for (const row of r.rows) {
+      const teams = (row.data?.teams) || [];
+      for (const t of teams) {
+        for (const p of (t?.selected || [])) {
+          if (p?.n && typeof p.n === "string") names.add(p.n.trim());
+        }
+      }
+    }
+    const result = await backfillFaceMapByName([...names]);
+    res.json({ ok: true, scanned: names.size, ...result });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
 
 // ── Server-side cache — shared across ALL users, dramatically cuts API calls ──
 // Each CricAPI key gets 100 calls/day free. Without cache, every user fetch = 2 calls.
@@ -168,12 +218,42 @@ function miniPts(s: any): number {
   return p;
 }
 
-// Fetch + parse Cricbuzz scorecard into the same pStats shape that CricAPI returns.
-async function fetchCricbuzzPlayers(t1: string, t2: string): Promise<Record<string, any> | null> {
+// Rich Cricbuzz fetch: players + state + score + matchId + matchName.
+// Returns null on hard failure (no key, no match found, network down with no DB cache).
+interface CbMatchData {
+  players: Record<string, any>;
+  state: string;          // raw CB state ("Preview", "In Progress", etc.)
+  matchStatus: string;    // mapped enum ("Live", "Complete", "Not Started", "Innings Break")
+  status: string;         // human text ("MI won by 5 wickets", "Match starts at 19:30")
+  score: string;          // "MI 180/4 (20.0) | CSK 145/8 (18.2)"
+  matchId: number | null;
+  matchName: string;
+}
+
+async function fetchCricbuzzMatch(t1: string, t2: string): Promise<CbMatchData | null> {
   if (!RAPID_KEY) return null;
-  const cacheKey = `cb:${t1}:${t2}`;
-  const cached   = cacheGet(cacheKey, 5 * 60 * 1000);
+  const cacheKey = `cb_full:${t1}:${t2}`;
+  const dbKey    = `cb_scorecard:${[t1,t2].sort().join(":")}`;
+  const cached   = cacheGet(cacheKey, 60 * 1000); // 60s cache for live data
   if (cached) return cached;
+
+  // Helper: when CB live API fails (429 / network), fall back to last good DB snapshot.
+  const fromDb = async (): Promise<CbMatchData | null> => {
+    const stored = await dbGet(dbKey);
+    if (stored?.players && Object.keys(stored.players).length > 0) {
+      console.log(`[CB] serving stored snapshot for ${t1} vs ${t2} (${Object.keys(stored.players).length} players, age ${Math.round((Date.now()-(stored.savedAt||0))/60000)}m)`);
+      return {
+        players:     stored.players,
+        state:       stored.state || "Complete",
+        matchStatus: stored.matchStatus || "Complete",
+        status:      stored.status || "",
+        score:       stored.score || "",
+        matchId:     stored.matchId || null,
+        matchName:   stored.matchName || `${t1} vs ${t2}`,
+      };
+    }
+    return null;
+  };
 
   try {
     const hdrs = {
@@ -181,8 +261,9 @@ async function fetchCricbuzzPlayers(t1: string, t2: string): Promise<Record<stri
       "X-RapidAPI-Host": "cricbuzz-cricket.p.rapidapi.com",
     };
 
-    // ── 1. Find Cricbuzz match ID — check recent first, then live ──────────
-    function findInFeed(feed: any): number | null {
+    // ── 1. Find Cricbuzz match — check recent, live, then results ───────
+    // Returns full matchInfo so we can read state/status without a second call.
+    function findInFeed(feed: any): any | null {
       for (const tm of (feed.typeMatches || [])) {
         for (const sm of (tm.seriesMatches || [])) {
           const sw = sm.seriesAdWrapper;
@@ -193,7 +274,7 @@ async function fetchCricbuzzPlayers(t1: string, t2: string): Promise<Record<stri
             const n2 = mi.team2?.teamSName || mi.team2?.teamName || "";
             if ((cbMatchesTeam(n1, t1) && cbMatchesTeam(n2, t2)) ||
                 (cbMatchesTeam(n1, t2) && cbMatchesTeam(n2, t1))) {
-              return mi.matchId;
+              return mi;
             }
           }
         }
@@ -202,23 +283,44 @@ async function fetchCricbuzzPlayers(t1: string, t2: string): Promise<Record<stri
     }
 
     const recentRes = await fetch(`${CB_BASE}/matches/v1/recent`, { headers: hdrs });
-    if (!recentRes.ok) { console.log(`[CB] recent HTTP ${recentRes.status}`); return null; }
-    let cbMatchId = findInFeed(await recentRes.json());
+    if (!recentRes.ok) {
+      console.log(`[CB] recent HTTP ${recentRes.status}`);
+      return await fromDb();  // 429 / network → use DB snapshot
+    }
+    let mi: any = findInFeed(await recentRes.json());
 
-    if (!cbMatchId) {
+    if (!mi) {
       const liveRes = await fetch(`${CB_BASE}/matches/v1/live`, { headers: hdrs });
-      if (liveRes.ok) cbMatchId = findInFeed(await liveRes.json());
+      if (liveRes.ok) mi = findInFeed(await liveRes.json());
     }
 
-    if (!cbMatchId) { console.log(`[CB] no match for ${t1} vs ${t2}`); return null; }
+    // After a match ends, Cricbuzz drops it from /recent and /live within hours
+    // → also check /results so points stay visible for past completed matches.
+    if (!mi) {
+      const resultsRes = await fetch(`${CB_BASE}/matches/v1/results`, { headers: hdrs });
+      if (resultsRes.ok) mi = findInFeed(await resultsRes.json());
+    }
+
+    if (!mi) {
+      console.log(`[CB] no match for ${t1} vs ${t2}`);
+      return await fromDb();  // can't find match live → use DB snapshot
+    }
+    const cbMatchId: number = mi.matchId;
+    const feedState: string = mi.state || "";
+    const feedStatus: string = mi.status || "";
+    const matchName = `${mi.team1?.teamSName || mi.team1?.teamName || t1} vs ${mi.team2?.teamSName || mi.team2?.teamName || t2}`;
 
     // ── 2. Fetch scorecard ──────────────────────────────────────────────────
     const scRes = await fetch(`${CB_BASE}/mcenter/v1/${cbMatchId}/scard`, { headers: hdrs });
-    if (!scRes.ok) { console.log(`[CB] scard HTTP ${scRes.status}`); return null; }
+    if (!scRes.ok) {
+      console.log(`[CB] scard HTTP ${scRes.status}`);
+      return await fromDb();  // 429 → use DB snapshot
+    }
     const sc: any = await scRes.json();
 
     const blank = { r:0, b:0, "4s":0, "6s":0, sr:0, out:false, ov:0, w:0, eco:0, m:0, lb:0, ct:0, st:0, roDirect:0, roIndirect:0 };
     const players: Record<string, any> = {};
+    const faceUpdates: Record<string, string> = {};
     // Actual Cricbuzz API field names (verified against live response):
     //   scorecard[]  →  innings array (lowercase, not scoreCard)
     //   inn.batsman[]  →  batters (array, not batsmenData dict)
@@ -231,6 +333,7 @@ async function fetchCricbuzzPlayers(t1: string, t2: string): Promise<Record<stri
       // ── Batting rows ────────────────────────────────────────────────────────
       for (const bat of (inn.batsman || [])) {
         const name = bat.name || ""; if (!name) continue;
+        if (bat.id) faceUpdates[name] = String(bat.id);
         const outdec = (bat.outdec || "").trim();
         const isOut  = outdec && outdec.toLowerCase() !== "not out";
         const prev   = players[name] || {};
@@ -285,6 +388,7 @@ async function fetchCricbuzzPlayers(t1: string, t2: string): Promise<Record<stri
       // ── Bowling rows ────────────────────────────────────────────────────────
       for (const bwl of (inn.bowler || [])) {
         const name = bwl.name || ""; if (!name) continue;
+        if (bwl.id) faceUpdates[name] = String(bwl.id);
         const prev = players[name] || {};
         players[name] = {
           ...blank, ...prev,
@@ -294,12 +398,54 @@ async function fetchCricbuzzPlayers(t1: string, t2: string): Promise<Record<stri
       }
     }
 
-    cacheSet(cacheKey, players);
-    return players;
+    // Fire-and-forget face-image map update
+    mergeFaceMap(faceUpdates).catch(() => {});
+
+    // ── 3. Build score string from innings totals ──────────────────────────
+    // CB scard innings expose runs/wickets/overs at innings level (field names vary
+    // across endpoints — defensively read each possible shape).
+    const scoreParts: string[] = [];
+    for (const inn of scorecard) {
+      const team = inn.batteamsname || inn.batteamname || inn.batTeamName || "";
+      const runs = inn.score ?? inn.runs ?? inn.totalRuns;
+      const wkts = inn.wickets ?? inn.totalWickets ?? 0;
+      const ovs  = inn.overs ?? inn.totalOvers ?? 0;
+      if (team && runs !== undefined && runs !== null) {
+        scoreParts.push(`${team} ${runs}/${wkts} (${ovs})`);
+      }
+    }
+    const score = scoreParts.join(" | ");
+
+    // ── 4. Determine match state — prefer matchHeader (most authoritative for completed
+    // matches), fall back to feed state which is always present.
+    const headerState  = sc.matchHeader?.state || "";
+    const headerStatus = sc.matchHeader?.status || "";
+    const rawState  = headerState  || feedState;
+    const rawStatus = headerStatus || feedStatus;
+    const matchStatus = cbStateToMatchStatus(rawState) || "Live"; // default Live if state unknown but scorecard exists
+
+    const result: CbMatchData = {
+      players, state: rawState, matchStatus, status: rawStatus,
+      score, matchId: cbMatchId, matchName,
+    };
+
+    cacheSet(cacheKey, result);
+    // Persist Cricbuzz snapshot to DB — full rich object so we can serve everything
+    // back from disk when CB later returns 429 or drops the match from its feeds.
+    if (Object.keys(players).length > 0) {
+      dbSet(dbKey, { ...result, savedAt: Date.now() }).catch(() => {});
+    }
+    return result;
   } catch (e: any) {
     console.error("[CB backup] error:", e.message);
     return null;
   }
+}
+
+// Backward-compat alias: callers that only need players (matchinfo route etc.)
+async function fetchCricbuzzPlayers(t1: string, t2: string): Promise<Record<string, any> | null> {
+  const r = await fetchCricbuzzMatch(t1, t2);
+  return r?.players || null;
 }
 
 router.get("/cricapi/score", async (req, res) => {
@@ -308,7 +454,111 @@ router.get("/cricapi/score", async (req, res) => {
 
     const { t1, t2, mid } = req.query as Record<string, string>;
 
-    // ── Step 1a: cricScore feed — primary source for IPL ──────────────────────
+    // ── Match-window gate: skip ALL upstream work outside IPL match hours ─────
+    // Only 7:30pm IST matches matter. Toss/anthems start ~7:25pm IST (13:55 UTC).
+    // A T20 + DLS/super-over runs up to 6h, so primary window: UTC 13:55 → 19:55.
+    //
+    // Extended window (UTC 19:55 → 23:00 = 1:25-4:30am IST): if a saved scorecard
+    // for `mid` is still partial (< 18 players), we keep fetching until both innings
+    // are fully captured. This guarantees no match closes the day with a partial DB
+    // snapshot (the SRH-DC bug we hit earlier).
+    //
+    // Outside both windows: return cheap stub so each poll costs ~5ms instead of 2-3s.
+    const utcH = new Date().getUTCHours();
+    const utcM = new Date().getUTCMinutes();
+    const utcMins = utcH * 60 + utcM;
+    const inPrimary  = utcMins >= 13 * 60 + 55 && utcMins <= 19 * 60 + 55;
+    const inExtended = utcMins >  19 * 60 + 55 && utcMins <= 23 * 60;
+
+    let allowFullFetch = inPrimary;
+    if (!inPrimary && inExtended && mid) {
+      const stored = await dbGet(`raw_scorecard:${mid}`);
+      const playerCount = stored?.players ? Object.keys(stored.players).length : 0;
+      // 18 players = both innings effectively complete. Keep fetching if below.
+      if (playerCount < 18) {
+        console.log(`[gate] Extended-window fetch: scorecard for ${mid} only has ${playerCount} players, completing…`);
+        allowFullFetch = true;
+      }
+    }
+
+    if (!allowFullFetch) {
+      // Off-hours: serve DB snapshot if present (so leaderboards still render),
+      // otherwise a cheap "Not Started" stub.
+      if (mid) {
+        const stored = await dbGet(`raw_scorecard:${mid}`);
+        if (stored?.players && Object.keys(stored.players).length > 0) {
+          trackProvider("db");
+          return res.json({
+            matchStatus: stored.matchStatus || "Complete",
+            score: stored.score || "",
+            players: stored.players,
+            matchName: `${t1} vs ${t2}`,
+            matchId: mid,
+            fromDb: true,
+            offHours: true,
+            source: "db",
+          });
+        }
+      }
+      trackProvider("stub");
+      return res.json({
+        matchStatus: "Not Started",
+        score: "",
+        players: {},
+        matchName: `${t1} vs ${t2}`,
+        offHours: true,
+        info: "Outside match hours — polling paused to save compute.",
+        source: "stub",
+      });
+    }
+
+    // ── PHASE 1: CRICBUZZ PRIMARY ─────────────────────────────────────────────
+    // Cricbuzz scorecards are more accurate, faster to update, and rarely partial.
+    // We try CB first; on success we return immediately. If CB returns null
+    // (no key, no match found, network down with no DB cache), we fall through
+    // to the CricAPI path below as a safety net.
+    if (RAPID_KEY) {
+      try {
+        const cb = await fetchCricbuzzMatch(t1, t2);
+        if (cb && Object.keys(cb.players).length > 0) {
+          // Merge with stored players to preserve any names captured in earlier
+          // fetches (defensive — CB shouldn't drop players, but belt and braces).
+          let outPlayers = cb.players;
+          if (cb.matchId) {
+            const stored = await dbGet(`raw_scorecard:${cb.matchId}`);
+            const storedPlayers = (stored?.players && typeof stored.players === "object") ? stored.players : {};
+            outPlayers = { ...storedPlayers, ...cb.players };
+            // Persist with CricAPI-compatible key for off-hours DB serving
+            dbSet(`raw_scorecard:${cb.matchId}`, {
+              players: outPlayers, score: cb.score, matchStatus: cb.matchStatus,
+              resultText: cb.status, savedAt: Date.now(),
+            }).catch(() => {});
+          }
+          trackProvider("cb", { matchId: String(cb.matchId), matchName: cb.matchName });
+          return res.json({
+            matchStatus: cb.matchStatus,
+            score:       cb.score,
+            players:     outPlayers,
+            matchName:   cb.matchName,
+            matchId:     cb.matchId,
+            resultText:  cb.status,
+            cbState:     cb.state,
+            source:      "cb",
+          });
+        }
+        // CB returned nothing useful — log and fall through
+        if (cb === null) {
+          console.log(`[CB primary] no data for ${t1} vs ${t2}, falling back to CricAPI`);
+          trackProvider("cb_fail", { matchId: mid, matchName: `${t1} vs ${t2}` });
+        }
+      } catch (e: any) {
+        console.error("[CB primary] error:", e.message);
+        trackProvider("cb_fail", { matchId: mid, matchName: `${t1} vs ${t2}` });
+      }
+    }
+
+    // ── PHASE 2: CRICAPI FALLBACK (legacy primary, kept for safety) ──────────
+    // Step 1a: cricScore feed — primary source for IPL ──────────────────────
     // cricScore shows IPL as "Delhi Capitals [DC]" / "Mumbai Indians [MI]" etc.
     // It covers live + recent results that currentMatches misses entirely.
     let csData = cacheGet("cricScore", TTL_MATCHES);
@@ -617,12 +867,24 @@ router.get("/cricapi/score", async (req, res) => {
     // ── Persist every successful fetch to DB immediately ──────────────────────
     // This means even a live/mid-match fetch is saved. When CricAPI expires the
     // scorecard after the match, we serve from our own DB — no data is ever lost.
+    //
+    // CRITICAL: MERGE with stored players — never lose anyone from a previous fetch.
+    // Why: CricAPI sometimes returns only the 1st innings during a live match, and
+    // when Cricbuzz is rate-limited (HTTP 429) we can't backfill the missing players.
+    // Without merging, the good stored data (22 players) gets overwritten with the
+    // partial fresh data (10 players), zeroing out points for half the squad.
+    let outPlayers = players;
     if (Object.keys(players).length > 0) {
-      dbSet(`raw_scorecard:${found.id}`, { players, score, matchStatus, resultText: rawStatus, savedAt: Date.now() })
+      const stored = await dbGet(`raw_scorecard:${found.id}`);
+      const storedPlayers = (stored?.players && typeof stored.players === "object") ? stored.players : {};
+      // Fresh `players` wins on conflict (more recent stats), stored fills gaps
+      outPlayers = { ...storedPlayers, ...players };
+      dbSet(`raw_scorecard:${found.id}`, { players: outPlayers, score, matchStatus, resultText: rawStatus, savedAt: Date.now() })
         .catch(() => {}); // fire-and-forget, never block the response
     }
 
-    return res.json({ matchStatus, score, players, matchName: found.name, matchId: found.id, resultText: rawStatus });
+    trackProvider("cricapi", { matchId: String(found.id), matchName: found.name });
+    return res.json({ matchStatus, score, players: outPlayers, matchName: found.name, matchId: found.id, resultText: rawStatus, source: "cricapi" });
   } catch (e: any) {
     return res.status(500).json({ error: e.message });
   }
@@ -666,42 +928,40 @@ router.get("/cricapi/matchinfo", async (req, res) => {
       }
     }
 
-    if (!matchId) {
-      return res.status(404).json({ error: `Match ${t1} vs ${t2} not found in live feed` });
+    // Step 2: fetch match_info (toss data) and scorecard in parallel — but only if we
+    // resolved a CricAPI matchId. CricAPI's free cricScore feed often misses pre-toss
+    // matches, so when matchId is null we skip CricAPI entirely and fall straight through
+    // to the Cricbuzz fallback below (which uses t1/t2 + its own discovery).
+    let infoData: any = { status: "skipped", data: {} };
+    let scData: any = { status: "skipped", data: {} };
+    if (matchId) {
+      const cacheKey = `matchinfo:${matchId}`;
+      const scCacheKey = `scorecard:${matchId}`;
+      [infoData, scData] = await Promise.all([
+        (async () => {
+          let d = cacheGet(cacheKey, TTL_SCORECARD);
+          if (!d) {
+            const r = await fetch(`${BASE}/match_info?apikey=${KEY}&id=${matchId}`);
+            d = await r.json();
+            if (d.status === "success") cacheSet(cacheKey, d);
+          }
+          return d;
+        })(),
+        (async () => {
+          let d = cacheGet(scCacheKey, TTL_SCORECARD);
+          if (!d) {
+            const r = await fetch(`${BASE}/match_scorecard?apikey=${KEY}&id=${matchId}`);
+            d = await r.json();
+            if (d.status === "success") cacheSet(scCacheKey, d);
+          }
+          return d;
+        })(),
+      ]);
     }
 
-    // Step 2: fetch match_info (toss data) and scorecard in parallel
-    const cacheKey = `matchinfo:${matchId}`;
-    const scCacheKey = `scorecard:${matchId}`;
-
-    let [infoData, scData] = await Promise.all([
-      (async () => {
-        let d = cacheGet(cacheKey, TTL_SCORECARD);
-        if (!d) {
-          const r = await fetch(`${BASE}/match_info?apikey=${KEY}&id=${matchId}`);
-          d = await r.json();
-          if (d.status === "success") cacheSet(cacheKey, d);
-        }
-        return d;
-      })(),
-      (async () => {
-        let d = cacheGet(scCacheKey, TTL_SCORECARD);
-        if (!d) {
-          const r = await fetch(`${BASE}/match_scorecard?apikey=${KEY}&id=${matchId}`);
-          d = await r.json();
-          if (d.status === "success") cacheSet(scCacheKey, d);
-        }
-        return d;
-      })(),
-    ]);
-
-    if (infoData.status !== "success") {
-      return res.status(502).json({ error: "match_info error: " + infoData.status });
-    }
-
-    const d = infoData.data || {};
-    const tossWinner: string = d.tossWinner || "";
-    const tossChoice: string = d.tossChoice || "";
+    const d = (infoData?.status === "success" ? infoData.data : {}) || {};
+    let tossWinner: string = d.tossWinner || "";
+    let tossChoice: string = d.tossChoice || "";
 
     // Playing XI — derived from scorecard (CricAPI match_info players[] is always empty for IPL)
     const players: Record<string, any[]> = {};
@@ -763,13 +1023,449 @@ router.get("/cricapi/matchinfo", async (req, res) => {
       if (Object.keys(players).length > 0) xiFromScorecard = true;
     }
 
-    return res.json({ name: d.name || "", tossWinner, tossChoice, players, xiFromScorecard, matchId });
+    // ── Cricbuzz fallback: announced XI immediately after toss (before first ball) ──
+    // CricAPI's scorecard derivation only works once the match has started. Cricbuzz
+    // publishes the official Playing XI as soon as teams confirm it post-toss, via
+    // /mcenter/v1/{matchId}/team/{teamId} → j.player[0].player[] (always exactly 11).
+    // Only attempted when CricAPI returned no players AND we have an API key.
+    let xiFromCricbuzz = false;
+    let xiSource: "scorecard" | "cricbuzz" | "" = xiFromScorecard ? "scorecard" : "";
+    if (Object.keys(players).length === 0 && RAPID_KEY) {
+      try {
+        const cbHdrs = {
+          "X-RapidAPI-Key":  RAPID_KEY,
+          "X-RapidAPI-Host": "cricbuzz-cricket.p.rapidapi.com",
+        };
+        // Resolve Cricbuzz matchId for t1-vs-t2. Cache by team-pair for 30 min.
+        // Look in live first (current matches), then recent (just-finished). Skip results.
+        const pairKey = `cb:matchPair:${[t1, t2].sort().join("-")}`;
+        const PAIR_TTL = 30 * 60 * 1000;
+        let pairCached: any = await dbGet(pairKey);
+        if (pairCached && (Date.now() - (pairCached.savedAt || 0) > PAIR_TTL)) pairCached = null;
+        let cbMid: number | null = pairCached?.matchId || null;
+        let cbT1Id: number | null = pairCached?.t1Id || null;
+        let cbT2Id: number | null = pairCached?.t2Id || null;
+
+        // Re-discover if ANY of the three is missing — guards against partial / legacy cache writes
+        const cacheIncomplete = !cbMid || !cbT1Id || !cbT2Id;
+        if (cacheIncomplete) {
+          cbMid = null; cbT1Id = null; cbT2Id = null;
+          for (const feed of ["live", "recent"]) {
+            if (cbMid) break;
+            try {
+              const r = await fetch(`${CB_BASE}/matches/v1/${feed}`, { headers: cbHdrs });
+              if (!r.ok) continue;
+              trackProvider("cb", { matchId: `xi-discover-${feed}`, matchName: `xi discovery ${feed}` });
+              const j: any = await r.json();
+              for (const tm of (j.typeMatches || [])) {
+                for (const sm of (tm.seriesMatches || [])) {
+                  const sw = sm.seriesAdWrapper;
+                  if (!sw || !(sw.seriesName || "").toLowerCase().includes("premier league")) continue;
+                  for (const m of (sw.matches || [])) {
+                    const mi = m.matchInfo; if (!mi) continue;
+                    const a = mi.team1?.teamSName, b = mi.team2?.teamSName;
+                    if ((a === t1 && b === t2) || (a === t2 && b === t1)) {
+                      cbMid = mi.matchId;
+                      cbT1Id = a === t1 ? mi.team1?.teamId : mi.team2?.teamId;
+                      cbT2Id = a === t1 ? mi.team2?.teamId : mi.team1?.teamId;
+                      break;
+                    }
+                  }
+                  if (cbMid) break;
+                }
+                if (cbMid) break;
+              }
+            } catch {}
+          }
+          if (cbMid) await dbSet(pairKey, { matchId: cbMid, t1Id: cbT1Id, t2Id: cbT2Id, savedAt: Date.now() });
+        }
+
+        if (cbMid && cbT1Id && cbT2Id) {
+          // Cache the per-match XI snapshot for 1 hour. Refreshes faster than series-long roster
+          // because lineups can change after toss (impact substitutes etc).
+          const xiKey = `cb:xi:${cbMid}`;
+          const XI_TTL = 60 * 60 * 1000;
+          let xiCached: any = await dbGet(xiKey);
+          if (xiCached && (Date.now() - (xiCached.savedAt || 0) > XI_TTL)) xiCached = null;
+
+          let t1Players: any[] = xiCached?.[t1] || [];
+          let t2Players: any[] = xiCached?.[t2] || [];
+
+          if (!t1Players.length || !t2Players.length) {
+            // Section 0 of /mcenter/v1/{mid}/team/{tid} response is *exactly* the 11 playing XI
+            const fetchTeamXI = async (tid: number): Promise<any[]> => {
+              try {
+                const r = await fetch(`${CB_BASE}/mcenter/v1/${cbMid}/team/${tid}`, { headers: cbHdrs });
+                if (!r.ok) return [];
+                trackProvider("cb", { matchId: `xi-${cbMid}-${tid}`, matchName: `xi ${cbMid} team ${tid}` });
+                const j: any = await r.json();
+                const xiSection = j.player?.[0]?.player || [];
+                return xiSection
+                  .filter((p: any) => p && p.name && !p.isheader)
+                  .map((p: any) => ({ id: String(p.id || ""), name: p.name }));
+              } catch { return []; }
+            };
+            const [a, b] = await Promise.all([fetchTeamXI(cbT1Id), fetchTeamXI(cbT2Id)]);
+            t1Players = a; t2Players = b;
+            if (t1Players.length || t2Players.length) {
+              await dbSet(xiKey, { [t1]: t1Players, [t2]: t2Players, savedAt: Date.now() });
+            }
+          }
+
+          if (t1Players.length === 11 && t2Players.length === 11) {
+            players[t1] = t1Players;
+            players[t2] = t2Players;
+            xiFromCricbuzz = true;
+            xiSource = "cricbuzz";
+            // Also pull toss from Cricbuzz mcenter when CricAPI didn't have it
+            if (!tossWinner || !tossChoice) {
+              try {
+                const r = await fetch(`${CB_BASE}/mcenter/v1/${cbMid}`, { headers: cbHdrs });
+                if (r.ok) {
+                  trackProvider("cb", { matchId: `xi-toss-${cbMid}`, matchName: `xi toss ${cbMid}` });
+                  const j: any = await r.json();
+                  const ts: string = j.tossstatus || "";
+                  // "Lucknow Super Giants opt to bowl" → winner=Lucknow Super Giants, choice=bowl
+                  const m = ts.match(/^(.+?)\s+(?:opt(?:ed)?|elect(?:ed)?|chose|choose)\s+to\s+(bat|bowl|field)/i);
+                  if (m) {
+                    if (!tossWinner) tossWinner = m[1].trim();
+                    if (!tossChoice) tossChoice = m[2].toLowerCase() === "field" ? "bowl" : m[2].toLowerCase();
+                  }
+                }
+              } catch {}
+            }
+          }
+        }
+      } catch {}
+    }
+
+    return res.json({
+      name: d.name || "",
+      tossWinner, tossChoice,
+      players,
+      xiFromScorecard,
+      xiFromCricbuzz,
+      xiSource,
+      matchId,
+    });
   } catch (e: any) {
     return res.status(500).json({ error: e.message });
   }
 });
 
-export default router;
+// ── GET /cricapi/cbroster — pull current Cricbuzz season squads for all IPL teams ──
+// Compares Cricbuzz's official 25-player rosters against our hardcoded SQUADS so we
+// can detect mid-season replacements (e.g. injury replacements signed after auction)
+// BEFORE they appear in a scorecard. ADIPOLYGON-only.
+//
+// Cost: 10 CB calls per click (1 per team) + 1 discovery call if teamId map cold.
+// Total: 11 calls cold / 10 calls warm against our 20K/mo Cricbuzz quota.
+router.get("/cricapi/cbroster", async (_req, res) => {
+  try {
+    if (!RAPID_KEY) return res.status(500).json({ error: "RAPIDAPI_KEY not set" });
+    const hdrs = {
+      "X-RapidAPI-Key":  RAPID_KEY,
+      "X-RapidAPI-Host": "cricbuzz-cricket.p.rapidapi.com",
+    };
+
+    // ── 1. Resolve teamSName → teamId AND series squadId map (cached in DB) ──
+    // teamId is used for /teams/v1/{tid}/results (latest match lookup).
+    // squadId is used for /series/v1/{sid}/squads/{sqid} (season-specific 25-player roster
+    // including mid-season replacement signings — the auction-time /teams/v1/{tid}/players
+    // endpoint does NOT include these).
+    const IPL_SERIES_ID = 9241; // IPL 2026 — update when season changes
+    const MAP_KEY = "cb:teamIdMap:v1";
+    const SQUAD_MAP_KEY = `cb:squadIdMap:${IPL_SERIES_ID}`;
+    let teamIdMap: Record<string, number> = (await dbGet(MAP_KEY)) || {};
+    let squadIdMap: Record<string, number> = (await dbGet(SQUAD_MAP_KEY)) || {};
+    const ourTeams = ["RCB","SRH","MI","KKR","CSK","RR","GT","PBKS","DC","LSG"];
+    // Map Cricbuzz full team name → our short code (used to interpret /series/v1/{sid}/squads payload)
+    const fullToShort: Record<string, string> = {
+      "Royal Challengers Bengaluru":"RCB", "Royal Challengers Bangalore":"RCB",
+      "Sunrisers Hyderabad":"SRH", "Mumbai Indians":"MI", "Kolkata Knight Riders":"KKR",
+      "Chennai Super Kings":"CSK", "Rajasthan Royals":"RR", "Gujarat Titans":"GT",
+      "Punjab Kings":"PBKS", "Delhi Capitals":"DC", "Lucknow Super Giants":"LSG",
+    };
+
+    const missingTeamIds = ourTeams.filter(t => !teamIdMap[t]);
+    if (missingTeamIds.length > 0) {
+      // Scan recent / live / results IPL matches to discover teamIds
+      for (const feed of ["recent","live","results"]) {
+        if (missingTeamIds.every(t => teamIdMap[t])) break;
+        try {
+          const r = await fetch(`${CB_BASE}/matches/v1/${feed}`, { headers: hdrs });
+          if (!r.ok) continue;
+          trackProvider("cb", { matchId: "roster-discover", matchName: `cb roster discovery (${feed})` });
+          const j: any = await r.json();
+          for (const tm of (j.typeMatches || [])) {
+            for (const sm of (tm.seriesMatches || [])) {
+              const sw = sm.seriesAdWrapper;
+              if (!sw || !(sw.seriesName || "").toLowerCase().includes("premier league")) continue;
+              for (const m of (sw.matches || [])) {
+                const mi = m.matchInfo; if (!mi) continue;
+                const t1n = mi.team1?.teamSName, t1id = mi.team1?.teamId;
+                const t2n = mi.team2?.teamSName, t2id = mi.team2?.teamId;
+                if (t1n && t1id && ourTeams.includes(t1n)) teamIdMap[t1n] = t1id;
+                if (t2n && t2id && ourTeams.includes(t2n)) teamIdMap[t2n] = t2id;
+              }
+            }
+          }
+        } catch {}
+      }
+      await dbSet(MAP_KEY, teamIdMap);
+    }
+
+    // Discover series squadIds (one extra CB call — cached forever for the season)
+    const missingSquadIds = ourTeams.filter(t => !squadIdMap[t]);
+    if (missingSquadIds.length > 0) {
+      try {
+        const r = await fetch(`${CB_BASE}/series/v1/${IPL_SERIES_ID}/squads`, { headers: hdrs });
+        if (r.ok) {
+          trackProvider("cb", { matchId: "roster-squads-discover", matchName: "ipl series squads discovery" });
+          const j: any = await r.json();
+          for (const sq of (j.squads || [])) {
+            if (sq.isHeader || !sq.squadId || !sq.squadType) continue;
+            const short = fullToShort[sq.squadType];
+            if (short) squadIdMap[short] = sq.squadId;
+          }
+          await dbSet(SQUAD_MAP_KEY, squadIdMap);
+        }
+      } catch {}
+    }
+
+    // ── 2. Fetch each team's full season squad in parallel ─────────────────
+    // Map a CB section header label (e.g. "WICKETKEEPER", "All Rounder") to our role code.
+    // Strips non-alphanum then matches keywords. Returns "AR" if header text is unknown.
+    const cbHeaderToRole = (label: string): "WK" | "AR" | "BWL" | "BAT" => {
+      const k = (label || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (k.includes("wicketkeeper")) return "WK";
+      if (k.includes("allrounder")) return "AR";
+      if (k.includes("bowler")) return "BWL";
+      if (k.includes("batsman") || k.includes("batter")) return "BAT";
+      return "AR";
+    };
+    type CbPlayer = { name: string; role: "WK" | "AR" | "BWL" | "BAT"; source: "roster" | "scorecard" };
+    const fetchTeam = async (team: string): Promise<{ team: string; players: CbPlayer[]; error?: string }> => {
+      // Prefer season-specific squad endpoint — captures mid-season replacement signings
+      // that the team-level endpoint /teams/v1/{tid}/players misses.
+      const sqid = squadIdMap[team];
+      const tid = teamIdMap[team];
+      const url = sqid
+        ? `${CB_BASE}/series/v1/${IPL_SERIES_ID}/squads/${sqid}`
+        : (tid ? `${CB_BASE}/teams/v1/${tid}/players` : null);
+      if (!url) return { team, players: [], error: "no squadId or teamId" };
+      try {
+        const r = await fetch(url, { headers: hdrs });
+        if (!r.ok) return { team, players: [], error: `HTTP ${r.status}` };
+        trackProvider("cb", { matchId: `roster-${team}`, matchName: `${team} roster check (${sqid?"series":"team"})` });
+        const j: any = await r.json();
+        const players: CbPlayer[] = [];
+        let currentRole: "WK" | "AR" | "BWL" | "BAT" = "AR"; // default before any header seen
+        let sawHeader = false;
+        for (const p of (j.player || [])) {
+          // CB uses both `isHeader` (series squads) and `isheader` (team rosters) — handle both
+          if (p.isHeader || p.isheader) {
+            currentRole = cbHeaderToRole(p.name || "");
+            sawHeader = true;
+            continue;
+          }
+          if (!p.name || !p.id) continue;  // real players have both
+          players.push({ name: p.name, role: sawHeader ? currentRole : "AR", source: "roster" });
+        }
+        return { team, players };
+      } catch (e: any) {
+        return { team, players: [], error: e.message };
+      }
+    };
+
+    const results = await Promise.all(ourTeams.map(fetchTeam));
+
+    // ── 3. Augment with players from each team's most recent match scorecard ──
+    // Catches mid-season signings (e.g. injury replacements like George Linde for LSG)
+    // that haven't been added to Cricbuzz's auction-time roster page yet.
+    const ONE_HOUR = 60 * 60 * 1000;
+    const LATEST_MATCH_KEY = "cb:teamLatestMatch:v1";
+    type LatestMatchEntry = { matchId: number | null; ts: number };
+    const latestMatchMap: Record<string, LatestMatchEntry> = (await dbGet(LATEST_MATCH_KEY)) || {};
+    let latestMatchMapDirty = false;
+
+    const getLatestMatchId = async (team: string): Promise<{ matchId: number | null; error?: string }> => {
+      const tid = teamIdMap[team];
+      if (!tid) return { matchId: null, error: "teamId unknown" };
+      const cached = latestMatchMap[team];
+      if (cached && Date.now() - cached.ts < ONE_HOUR) {
+        return { matchId: cached.matchId };
+      }
+      try {
+        const r = await fetch(`${CB_BASE}/teams/v1/${tid}/results`, { headers: hdrs });
+        if (!r.ok) return { matchId: null, error: `results HTTP ${r.status}` };
+        trackProvider("cb", { matchId: `roster-results-${team}`, matchName: `${team} latest match lookup` });
+        const j: any = await r.json();
+        let mid: number | null = null;
+        outer: for (const tm of (j.teamMatchesData || [])) {
+          const md = tm?.matchDetailsMap;
+          for (const m of (md?.match || [])) {
+            const id = m?.matchInfo?.matchId;
+            if (id) { mid = Number(id); break outer; }
+          }
+        }
+        latestMatchMap[team] = { matchId: mid, ts: Date.now() };
+        latestMatchMapDirty = true;
+        return { matchId: mid };
+      } catch (e: any) {
+        return { matchId: null, error: e.message };
+      }
+    };
+
+    // Resolve latest matchId for every team. Cricbuzz throttles aggressive parallel
+    // calls (HTTP 429) — run with concurrency=2 + tiny inter-call delay, plus a single
+    // 600ms backoff retry on 429 so transient throttles don't leave teams un-resolved.
+    const teamLatest: Record<string, { matchId: number | null; error?: string }> = {};
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const resolveOne = async (team: string) => {
+      let res = await getLatestMatchId(team);
+      if (res.error && /HTTP 429/.test(res.error)) {
+        await sleep(600);
+        res = await getLatestMatchId(team);
+      }
+      teamLatest[team] = res;
+    };
+    const CONCURRENCY = 2;
+    for (let i = 0; i < ourTeams.length; i += CONCURRENCY) {
+      const batch = ourTeams.slice(i, i + CONCURRENCY);
+      await Promise.all(batch.map(resolveOne));
+      if (i + CONCURRENCY < ourTeams.length) await sleep(120);
+    }
+    if (latestMatchMapDirty) await dbSet(LATEST_MATCH_KEY, latestMatchMap);
+
+    // Dedup matchIds across teams (T1 vs T2 share the same scard) and fetch each once.
+    // Cache each scard payload in DB key cb:scard:{mid} with savedAt for 1h TTL.
+    const uniqueMatchIds = Array.from(new Set(
+      Object.values(teamLatest).map(v => v.matchId).filter((x): x is number => !!x)
+    ));
+    const scards: Record<number, { sc?: any; error?: string }> = {};
+    await Promise.all(uniqueMatchIds.map(async (mid) => {
+      const dbKey = `cb:scard:${mid}`;
+      const stored = await dbGet(dbKey);
+      if (stored && stored.savedAt && (Date.now() - stored.savedAt < ONE_HOUR) && stored.sc) {
+        scards[mid] = { sc: stored.sc };
+        return;
+      }
+      try {
+        const r = await fetch(`${CB_BASE}/mcenter/v1/${mid}/scard`, { headers: hdrs });
+        if (!r.ok) { scards[mid] = { error: `scard HTTP ${r.status}` }; return; }
+        trackProvider("cb", { matchId: `roster-scard-${mid}`, matchName: `roster scard ${mid}` });
+        const sc: any = await r.json();
+        scards[mid] = { sc };
+        dbSet(dbKey, { sc, savedAt: Date.now() }).catch(() => {});
+      } catch (e: any) {
+        scards[mid] = { error: e.message };
+      }
+    }));
+
+    // Build per-team scorecard player map: { TEAM: Map<normName, {name, role}> }
+    // Walk every cached scard. Each innings has batteamsname (short code matching ourTeams);
+    // batsmen belong to that team, bowlers belong to the OTHER innings' batteamsname.
+    const norm = (s: string) => (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    type ScPlayerInfo = { name: string; batted: boolean; bowled: boolean; isKeeper: boolean };
+    const scPlayersByTeam: Record<string, Map<string, ScPlayerInfo>> = {};
+    for (const team of ourTeams) scPlayersByTeam[team] = new Map();
+
+    for (const mid of uniqueMatchIds) {
+      const sc = scards[mid]?.sc;
+      if (!sc) continue;
+      // Support both response shapes — current API uses lowercase `scorecard` with
+      // `batsman[]/bowler[]` arrays and `batteamsname` short code per innings.
+      const innings: any[] = sc.scorecard || sc.scoreCard || [];
+      // Pre-compute innings → batting team short, so we can find the bowling team
+      // (= the OTHER innings' batting team) for any bowler row.
+      const battingTeamPerInn: string[] = innings.map((inn: any) => {
+        const fromDetails = inn?.batTeamDetails?.batTeamShortName;
+        return (fromDetails || inn?.batteamsname || inn?.batTeamSName || "").toUpperCase();
+      });
+      const allBattingTeams = battingTeamPerInn.filter(Boolean);
+
+      for (let i = 0; i < innings.length; i++) {
+        const inn = innings[i];
+        const batTeam = battingTeamPerInn[i];
+        // Bowling team = the (single) other batting team in this match. If 2 innings,
+        // it's the other one; if more (super over), use any other team.
+        const bowlTeam = allBattingTeams.find(t => t && t !== batTeam) || "";
+
+        // Batsmen — current shape: inn.batsman[] with .name; alt shape: batsmenData dict with batName
+        const batRows: any[] = Array.isArray(inn?.batsman)
+          ? inn.batsman
+          : Object.values(inn?.batTeamDetails?.batsmenData || {});
+        if (batTeam && scPlayersByTeam[batTeam]) {
+          for (const b of batRows) {
+            const name: string = b?.name || b?.batName || "";
+            if (!name) continue;
+            const k = norm(name);
+            if (!k) continue;
+            const isKeeper = !!(b?.iskeeper || b?.isKeeper);
+            const prev = scPlayersByTeam[batTeam].get(k);
+            if (prev) { prev.batted = true; if (isKeeper) prev.isKeeper = true; }
+            else scPlayersByTeam[batTeam].set(k, { name, batted: true, bowled: false, isKeeper });
+          }
+        }
+
+        // Bowlers — current shape: inn.bowler[] with .name; alt: bowlersData dict with bowlName
+        const bowlRows: any[] = Array.isArray(inn?.bowler)
+          ? inn.bowler
+          : Object.values(inn?.bowlTeamDetails?.bowlersData || {});
+        if (bowlTeam && scPlayersByTeam[bowlTeam]) {
+          for (const b of bowlRows) {
+            const name: string = b?.name || b?.bowlName || "";
+            if (!name) continue;
+            const k = norm(name);
+            if (!k) continue;
+            const prev = scPlayersByTeam[bowlTeam].get(k);
+            if (prev) { prev.bowled = true; }
+            else scPlayersByTeam[bowlTeam].set(k, { name, batted: false, bowled: true, isKeeper: false });
+          }
+        }
+      }
+    }
+
+    // ── 4. Build per-team roster payload — client will diff against its SQUADS ─────
+    const teams: Record<string, {
+      players: CbPlayer[];
+      error?: string;
+      teamId?: number;
+      latestMatchId?: string;
+      scardError?: string;
+    }> = {};
+    for (const r of results) {
+      const rosterPlayers = r.players;
+      const have = new Set(rosterPlayers.map(p => norm(p.name)));
+      const teamScMap = scPlayersByTeam[r.team] || new Map();
+      const merged: CbPlayer[] = [...rosterPlayers];
+      for (const [k, info] of teamScMap.entries()) {
+        if (have.has(k)) continue;
+        let role: "WK" | "AR" | "BWL" | "BAT";
+        if (info.isKeeper) role = "WK";
+        else if (info.batted && info.bowled) role = "AR";
+        else if (info.batted) role = "BAT";
+        else if (info.bowled) role = "BWL";
+        else role = "AR";
+        merged.push({ name: info.name, role, source: "scorecard" });
+      }
+      const latest = teamLatest[r.team];
+      const scErr = latest?.matchId ? scards[latest.matchId]?.error : undefined;
+      teams[r.team] = {
+        players: merged,
+        error: r.error,
+        teamId: teamIdMap[r.team],
+        latestMatchId: latest?.matchId ? String(latest.matchId) : undefined,
+        scardError: latest?.error || scErr,
+      };
+    }
+
+    res.json({ teams, fetchedAt: Date.now() });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
 
 // ── GET /cricapi/namecheck — scan all raw scorecards, return unique player names ──
 // Used by Intel tab (ADIPOLYGON only) to detect squad name mismatches vs CricAPI
@@ -801,3 +1497,85 @@ router.get("/cricapi/namecheck", async (_req, res) => {
     res.status(500).json({ error: e.message });
   }
 });
+
+// ── POST /cricapi/cbroster/apply — append missing players into the squads:overrides DB blob ──
+// Body: { additions: { TEAM: [{name, role}, ...], ... }, existingNames: { TEAM: [name, ...], ... } }
+// For each team, append entries `{n, r, c:7.0, os:false}` into the team's overrides array, deduping
+// (case+punctuation insensitive) against BOTH the team's existing overrides and `existingNames`
+// (the client's hardcoded SQUADS names). Saves the merged overrides to DB key `squads:overrides:v1`.
+// Returns { success, added: { TEAM: [{name, role}] }, totalAdded, overrides }.
+type SquadOverride = { n: string; r: string; c: number; os: boolean };
+type SquadOverrides = Record<string, SquadOverride[]>;
+const OVERRIDES_KEY = "squads:overrides:v1";
+
+router.post("/cricapi/cbroster/apply", async (req, res): Promise<void> => {
+  try {
+    const body = (req.body || {}) as {
+      additions?: Record<string, Array<{ name: string; role: string }>>;
+      existingNames?: Record<string, string[]>;
+    };
+    const additions = body.additions || {};
+    const existingNames = body.existingNames || {};
+    if (typeof additions !== "object" || Array.isArray(additions)) {
+      res.status(400).json({ error: "Invalid payload — expected { additions, existingNames }" });
+      return;
+    }
+
+    const norm = (s: string) => (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const overrides: SquadOverrides = (await dbGet(OVERRIDES_KEY)) || {};
+    const added: Record<string, Array<{ name: string; role: string }>> = {};
+    let totalAdded = 0;
+
+    for (const team of Object.keys(additions)) {
+      const incoming = (additions[team] || []).filter(
+        (p) => p && typeof p.name === "string" && p.name.trim().length > 0
+      );
+      if (incoming.length === 0) continue;
+
+      const teamOverrides = Array.isArray(overrides[team]) ? overrides[team] : [];
+      const dedupSet = new Set<string>();
+      for (const o of teamOverrides) dedupSet.add(norm(o.n));
+      for (const n of (existingNames[team] || [])) dedupSet.add(norm(n));
+
+      const teamAdded: Array<{ name: string; role: string }> = [];
+      for (const p of incoming) {
+        const name = p.name.trim();
+        const k = norm(name);
+        if (!k || dedupSet.has(k)) continue;
+        dedupSet.add(k);
+        const role = (p.role || "AR").toUpperCase();
+        const r = (role === "WK" || role === "BAT" || role === "BWL" || role === "AR") ? role : "AR";
+        teamOverrides.push({ n: name, r, c: 7.0, os: false });
+        teamAdded.push({ name, role: r });
+      }
+
+      if (teamAdded.length > 0) {
+        overrides[team] = teamOverrides;
+        added[team] = teamAdded;
+        totalAdded += teamAdded.length;
+      }
+    }
+
+    if (totalAdded > 0) {
+      await dbSet(OVERRIDES_KEY, overrides);
+    }
+
+    res.json({ success: true, added, totalAdded, overrides });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── GET /cricapi/squads/overrides — return the squads:overrides DB blob for client hydration ──
+// Frontend fetches this on app boot and merges entries into its hardcoded SQUADS const so
+// CB-imported mid-season signings appear in the Teams tab without code changes.
+router.get("/cricapi/squads/overrides", async (_req, res) => {
+  try {
+    const overrides = (await dbGet(OVERRIDES_KEY)) || {};
+    res.json(overrides);
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+export default router;

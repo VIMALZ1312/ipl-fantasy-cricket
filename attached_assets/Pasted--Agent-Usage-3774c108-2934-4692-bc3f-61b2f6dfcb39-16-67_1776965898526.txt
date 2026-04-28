@@ -1,0 +1,187 @@
+
+Agent Usage
+3774c108-2934-4692-bc3f-61b2f6dfcb39
+16.675734 × $1.00
+$16.68
+c381f041-0e3a-4346-9be0-c9ec1c09ecc6
+1.249378 × $1.00
+$1.25
+f57d87f3-afd6-4496-bb89-9472492237ec
+58.630792 × $1.00
+$58.63
+fd6a4f91-d9bc-4d38-944c-5afb701cc389
+1.802383 × $1.00
+$1.80
+Subtotal
+$78.36
+Pre-purchase applied
+-$23.74
+Total (Apr 12 – May 11, 2026)
+$54.62
+
+Show usage details
+Autoscale Compute Units
+07e47dc5-00f1-4e6f-afa4-029d68d76427
+6,317.430647 × $0.0000032
+$0.02
+21b32721-cea5-4779-8ff5-a8a32ad8cb00
+2,580.876531 × $0.0000032
+$0.01
+3774c108-2934-4692-bc3f-61b2f6dfcb39
+22,995.702601 × $0.0000032
+$0.07
+bf8f6568-987b-4257-bcc7-2dcaf8b639e4
+1,057.921734 × $0.0000032
+$0.00
+c381f041-0e3a-4346-9be0-c9ec1c09ecc6
+3,976.604989 × $0.0000032
+$0.01
+e629e62e-1428-40a1-b041-9de389efb5a2
+860.543455 × $0.0000032
+$0.00
+e71f1a9a-5514-4615-a24a-f9d859210b1f
+16,931.2 × $0.0000032
+$0.05
+eaddefc1-5678-4a0a-bbd7-1b974ea7924e
+1,161.436448 × $0.0000032
+$0.00
+f57d87f3-afd6-4496-bb89-9472492237ec
+425,016.769249 × $0.0000032
+$1.36
+Subtotal
+$1.54
+Pre-purchase applied
+-$0.26
+Total (Apr 12 – May 11, 2026)
+$1.28
+
+Show usage details
+Autoscale Deployments
+07e47dc5-00f1-4e6f-afa4-029d68d76427
+12 × $0.033
+$0.40
+21b32721-cea5-4779-8ff5-a8a32ad8cb00
+11 × $0.033
+$0.36
+3774c108-2934-4692-bc3f-61b2f6dfcb39
+4 × $0.033
+$0.13
+bf8f6568-987b-4257-bcc7-2dcaf8b639e4
+12 × $0.033
+$0.40
+c381f041-0e3a-4346-9be0-c9ec1c09ecc6
+12 × $0.033
+$0.40
+e629e62e-1428-40a1-b041-9de389efb5a2
+10 × $0.033
+$0.33
+e71f1a9a-5514-4615-a24a-f9d859210b1f
+12 × $0.033
+$0.40
+eaddefc1-5678-4a0a-bbd7-1b974ea7924e
+12 × $0.033
+$0.40
+f57d87f3-afd6-4496-bb89-9472492237ec
+12 × $0.033
+$0.40
+Subtotal
+$3.20
+Pre-purchase applied
+-$0.50
+Total (Apr 12 – May 11, 2026)
+$2.71
+
+Show usage details
+Autoscale Requests
+3774c108-2934-4692-bc3f-61b2f6dfcb39
+33 × $0.0000012
+$0.00
+f57d87f3-afd6-4496-bb89-9472492237ec
+29,260 × $0.0000012
+$0.04
+Subtotal
+$0.04
+Pre-purchase applied
+-$0.01
+Total (Apr 12 – May 11, 2026)
+$0.03
+
+Show usage details
+Deployments Outbound Data Transfer
+07e47dc5-00f1-4e6f-afa4-029d68d76427
+0.00009 × $0.10
+$0.00
+21b32721-cea5-4779-8ff5-a8a32ad8cb00
+0.00102 × $0.10
+$0.00
+3774c108-2934-4692-bc3f-61b2f6dfcb39
+0.005844 × $0.10
+$0.00
+bf8f6568-987b-4257-bcc7-2dcaf8b639e4
+0.000076 × $0.10
+$0.00
+c381f041-0e3a-4346-9be0-c9ec1c09ecc6
+0.006991 × $0.10
+$0.00
+e629e62e-1428-40a1-b041-9de389efb5a2
+0.000056 × $0.10
+$0.00
+e71f1a9a-5514-4615-a24a-f9d859210b1f
+0.001053 × $0.10
+$0.00
+eaddefc1-5678-4a0a-bbd7-1b974ea7924e
+0.000059 × $0.10
+$0.00
+f57d87f3-afd6-4496-bb89-9472492237ec
+0.268691 × $0.10
+$0.03
+Subtotal
+$0.03
+Usage discount:
+-100 units
+-$0.03
+Total (Apr 12 – May 11, 2026)
+$0.00
+
+Show usage details
+Neon Compute Time
+07e47dc5-00f1-4e6f-afa4-029d68d76427
+0 × $0.16
+$0.00
+e71f1a9a-5514-4615-a24a-f9d859210b1f
+0 × $0.16
+$0.00
+eaddefc1-5678-4a0a-bbd7-1b974ea7924e
+0 × $0.16
+$0.00
+f57d87f3-afd6-4496-bb89-9472492237ec
+10.799722 × $0.16
+$1.73
+Subtotal
+$1.73
+Pre-purchase applied
+-$0.50
+Total (Apr 12 – May 11, 2026)
+$1.23
+
+Show usage details
+Neon Data Storage
+07e47dc5-00f1-4e6f-afa4-029d68d76427
+0.029053 × $1.50
+$0.04
+e71f1a9a-5514-4615-a24a-f9d859210b1f
+0.029572 × $1.50
+$0.04
+eaddefc1-5678-4a0a-bbd7-1b974ea7924e
+0.028793 × $1.50
+$0.04
+f57d87f3-afd6-4496-bb89-9472492237ec
+0.127548 × $1.50
+$0.19
+Subtotal
+$0.32
+Discount:
+100%
+-$0.32
+Total (Apr 12 – May 11, 2026)
+$0.00

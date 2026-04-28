@@ -17,7 +17,7 @@ const SQUADS={
   MI:[P("Quinton de Kock","WK",9.5,true),P("Ryan Rickelton","WK",8.5,true),P("Robin Minz","WK",7.0),P("Rohit Sharma","BAT",10.0),P("Suryakumar Yadav","BAT",10.5),P("Tilak Varma","BAT",9.5),P("Sherfane Rutherford","BAT",8.5,true),P("Danish Malewar","BAT",6.5),P("Hardik Pandya","AR",10.0),P("Mitchell Santner","AR",8.5,true),P("Will Jacks","AR",8.5,true),P("Naman Dhir","AR",7.5),P("Corbin Bosch","AR",7.5,true),P("Raj Angad Bawa","AR",7.5),P("Atharva Ankolekar","AR",7.5),P("Shardul Thakur","AR",8.0),P("Mayank Rawat","AR",7.5),P("Jasprit Bumrah","BWL",10.5),P("Trent Boult","BWL",9.5,true),P("Deepak Chahar","BWL",8.5),P("Mayank Markande","BWL",7.0),P("Ashwani Kumar","BWL",6.5),P("Mohammad Izhar","BWL",6.5),P("Raghu Sharma","BWL",6.5),P("AM Ghazanfar","BWL",7.5,true)],
   KKR:[P("Finn Allen","WK",9.0,true),P("Tim Seifert","WK",8.5,true),P("Tejasvi Dahiya","WK",7.0),P("Ajinkya Rahane","BAT",8.0),P("Angkrish Raghuvanshi","BAT",8.0),P("Rinku Singh","BAT",9.0),P("Rahul Tripathi","BAT",8.0),P("Manish Pandey","BAT",7.5),P("Rovman Powell","BAT",8.5,true),P("Cameron Green","AR",10.0,true),P("Sunil Narine","AR",10.5,true),P("Ramandeep Singh","AR",8.0),P("Anukul Roy","AR",7.5),P("Rachin Ravindra","AR",8.5,true),P("Sarthak Ranjan","AR",6.5),P("Daksh Kamra","AR",6.5),P("Varun Chakaravarthy","BWL",9.5),P("Harshit Rana","BWL",8.5),P("Vaibhav Arora","BWL",8.0),P("Matheesha Pathirana","BWL",9.0,true),P("Akash Deep","BWL",8.5),P("Blessing Muzarabani","BWL",7.5,true),P("Umran Malik","BWL",7.5),P("Kartik Tyagi","BWL",7.0),P("Prashant Solanki","BWL",6.5),P("Navdeep Saini","BWL",7.5)],
   CSK:[P("MS Dhoni","WK",10.5),P("Sanju Samson","WK",10.0),P("Kartik Sharma","WK",8.0),P("Urvil Patel","WK",7.5),P("Ruturaj Gaikwad","BAT",9.5),P("Ayush Mhatre","BAT",8.5),P("Dewald Brevis","BAT",9.0,true),P("Sarfaraz Khan","BAT",8.5),P("Matthew Short","AR",8.0,true),P("Shivam Dube","AR",9.0),P("Prashant Veer","AR",8.0),P("Jamie Overton","AR",8.0,true),P("Akeal Hosein","AR",8.0,true),P("Ramakrishna Ghosh","AR",7.5),P("Aman Khan","AR",7.0),P("Zak Foulkes","AR",7.5,true),P("Anshul Kamboj","AR",8.0),P("Khaleel Ahmed","BWL",8.5),P("Nathan Ellis","BWL",8.5,true),P("Noor Ahmad","BWL",9.0,true),P("Matt Henry","BWL",8.5,true),P("Mukesh Choudhary","BWL",7.5),P("Shreyas Gopal","BWL",7.5),P("Gurjapneet Singh","BWL",6.5),P("Rahul Chahar","BWL",8.0)],
-  RR:[P("Dhruv Jurel","WK",8.5),P("Donovan Ferreira","WK",8.0,true),P("Lhuan-dre Pretorius","WK",7.5,true),P("Yashasvi Jaiswal","BAT",10.5),P("Riyan Parag","BAT",9.5),P("Vaibhav Sooryavanshi","BAT",8.0),P("Shimron Hetmyer","BAT",8.5,true),P("Shubham Dubey","BAT",7.5),P("Ravi Singh","BAT",6.5),P("Aman Rao Perala","BAT",6.5),P("Ravindra Jadeja","AR",10.5),P("Sam Curran","AR",9.0,true),P("Ravi Bishnoi","AR",8.5),P("Yudhvir Singh Charak","AR",7.5),P("Jofra Archer","BWL",10.0,true),P("Tushar Deshpande","BWL",8.0),P("Sandeep Sharma","BWL",8.0),P("Adam Milne","BWL",7.5,true),P("Nandre Burger","BWL",7.5,true),P("Kwena Maphaka","BWL",7.5,true),P("Vignesh Puthur","BWL",7.0),P("Sushant Mishra","BWL",6.5),P("Kuldeep Sen","BWL",6.5),P("Brijesh Sharma","BWL",6.5),P("Yash Raj Punia","BWL",6.5)],
+  RR:[P("Dhruv Jurel","WK",8.5),P("Donovan Ferreira","WK",8.0,true),P("Lhuan-dre Pretorius","WK",7.5,true),P("Yashasvi Jaiswal","BAT",10.5),P("Riyan Parag","BAT",9.5),P("Vaibhav Sooryavanshi","BAT",8.0),P("Shimron Hetmyer","BAT",8.5,true),P("Shubham Dubey","BAT",7.5),P("Ravi Singh","BAT",6.5),P("Aman Rao Perala","BAT",6.5),P("Ravindra Jadeja","AR",10.5),P("Sam Curran","AR",9.0,true),P("Dasun Shanaka","AR",7.5,true),P("Ravi Bishnoi","AR",8.5),P("Yudhvir Singh Charak","AR",7.5),P("Jofra Archer","BWL",10.0,true),P("Tushar Deshpande","BWL",8.0),P("Sandeep Sharma","BWL",8.0),P("Adam Milne","BWL",7.5,true),P("Nandre Burger","BWL",7.5,true),P("Kwena Maphaka","BWL",7.5,true),P("Vignesh Puthur","BWL",7.0),P("Sushant Mishra","BWL",6.5),P("Kuldeep Sen","BWL",6.5),P("Brijesh Sharma","BWL",6.5),P("Yash Raj Punia","BWL",6.5)],
   GT:[P("Jos Buttler","WK",10.0,true),P("Anuj Rawat","WK",7.5),P("Kumar Kushagra","WK",7.5),P("Tom Banton","WK",7.5,true),P("Shubman Gill","BAT",10.5),P("Sai Sudharsan","BAT",9.5),P("Shahrukh Khan","BAT",8.0),P("Glenn Phillips","BAT",8.5,true),P("Rashid Khan","AR",10.5,true),P("Washington Sundar","AR",9.0),P("Rahul Tewatia","AR",8.5),P("Jason Holder","AR",8.5,true),P("Nishant Sindhu","AR",7.5),P("Manav Suthar","AR",7.5),P("Jayant Yadav","AR",7.5),P("Sai Kishore","AR",7.5),P("Mohd Arshad Khan","AR",7.0),P("Kagiso Rabada","BWL",10.5,true),P("Mohammed Siraj","BWL",9.5),P("Prasidh Krishna","BWL",8.5),P("Luke Wood","BWL",8.0,true),P("Gurnoor Brar","BWL",8.0),P("Ishant Sharma","BWL",7.5),P("Ashok Sharma","BWL",7.0),P("Prithvi Raj Yarra","BWL",6.5)],
   PBKS:[P("Prabhsimran Singh","WK",9.0),P("Vishnu Vinod","WK",7.5),P("Shreyas Iyer","BAT",10.0),P("Priyansh Arya","BAT",8.5),P("Nehal Wadhera","BAT",8.0),P("Harnoor Pannu","BAT",7.5),P("Musheer Khan","BAT",7.5),P("Suryansh Shedge","BAT",7.0),P("Shashank Singh","BAT",8.5),P("Pyla Avinash","BAT",6.5),P("Marcus Stoinis","AR",9.0,true),P("Azmatullah Omarzai","AR",8.5,true),P("Marco Jansen","AR",8.5,true),P("Cooper Connolly","AR",8.0,true),P("Mitch Owen","AR",7.5,true),P("Harpreet Brar","AR",7.5),P("Ben Dwarshuis","AR",7.5,true),P("Arshdeep Singh","BWL",10.0),P("Yuzvendra Chahal","BWL",9.5),P("Lockie Ferguson","BWL",8.5,true),P("Xavier Bartlett","BWL",8.0,true),P("Vijaykumar Vyshak","BWL",7.5),P("Yash Thakur","BWL",7.0),P("Pravin Dubey","BWL",6.5),P("Vishal Nishad","BWL",6.5)],
   DC:[P("KL Rahul","WK",9.5),P("Abishek Porel","WK",8.0),P("Ben Duckett","WK",8.5,true),P("Tristan Stubbs","BAT",8.0,true),P("Karun Nair","BAT",8.5),P("David Miller","BAT",9.0,true),P("Pathum Nissanka","BAT",8.5,true),P("Prithvi Shaw","BAT",8.0),P("Nitish Rana","AR",8.0),P("Sahil Parakh","BAT",7.0),P("Axar Patel","AR",10.0),P("Sameer Rizvi","AR",8.0),P("Ashutosh Sharma","AR",8.0),P("Vipraj Nigam","AR",7.5),P("Ajay Mandal","AR",7.0),P("Tripurana Vijay","AR",6.5),P("Madhav Tiwari","AR",6.5),P("Auqib Nabi Dar","AR",7.5),P("Kuldeep Yadav","BWL",9.5),P("Mitchell Starc","BWL",9.5,true),P("T Natarajan","BWL",8.5),P("Lungi Ngidi","BWL",8.5,true),P("Kyle Jamieson","BWL",8.5,true),P("Mukesh Kumar","BWL",8.0),P("Dushmantha Chameera","BWL",8.0,true)],
@@ -28,11 +28,12 @@ const SQUADS={
 const SC=[
   {m:1,d:"Mar 28",t1:"RCB",t2:"SRH",v:"Chinnaswamy, Bengaluru",hh:19,mm:30},{m:2,d:"Mar 29",t1:"MI",t2:"KKR",v:"Wankhede, Mumbai",hh:19,mm:30},{m:3,d:"Mar 30",t1:"RR",t2:"CSK",v:"Barsapara, Guwahati",hh:19,mm:30},{m:4,d:"Mar 31",t1:"PBKS",t2:"GT",v:"MYS, Chandigarh",hh:19,mm:30},{m:5,d:"Apr 01",t1:"LSG",t2:"DC",v:"Ekana, Lucknow",hh:19,mm:30},{m:6,d:"Apr 02",t1:"KKR",t2:"SRH",v:"Eden Gardens, Kolkata",hh:19,mm:30},{m:7,d:"Apr 03",t1:"CSK",t2:"PBKS",v:"Chepauk, Chennai",hh:19,mm:30},{m:8,d:"Apr 04",t1:"DC",t2:"MI",v:"Arun Jaitley, Delhi",hh:15,mm:30},{m:9,d:"Apr 04",t1:"GT",t2:"RR",v:"NM Stadium, Ahmedabad",hh:19,mm:30},{m:10,d:"Apr 05",t1:"SRH",t2:"LSG",v:"RGI Stadium, Hyderabad",hh:15,mm:30},
   {m:11,d:"Apr 05",t1:"RCB",t2:"CSK",v:"Chinnaswamy, Bengaluru",hh:19,mm:30},{m:12,d:"Apr 06",t1:"KKR",t2:"PBKS",v:"Eden Gardens, Kolkata",hh:19,mm:30},{m:13,d:"Apr 07",t1:"RR",t2:"MI",v:"Barsapara, Guwahati",hh:19,mm:30},{m:14,d:"Apr 08",t1:"DC",t2:"GT",v:"Arun Jaitley, Delhi",hh:19,mm:30},{m:15,d:"Apr 09",t1:"KKR",t2:"LSG",v:"Eden Gardens, Kolkata",hh:19,mm:30},{m:16,d:"Apr 10",t1:"RR",t2:"RCB",v:"Barsapara, Guwahati",hh:19,mm:30},{m:17,d:"Apr 11",t1:"PBKS",t2:"SRH",v:"MYS, Chandigarh",hh:15,mm:30},{m:18,d:"Apr 11",t1:"CSK",t2:"DC",v:"Chepauk, Chennai",hh:19,mm:30},{m:19,d:"Apr 12",t1:"LSG",t2:"GT",v:"Ekana, Lucknow",hh:15,mm:30},{m:20,d:"Apr 12",t1:"MI",t2:"RCB",v:"Wankhede, Mumbai",hh:19,mm:30},
-  {m:21,d:"Apr 13",t1:"SRH",t2:"RR",v:"RGI Stadium, Hyderabad",hh:19,mm:30},{m:22,d:"Apr 14",t1:"CSK",t2:"KKR",v:"Chepauk, Chennai",hh:19,mm:30},{m:23,d:"Apr 15",t1:"RCB",t2:"LSG",v:"Chinnaswamy, Bengaluru",hh:19,mm:30},{m:24,d:"Apr 16",t1:"MI",t2:"PBKS",v:"Wankhede, Mumbai",hh:19,mm:30},{m:25,d:"Apr 17",t1:"GT",t2:"KKR",v:"NM Stadium, Ahmedabad",hh:19,mm:30},{m:26,d:"Apr 18",t1:"RCB",t2:"DC",v:"Chinnaswamy, Bengaluru",hh:15,mm:30},{m:27,d:"Apr 18",t1:"SRH",t2:"CSK",v:"RGI Stadium, Hyderabad",hh:19,mm:30},{m:28,d:"Apr 19",t1:"KKR",t2:"RR",v:"Eden Gardens, Kolkata",hh:15,mm:30},{m:29,d:"Apr 20",t1:"GT",t2:"MI",v:"NM Stadium, Ahmedabad",hh:19,mm:30},{m:30,d:"Apr 21",t1:"SRH",t2:"DC",v:"RGI Stadium, Hyderabad",hh:19,mm:30},
-  {m:31,d:"Apr 22",t1:"LSG",t2:"RR",v:"Ekana, Lucknow",hh:19,mm:30},{m:32,d:"Apr 23",t1:"MI",t2:"CSK",v:"Wankhede, Mumbai",hh:19,mm:30},{m:33,d:"Apr 24",t1:"RCB",t2:"GT",v:"Chinnaswamy, Bengaluru",hh:19,mm:30},{m:34,d:"Apr 25",t1:"SRH",t2:"RR",v:"Sawai Mansingh, Jaipur",hh:19,mm:30},{m:35,d:"Apr 26",t1:"GT",t2:"CSK",v:"NM Stadium, Ahmedabad",hh:15,mm:30},{m:36,d:"Apr 26",t1:"LSG",t2:"KKR",v:"Ekana, Lucknow",hh:19,mm:30},{m:37,d:"Apr 27",t1:"DC",t2:"RCB",v:"Arun Jaitley, Delhi",hh:19,mm:30},{m:38,d:"Apr 29",t1:"PBKS",t2:"RR",v:"MYS, Chandigarh",hh:15,mm:30},{m:39,d:"Apr 29",t1:"MI",t2:"SRH",v:"Wankhede, Mumbai",hh:19,mm:30},{m:40,d:"Apr 30",t1:"GT",t2:"RCB",v:"NM Stadium, Ahmedabad",hh:19,mm:30},
-  {m:41,d:"May 01",t1:"RR",t2:"DC",v:"Sawai Mansingh, Jaipur",hh:19,mm:30},{m:42,d:"May 02",t1:"CSK",t2:"MI",v:"Chepauk, Chennai",hh:19,mm:30},{m:43,d:"May 03",t1:"SRH",t2:"KKR",v:"RGI Stadium, Hyderabad",hh:15,mm:30},{m:44,d:"May 04",t1:"MI",t2:"LSG",v:"Wankhede, Mumbai",hh:15,mm:30},{m:45,d:"May 04",t1:"RR",t2:"GT",v:"Sawai Mansingh, Jaipur",hh:19,mm:30},{m:46,d:"May 05",t1:"DC",t2:"CSK",v:"Arun Jaitley, Delhi",hh:19,mm:30},{m:47,d:"May 06",t1:"SRH",t2:"PBKS",v:"RGI Stadium, Hyderabad",hh:19,mm:30},{m:48,d:"May 07",t1:"LSG",t2:"RCB",v:"Ekana, Lucknow",hh:19,mm:30},{m:49,d:"May 08",t1:"DC",t2:"KKR",v:"Arun Jaitley, Delhi",hh:19,mm:30},{m:50,d:"May 09",t1:"RR",t2:"LSG",v:"Sawai Mansingh, Jaipur",hh:19,mm:30},
+  {m:21,d:"Apr 13",t1:"SRH",t2:"RR",v:"RGI Stadium, Hyderabad",hh:19,mm:30},{m:22,d:"Apr 14",t1:"CSK",t2:"KKR",v:"Chepauk, Chennai",hh:19,mm:30},{m:23,d:"Apr 15",t1:"RCB",t2:"LSG",v:"Chinnaswamy, Bengaluru",hh:19,mm:30},{m:24,d:"Apr 16",t1:"MI",t2:"PBKS",v:"Wankhede, Mumbai",hh:19,mm:30},{m:25,d:"Apr 17",t1:"GT",t2:"KKR",v:"NM Stadium, Ahmedabad",hh:19,mm:30},{m:26,d:"Apr 18",t1:"RCB",t2:"DC",v:"Chinnaswamy, Bengaluru",hh:15,mm:30},{m:27,d:"Apr 18",t1:"SRH",t2:"CSK",v:"RGI Stadium, Hyderabad",hh:19,mm:30},{m:28,d:"Apr 19",t1:"KKR",t2:"RR",v:"Eden Gardens, Kolkata",hh:15,mm:30},{m:999,d:"Apr 19",t1:"PBKS",t2:"LSG",v:"MYS, Chandigarh",hh:19,mm:30},{m:29,d:"Apr 20",t1:"GT",t2:"MI",v:"NM Stadium, Ahmedabad",hh:19,mm:30},{m:30,d:"Apr 21",t1:"SRH",t2:"DC",v:"RGI Stadium, Hyderabad",hh:19,mm:30},
+  {m:31,d:"Apr 22",t1:"LSG",t2:"RR",v:"Ekana, Lucknow",hh:19,mm:30},{m:32,d:"Apr 23",t1:"MI",t2:"CSK",v:"Wankhede, Mumbai",hh:19,mm:30},{m:33,d:"Apr 24",t1:"RCB",t2:"GT",v:"Chinnaswamy, Bengaluru",hh:19,mm:30},{m:73,d:"Apr 25",t1:"DC",t2:"PBKS",v:"Arun Jaitley, Delhi",hh:15,mm:30},{m:34,d:"Apr 25",t1:"SRH",t2:"RR",v:"Sawai Mansingh, Jaipur",hh:19,mm:30},{m:35,d:"Apr 26",t1:"GT",t2:"CSK",v:"NM Stadium, Ahmedabad",hh:15,mm:30},{m:36,d:"Apr 26",t1:"LSG",t2:"KKR",v:"Ekana, Lucknow",hh:19,mm:30},{m:37,d:"Apr 27",t1:"DC",t2:"RCB",v:"Arun Jaitley, Delhi",hh:19,mm:30},{m:39,d:"Apr 29",t1:"MI",t2:"SRH",v:"Wankhede, Mumbai",hh:19,mm:30},{m:40,d:"Apr 30",t1:"GT",t2:"RCB",v:"NM Stadium, Ahmedabad",hh:19,mm:30},
+  {m:41,d:"May 01",t1:"RR",t2:"DC",v:"Sawai Mansingh, Jaipur",hh:19,mm:30},{m:42,d:"May 02",t1:"CSK",t2:"MI",v:"Chepauk, Chennai",hh:19,mm:30},{m:43,d:"May 03",t1:"SRH",t2:"KKR",v:"RGI Stadium, Hyderabad",hh:15,mm:30},{m:44,d:"May 04",t1:"MI",t2:"LSG",v:"Wankhede, Mumbai",hh:19,mm:30},{m:46,d:"May 05",t1:"DC",t2:"CSK",v:"Arun Jaitley, Delhi",hh:19,mm:30},{m:47,d:"May 06",t1:"SRH",t2:"PBKS",v:"RGI Stadium, Hyderabad",hh:19,mm:30},{m:48,d:"May 07",t1:"LSG",t2:"RCB",v:"Ekana, Lucknow",hh:19,mm:30},{m:49,d:"May 08",t1:"DC",t2:"KKR",v:"Arun Jaitley, Delhi",hh:19,mm:30},
   {m:51,d:"May 10",t1:"CSK",t2:"LSG",v:"Chepauk, Chennai",hh:15,mm:30},{m:52,d:"May 10",t1:"RCB",t2:"MI",v:"Raipur Cricket Stadium",hh:19,mm:30},{m:53,d:"May 12",t1:"GT",t2:"SRH",v:"NM Stadium, Ahmedabad",hh:19,mm:30},{m:54,d:"May 13",t1:"RCB",t2:"KKR",v:"Raipur Cricket Stadium",hh:19,mm:30},{m:55,d:"May 14",t1:"PBKS",t2:"MI",v:"HPCA, Dharamsala",hh:19,mm:30},{m:56,d:"May 15",t1:"LSG",t2:"CSK",v:"Ekana, Lucknow",hh:19,mm:30},{m:57,d:"May 16",t1:"KKR",t2:"GT",v:"Eden Gardens, Kolkata",hh:19,mm:30},{m:58,d:"May 17",t1:"PBKS",t2:"RCB",v:"HPCA, Dharamsala",hh:15,mm:30},{m:59,d:"May 17",t1:"DC",t2:"RR",v:"Arun Jaitley, Delhi",hh:19,mm:30},{m:60,d:"May 18",t1:"CSK",t2:"SRH",v:"Chepauk, Chennai",hh:19,mm:30},
-  {m:61,d:"May 20",t1:"KKR",t2:"MI",v:"Eden Gardens, Kolkata",hh:19,mm:30},{m:62,d:"May 21",t1:"CSK",t2:"GT",v:"Chepauk, Chennai",hh:19,mm:30},{m:63,d:"May 22",t1:"SRH",t2:"RCB",v:"RGI Stadium, Hyderabad",hh:19,mm:30},{m:64,d:"May 23",t1:"LSG",t2:"GT",v:"Ekana, Lucknow",hh:19,mm:30},{m:65,d:"May 24",t1:"KKR",t2:"DC",v:"Eden Gardens, Kolkata",hh:15,mm:30},{m:66,d:"May 24",t1:"MI",t2:"RR",v:"Wankhede, Mumbai",hh:19,mm:30},
+  {m:61,d:"May 20",t1:"KKR",t2:"MI",v:"Eden Gardens, Kolkata",hh:19,mm:30},{m:62,d:"May 21",t1:"CSK",t2:"GT",v:"Chepauk, Chennai",hh:19,mm:30},{m:63,d:"May 22",t1:"SRH",t2:"RCB",v:"RGI Stadium, Hyderabad",hh:19,mm:30},{m:65,d:"May 24",t1:"KKR",t2:"DC",v:"Eden Gardens, Kolkata",hh:19,mm:30},{m:66,d:"May 24",t1:"MI",t2:"RR",v:"Wankhede, Mumbai",hh:15,mm:30},
+  {m:67,d:"Apr 28",t1:"PBKS",t2:"RR",v:"MYS, Chandigarh",hh:19,mm:30},{m:68,d:"May 03",t1:"GT",t2:"PBKS",v:"NM Stadium, Ahmedabad",hh:19,mm:30},{m:69,d:"May 09",t1:"RR",t2:"GT",v:"Sawai Mansingh, Jaipur",hh:19,mm:30},{m:70,d:"May 11",t1:"PBKS",t2:"DC",v:"HPCA, Dharamsala",hh:19,mm:30},{m:71,d:"May 19",t1:"RR",t2:"LSG",v:"Sawai Mansingh, Jaipur",hh:19,mm:30},{m:72,d:"May 23",t1:"LSG",t2:"PBKS",v:"Ekana, Lucknow",hh:19,mm:30},
 ];
 
 /* ── CONSTANTS ── */
@@ -107,8 +108,18 @@ function startUTC(s){
   const[m,d]=s.d.split(" ");
   return new Date(Date.UTC(2026,MON[m],+d,s.hh-5,s.mm-30));
 }
-function lockUTC(s){return startUTC(s);} // lock exactly at match start time
+function lockUTC(s){return startUTC(s);} // scheduled lock time (display only)
 function isLocked(s){return s?Date.now()>=lockUTC(s).getTime():false;}
+// Real lock = ACTUAL match start. Use live status when available so rain delays
+// don't lock teams prematurely. Failsafe: hard-lock 6h past schedule if status missing.
+function isLockedLive(s, status){
+  if(!s) return false;
+  if(status === "Live" || status === "Complete") return true;
+  // If we have an explicit "Not Started" from server (rain delay), trust it for up to 6h.
+  if(status === "Not Started") return Date.now() >= startUTC(s).getTime() + 6*3600*1000;
+  // No status info yet — fall back to scheduled time (with no extra grace).
+  return Date.now() >= lockUTC(s).getTime();
+}
 function isStarted(s){return s?Date.now()>=startUTC(s).getTime():false;}
 function secsLeft(s){if(!s)return null;const ms=lockUTC(s).getTime()-Date.now();return ms>0?Math.floor(ms/1000):0;}
 function secsToStart(s){if(!s)return 0;const ms=startUTC(s).getTime()-Date.now();return ms>0?Math.floor(ms/1000):0;}
@@ -221,18 +232,123 @@ function editDist(a,b){
 function matchName(apiName,ourName){
   const a=normN(apiName),o=normN(ourName);
   if(a===o)return true;
-  // Last name match (exact)
-  if(lastName(a)===lastName(o)&&lastName(a).length>3)return true;
-  // Both contain at least 2 common words
-  const aw=new Set(a.split(" ")),ow=o.split(" ");
-  const common=ow.filter(w=>w.length>3&&aw.has(w));
-  if(common.length>=2)return true;
-  // Edit-distance tolerance on last names — catches spelling variants (e.g. Chakaravarthy vs Chakravarthy)
-  const la=lastName(a),lo=lastName(o);
-  if(la.length>5&&lo.length>5&&editDist(la,lo)<=2)return true;
-  // Edit-distance tolerance on full normalised names (for short names like "de Kock")
-  if(a.length>4&&o.length>4&&editDist(a,o)<=Math.floor(Math.min(a.length,o.length)/7))return true;
+  // Last name exact match + first 3 chars of first name must match
+  const aLast=lastName(a),oLast=lastName(o);
+  const aFirst=a.split(" ")[0],oFirst=o.split(" ")[0];
+  if(aLast===oLast&&aLast.length>3&&aFirst.slice(0,3)===oFirst.slice(0,3)&&aFirst.slice(0,3).length>0)return true;
   return false;
+}
+function genInsights(teams,pStats){
+  const fn=n=>(n||"").trim().split(/\s+/)[0];
+  const rd=(s,vk,ck,d=0)=>{if(!s)return d;const v=s[vk];if(v!==undefined&&v!==null)return v;const c=s[ck];return c!==undefined&&c!==null?c:d;};
+  const hasBatted=s=>{if(!s)return false;return rd(s,"balls","b",0)>0||rd(s,"runs","r",0)>0||rd(s,"isOut","out",false)===true;};
+  const hasBowled=s=>{if(!s)return false;return rd(s,"oversBowled","ov",0)>0||rd(s,"wickets","w",0)>0;};
+  const hasFielded=s=>{if(!s)return false;return rd(s,"catches","ct",0)>0||rd(s,"stumpings","st",0)>0||(s.roDirect||0)>0||(s.roIndirect||0)>0;};
+  const hasPlayed=s=>hasBatted(s)||hasBowled(s)||hasFielded(s);
+  const isDismissed=s=>!!s&&rd(s,"isOut","out",false)===true&&rd(s,"balls","b",0)>0;
+  const getPts=name=>{const s=pStats[name];return s?calcPts(s).base:null;};
+  const getStats=name=>pStats[name]||null;
+  // "real" pts = strip the +4 XI baseline (only counted if stats object exists)
+  const realPts=name=>{const s=pStats[name];if(!s)return 0;const b=calcPts(s).base;return Math.max(0,b-4);};
+  const ins=[];
+  const sorted=[...teams].sort((a,b)=>b.points-a.points);
+  // Compute team "real points" (sum of each player's real base × C/VC multiplier — ignoring XI bonus noise)
+  const teamReal=t=>{
+    if(!t.players)return 0;
+    let tot=0;
+    for(const p of t.players){
+      const rb=realPts(p);
+      if(rb<=0)continue;
+      if(p===t.captain)tot+=Math.round(rb*2);
+      else if(p===t.vc)tot+=Math.round(rb*1.5);
+      else tot+=rb;
+    }
+    return tot;
+  };
+  const realTotals=sorted.map(t=>({t,real:teamReal(t)}));
+  const anyRealAction=realTotals.some(x=>x.real>0);
+
+  // ── Leader + laggard — only when there's actual on-field action ──
+  if(anyRealAction&&sorted.length>0){
+    ins.push(`👑 ${sorted[0].teamName||sorted[0].ownerName} leads the pack with ${sorted[0].points} pts`);
+  }
+  if(anyRealAction&&sorted.length>1){
+    const last=sorted[sorted.length-1];
+    const gap=sorted[0].points-last.points;
+    if(gap>=10)ins.push(`📉 ${last.teamName||last.ownerName} is ${gap} pts off the pace — time to believe in miracles`);
+  }
+
+  // ── Captain insights per team ──
+  for(const t of sorted){
+    if(!t.captain)continue;
+    const cs=getStats(t.captain);
+    const cp=getPts(t.captain);
+    if(cp===null)continue;
+    const tn=t.teamName||t.ownerName;
+    const cf=fn(t.captain);
+    // Positive insights — high real points, safe to fire
+    if(cp>=60)ins.push(`🔥 ${tn}'s captain ${cf} is unstoppable — ${Math.round(cp*2)} pts with the 2× bonus`);
+    else if(cp>=35)ins.push(`⚡ Smart call by ${tn} — captain ${cf} banks ${Math.round(cp*2)} pts with the 2× multiplier`);
+    // Negative insights — only if captain actually batted AND got out (proof of failure)
+    else if(isDismissed(cs)&&rd(cs,"runs","r",0)<=8){
+      const r=rd(cs,"runs","r",0),b=rd(cs,"balls","b",0);
+      ins.push(`😬 ${tn}'s captain ${cf} walked back early — only ${r}(${b})`);
+    }
+    // Bowler captain who got smashed — bowled ≥2 overs with poor economy and no wickets
+    else if(hasBowled(cs)&&!hasBatted(cs)&&rd(cs,"oversBowled","ov",0)>=2&&rd(cs,"wickets","w",0)===0&&rd(cs,"economyRate","eco",0)>=10){
+      ins.push(`💸 ${tn}'s captain ${cf} got taken to the cleaners — economy of ${rd(cs,"economyRate","eco",0).toFixed(1)}, no wickets`);
+    }
+  }
+
+  // ── VC outshone the captain — only when BOTH have actually played ──
+  for(const t of sorted){
+    if(!t.captain||!t.vc)continue;
+    const cs=getStats(t.captain),vs=getStats(t.vc);
+    if(!hasPlayed(cs)||!hasPlayed(vs))continue;
+    const cp=getPts(t.captain),vp=getPts(t.vc);
+    if(cp===null||vp===null)continue;
+    if(vp>cp&&vp>=30){
+      ins.push(`🔄 ${t.teamName||t.ownerName} — VC ${fn(t.vc)} (${Math.round(vp*1.5)} pts) outshone captain ${fn(t.captain)} (${Math.round(cp*2)} pts). Should've swapped!`);
+    }
+  }
+
+  // ── Same captain picked by multiple teams ──
+  const capCount={};
+  for(const t of sorted){if(t.captain)capCount[t.captain]=(capCount[t.captain]||0)+1;}
+  for(const[cap,cnt] of Object.entries(capCount)){
+    if(cnt<2)continue;
+    const cs=getStats(cap),cp=getPts(cap);
+    if(cp===null)continue;
+    if(cp>=40)ins.push(`🤝 ${cnt} teams crowned ${fn(cap)} captain — collective genius moment with ${Math.round(cp*2)} pts each`);
+    else if(isDismissed(cs)&&rd(cs,"runs","r",0)<=10){
+      ins.push(`🤦 ${cnt} teams went with ${fn(cap)} — collective facepalm, out for ${rd(cs,"runs","r",0)}`);
+    }
+  }
+
+  // ── Neck and neck — only when both teams have meaningful real action ──
+  if(anyRealAction){
+    for(let i=0;i<realTotals.length-1;i++){
+      const a=realTotals[i],b=realTotals[i+1];
+      if(a.real<25||b.real<25)continue; // both must have real on-field contribution
+      const diff=a.t.points-b.t.points;
+      if(diff>0&&diff<=12){
+        ins.push(`⚔️ ${a.t.teamName||a.t.ownerName} and ${b.t.teamName||b.t.ownerName} separated by just ${diff} pts — this one's a thriller`);
+        break;
+      }
+    }
+  }
+
+  // ── Top cricket scorer today (safe — high threshold) ──
+  const top=Object.entries(pStats).filter(([,s])=>hasPlayed(s)).map(([n,s])=>({n,p:calcPts(s).base})).sort((a,b)=>b.p-a.p)[0];
+  if(top&&top.p>=35)ins.push(`⭐ ${fn(top.n)} is the standout performer today with ${top.p} pts on the scorecard`);
+
+  // ── Dominant leader — based on REAL points to filter out XI-bonus inflation ──
+  if(realTotals.length>1&&realTotals[0].real>=80&&realTotals[1].real>0){
+    const margin=(realTotals[0].real-realTotals[1].real)/realTotals[0].real;
+    if(margin>0.4)ins.push(`🏆 ${realTotals[0].t.teamName||realTotals[0].t.ownerName} isn't just winning — they're running away with it`);
+  }
+
+  return ins.length>0?ins:["📊 Match in progress — insights will sharpen as players get going"];
 }
 async function fetchLive(match,names,storedMatchId){
   // Include stored matchId so completed matches can be re-fetched by ID
@@ -467,8 +583,13 @@ function computeSeasonStats(stats){
   for(const[name,p]of Object.entries(stats.players||{})){
     const matches=p.matches||{};
     let total=0,wins=0,top3=0,zeros=0,played=0,winAmount=0;
-    for(const[mid,m]of Object.entries(matches)){
-      if(m.joined===false)continue;
+    // Track per-match net profit in chronological order so we can compute
+    // season-average and last-10 average to surface form trends in the standings.
+    const matchProfits=[];
+    const sortedMids=Object.keys(matches).map(k=>parseInt(k,10)).filter(k=>!isNaN(k)).sort((a,b)=>a-b);
+    for(const midNum of sortedMids){
+      const m=matches[midNum];
+      if(!m||m.joined===false)continue;
       played++;
       total+=m.pts||0;
       if(m.rank===1)wins++;
@@ -476,11 +597,15 @@ function computeSeasonStats(stats){
       const mp=m._prizeAmt!=null?m._prizeAmt:getMatchPrize(m.rank,m._teamCount||4);
       if(mp===0)zeros++; // won ₹0 this match
       winAmount+=mp;
+      matchProfits.push(mp-ENTRY_FEE);
     }
     const misses=totalMatchCount-played;
     const entryFee=played*ENTRY_FEE;
     const profit=winAmount-entryFee;
-    players[name]={matches,total,wins,top3,zeros,played,misses,winAmount,entryFee,profit};
+    const seasonAvg=played>0?profit/played:0;
+    const recent=matchProfits.slice(-10);
+    const recent10Avg=recent.length>0?recent.reduce((a,b)=>a+b,0)/recent.length:0;
+    players[name]={matches,total,wins,top3,zeros,played,misses,winAmount,entryFee,profit,seasonAvg,recent10Avg,recent10Count:recent.length,teamName:p.teamName};
   }
   return{...stats,players,totalMatchCount};
 }
@@ -584,6 +709,39 @@ export default function App(){
   const[expanded,setExpanded]=useState(null);
   /* Live */
   const[pStats,setPStats]=useState({});
+  const[faceMap,setFaceMap]=useState({}); // {playerName: cricbuzzFaceId}
+  const refreshFaceMap=()=>fetch("/api/face-map").then(r=>r.ok?r.json():{}).then(m=>setFaceMap(prev=>({...prev,...(m||{})}))).catch(()=>{});
+  useEffect(()=>{refreshFaceMap();},[]);
+  // Squads overrides hydration: pulls DB-saved mid-season signings (added via the
+  // Intel tab's Cricbuzz roster check) and merges them into the module-level SQUADS
+  // object in place. Bump `overridesLoaded` to force any consumers to re-render.
+  const[overridesLoaded,setOverridesLoaded]=useState(0);
+  const hydrateSquadsOverrides=async()=>{
+    try{
+      const r=await fetch("/api/cricapi/squads/overrides");
+      if(!r.ok)return;
+      const data=await r.json();
+      if(!data||typeof data!=="object")return;
+      const norm=s=>(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+      let mutated=false;
+      for(const team of Object.keys(data)){
+        if(!Array.isArray(SQUADS[team]))continue;
+        const have=new Set(SQUADS[team].map(p=>norm(p.n)));
+        for(const o of (data[team]||[])){
+          if(!o||!o.n)continue;
+          const k=norm(o.n);
+          if(!k||have.has(k))continue;
+          have.add(k);
+          SQUADS[team].push({n:o.n,r:o.r||"AR",c:typeof o.c==="number"?o.c:7.0,os:!!o.os});
+          mutated=true;
+        }
+      }
+      if(mutated)setOverridesLoaded(x=>x+1);
+    }catch{}
+  };
+  useEffect(()=>{hydrateSquadsOverrides();},[]);
+  // Refresh face map shortly after a score fetch — server adds player IDs from CB scorecards
+  useEffect(()=>{if(Object.keys(pStats).length===0)return;const t=setTimeout(refreshFaceMap,1500);return()=>clearTimeout(t);},[pStats]);
   const[scoreStr,setScoreStr]=useState("");
   const[matchStatus,setMatchStatus]=useState("");
   const[refreshCt,setRefreshCt]=useState(0);
@@ -653,16 +811,29 @@ export default function App(){
   const[seasonLoading,setSeasonLoading]=useState(false);
   const[seasonMsg,setSeasonMsg]=useState("");
   const[seasonPlayerPts,setSeasonPlayerPts]=useState({}); // {playerName: totalPts} for team picker
+  const[winForecast,setWinForecast]=useState(null); // {leader, winPct, projected, owners, updatedAt}
+  const winForecastFetchedRef=useRef(0); // last fetch timestamp this session (in ms)
   const[backfillLoading,setBackfillLoading]=useState(false);
   const[backfillMsg,setBackfillMsg]=useState("");
+  const[refreshLoading,setRefreshLoading]=useState(false);
+  const[refreshMsg,setRefreshMsg]=useState("");
+  const[fetchIdInput,setFetchIdInput]=useState("");
+  const[fetchIdLoading,setFetchIdLoading]=useState(false);
+  const[fetchIdMsg,setFetchIdMsg]=useState("");
   // Intel tab state — ADIPOLYGON only, not stored in DB
   const[intelData,setIntelData]=useState(null);
   const[intelLoading,setIntelLoading]=useState(false);
   const[intelMsg,setIntelMsg]=useState("");
   const[intelMatch,setIntelMatch]=useState(null); // which match was last fetched
+  const[faceLoading,setFaceLoading]=useState(false);
+  const[faceMsg,setFaceMsg]=useState("");
   const[apiMetrics,setApiMetrics]=useState(null);
   const[metricsLoading,setMetricsLoading]=useState(false);
   const[nameCheckData,setNameCheckData]=useState(null);
+  const[cbRosterData,setCbRosterData]=useState(null);
+  const[cbRosterLoading,setCbRosterLoading]=useState(false);
+  const[cbApplyLoading,setCbApplyLoading]=useState(false);
+  const[cbApplyResult,setCbApplyResult]=useState(null);
   const[nameCheckLoading,setNameCheckLoading]=useState(false);
 
   /* ── Boot loader: restore all persisted state on startup ── */
@@ -912,8 +1083,9 @@ export default function App(){
     }
   },[teamName]);
   useEffect(()=>{
-    if(league)ST.setVal("activeLeagueCode",league.code);setDrillTeam(null);
-  },[league]);
+    if(league)ST.setVal("activeLeagueCode",league.code);
+    setDrillTeam(null);
+  },[league?.code]);
   useEffect(()=>{
     if(myOwnerName)ST.setVal("activeOwnerName",myOwnerName);
   },[myOwnerName]);
@@ -948,8 +1120,9 @@ export default function App(){
       // Keep savedTeams in sync so openMatch() doesn't reload a stale explicit-save
       // and overwrite the latest auto-save when the user navigates away and back
       setSavedTeams(p=>({...p,[match.m]:data}));
-      // Sync to league entry as long as the match hasn't locked yet
-      if(league&&myOwnerName&&league.matchId===match.m&&!isLocked(match)){
+      // Sync to league entry as long as the match hasn't actually started yet
+      // (rain delays past the scheduled time should NOT block edits)
+      if(league&&myOwnerName&&league.matchId===match.m&&!isLockedLive(match,matchStatus)){
         const upd={...league,teams:league.teams.map(t=>
           t.ownerName===myOwnerName
             ?{...t,teamName,captain:cap,vc,selected:sel,lastUpdated:Date.now()}
@@ -960,7 +1133,7 @@ export default function App(){
       }
     },800);
     return()=>clearTimeout(autoSaveTimer.current);
-  },[sel,cap,vc,teamName,match?.m,loggedInUser]);
+  },[sel,cap,vc,teamName,match?.m,loggedInUser,matchStatus]);
 
   /* Auto-expand active league in Standings when it changes */
   useEffect(()=>{
@@ -984,17 +1157,26 @@ export default function App(){
     }
   },[expandedLeagues]);
 
-  /* Batch-fetch pred records for all known matches when Season tab opens */
+  /* Batch-fetch pred records for all known matches when Season tab opens.
+     We re-fetch any pred whose result is still null on every tab open — late-
+     completing matches (e.g. result settles 5–6h after start) won't otherwise
+     show up in the accuracy chart until a full page reload. We only add a code
+     to predFetchedRef once its result is resolved, so resolved matches don't
+     re-hit the network. */
   useEffect(()=>{
     if(tab!==3)return;
     const km=seasonStats.knownMatches||{};
     Object.values(km).forEach((info)=>{
       const code=info?.leagueCode;
-      if(code&&!predFetchedRef.current.has(code)){
-        predFetchedRef.current.add(code);
-        fetch("/api/pred/"+code).then(r=>r.ok?r.json():null).then(pd=>{
+      if(!code)return;
+      const cached=predMap[code];
+      // Skip only if we've already resolved this code (or it's locally known to have a result)
+      if(predFetchedRef.current.has(code) && cached?.result)return;
+      // Probe again — but don't add to predFetchedRef until we actually have a result
+      fetch("/api/pred/"+code).then(r=>r.ok?r.json():null).then(pd=>{
           if(pd){
             setPredMap(m=>({...m,[code]:pd}));
+            if(pd.result)predFetchedRef.current.add(code); // resolved → stop probing
             // Auto-resolve winner if null and match completed
             if(pd.result===null && !resultAutoSavedRef.current.has(code)){
               fetch("/api/scores/"+code).then(r=>r.ok?r.json():null).then(d=>{
@@ -1019,9 +1201,35 @@ export default function App(){
             }
           }
         }).catch(()=>{});
-      }
     });
   },[tab,seasonStats]);
+
+  /* Tournament winner forecast — fetch when Season tab opens, refresh after 6h */
+  useEffect(()=>{
+    if(tab!==0)return;
+    const SIX_H=6*3600*1000;
+    if(Date.now()-winForecastFetchedRef.current<SIX_H&&winForecast)return;
+    // Compute remaining matches from SC: not completed, not started, dedupe rescheduled fixtures by team-pair+venue within 14 days
+    const upcoming=SC.filter(s=>!isCompleted(s)&&!isStarted(s))
+      .sort((a,b)=>startUTC(a).getTime()-startUTC(b).getTime());
+    const pairSeen=new Map();
+    const leagueRemaining=upcoming.filter(m=>{
+      const key=[m.t1,m.t2].sort().join("-")+"@"+(m.v||"");
+      const t=startUTC(m).getTime(),prev=pairSeen.get(key);
+      if(prev!==undefined&&Math.abs(t-prev)<14*86400000)return false;
+      pairSeen.set(key,t);return true;
+    }).length;
+    // Add playoff games (Qualifier 1 + Eliminator + Qualifier 2 + Final) — these
+    // aren't in SC because the participating teams are TBD until the league
+    // table closes, but they're real matches everyone will join. Drop to 0
+    // once the league phase is complete and we move into playoff scheduling.
+    const PLAYOFF_REMAINING = leagueRemaining > 0 ? 4 : 0;
+    const remaining = leagueRemaining + PLAYOFF_REMAINING;
+    fetch("/api/season/win-forecast/"+SEASON_KEY+"?remaining="+remaining)
+      .then(r=>r.ok?r.json():null)
+      .then(d=>{if(d&&d.leader){setWinForecast(d);winForecastFetchedRef.current=Date.now();}})
+      .catch(()=>{});
+  },[tab,winForecast]);
 
   /* Fetch all leagues from server for the quick-switch panel — runs when active league changes */
   useEffect(()=>{
@@ -1059,25 +1267,25 @@ export default function App(){
   // colliding with "Abhinandan Singh" (swa≠abh) while still catching "Phil"→"Philip".
   const pStatsKeysGlobal=Object.keys(pStats);
   function fuzzyPStats(name){
-    if(!name||typeof name!=="string")return undefined;
-    if(pStats[name]!==undefined)return pStats[name];
+    if(!name||typeof name!=="string")return {};
+    if(pStats[name]!==undefined)return pStats[name]??{};
     const ws=n=>(typeof n==="string"?n.trim().toLowerCase().split(/\s+/):[]);
     const lN=n=>ws(n).slice(-1)[0]||"";
     const f3=n=>(typeof n==="string"?n.trim().toLowerCase().slice(0,3):"");
     const f1=n=>(typeof n==="string"?n.trim().toLowerCase()[0]||"":"");
     const last=lN(name),first3=f3(name),first1=f1(name);
-    if(!last)return undefined;
+    if(!last)return {};
     // 1. Last name + first 3 chars
     const ms1=pStatsKeysGlobal.filter(k=>lN(k)===last&&f3(k)===first3);
-    if(ms1.length===1)return pStats[ms1[0]];
+    if(ms1.length===1)return pStats[ms1[0]]??{};
     // 2. Last name + first initial (handles "A Mhatre" ↔ "Ayush Mhatre")
     const ms2=pStatsKeysGlobal.filter(k=>lN(k)===last&&f1(k)===first1);
-    if(ms2.length===1)return pStats[ms2[0]];
+    if(ms2.length===1)return pStats[ms2[0]]??{};
     // 3. All words of squad name appear in API name (handles "Auqib Nabi" ↔ "Auqib Nabi Dar")
     const myW=ws(name);
     const ms3=pStatsKeysGlobal.filter(k=>myW.every(w=>ws(k).includes(w)));
-    if(ms3.length===1)return pStats[ms3[0]];
-    return undefined;
+    if(ms3.length===1)return pStats[ms3[0]]??{};
+    return {};
   }
   function getPts(n){const{base,log}=calcPts(fuzzyPStats(n));const isCap=n===cap,isVC=n===vc;return{total:applyMul(base,isCap,isVC),base,log,isCap,isVC};}
   const teamTotal=useMemo(()=>sel.reduce((s,p)=>s+getPts(p.n).total,0),[sel,pStats,cap,vc]);
@@ -1091,13 +1299,13 @@ export default function App(){
   useEffect(()=>{
     if(!match){setLockSecs(null);setLocked(false);return;}
     const tick=()=>{
-      const lk=isLocked(match);
+      const lk=isLockedLive(match,matchStatus); // lock at ACTUAL match start (rain-safe)
       setLocked(lk);
       setLgMatchSecs(secsToStart(match)); // keeps league tab countdown live
       if(phase!=="live")setLockSecs(secsLeft(match)); // only show countdown outside live view
     };
     tick();lockRef.current=setInterval(tick,1000);return()=>clearInterval(lockRef.current);
-  },[match,phase]);
+  },[match,phase,matchStatus]);
 
   /* Team actions */
   function toggle(player){
@@ -1169,7 +1377,9 @@ export default function App(){
   async function fetchXI(){
     if(!match||loadingXI)return;
     const cKey=match.m;
-    if(xiInfo[cKey]?.loaded)return; // already fetched for this match
+    // Only short-circuit when we already have XI data. If a previous attempt found
+    // nothing (pre-toss check), allow the user to retry once the lineup is announced.
+    if(xiInfo[cKey]?.isPlaying)return;
     setLoadingXI(true);
     try{
       const mid=matchIdRef.current||"";
@@ -1184,18 +1394,19 @@ export default function App(){
           // isPlaying maps our squad name → true/false using matchName (with edit-distance tolerance)
           const isPlaying=sqName=>allApiNames.some(apiName=>matchName(apiName,sqName));
           const toss=d.tossWinner&&d.tossChoice?d.tossWinner+" chose to "+d.tossChoice:"";
-          setXiInfo(prev=>({...prev,[cKey]:{isPlaying,count:allApiNames.length,toss,source:d.xiFromScorecard?"Scorecard":"Match Info",loaded:true}}));
+          // Prefer backend's xiSource label when present, else infer from booleans
+          const src=d.xiSource==="cricbuzz"?"Cricbuzz":d.xiSource==="scorecard"?"Scorecard":(d.xiFromCricbuzz?"Cricbuzz":d.xiFromScorecard?"Scorecard":"Match Info");
+          setXiInfo(prev=>({...prev,[cKey]:{isPlaying,count:allApiNames.length,toss,source:src,loaded:true}}));
           setXiFilter(true); // auto-enable filter when XI is available
         } else {
-          // XI not available yet — match may not have started or scorecard not ready
+          // XI not available yet (pre-toss). Mark loaded so we show the yellow banner,
+          // but DON'T set isPlaying so the button stays clickable for a retry.
           setXiInfo(prev=>({...prev,[cKey]:{isPlaying:null,count:0,toss:"",source:"",loaded:true}}));
         }
       } else {
-        // API error (404 = match not in live feed, etc.) — show yellow "not available" banner
         setXiInfo(prev=>({...prev,[cKey]:{isPlaying:null,count:0,toss:"",source:"",loaded:true}}));
       }
     }catch(e){
-      // Network error — still show the yellow banner
       setXiInfo(prev=>({...prev,[cKey]:{isPlaying:null,count:0,toss:"",source:"",loaded:true}}));
     }
     setLoadingXI(false);
@@ -1849,11 +2060,12 @@ export default function App(){
         {icon:"🏆",label:"League",badge:!league?"new":null},
         {icon:"📊",label:"Standings",badge:myRank>0?"#"+myRank:null},
         {icon:diagMode?"🔬":"📈",label:diagMode?"Diag":"Season",badge:nPlayers>0?nPlayers+"p":null},
+        {icon:"📜",label:"History",badge:null},
         ...(loggedInUser==="ADIPOLYGON"?[{icon:"🕵️",label:"Intel",badge:intelData?"✓":null}]:[]),
       ].map(({icon,label,badge},i)=>{
         const on=tab===i;
         return(
-          <button key={i} onClick={()=>{setTab(i);if(i===3){const nt=diagTaps+1;setDiagTaps(nt);if(nt>=5){setDiagMode(m=>!m);setDiagTaps(0);setDiagResults([]);}}else{setDiagMode(false);setDiagTaps(0);}}} style={{flex:1,background:"none",border:"none",padding:"8px 4px 6px",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:2,position:"relative"}}>
+          <button key={i} onClick={()=>{setTab(i);if(i===0){fetch("/api/season-player-pts").then(r=>r.json()).then(d=>{if(d?.totals)setSeasonPlayerPts(d.totals);}).catch(()=>{});}if(i===3){const nt=diagTaps+1;setDiagTaps(nt);if(nt>=5){setDiagMode(m=>!m);setDiagTaps(0);setDiagResults([]);}}else{setDiagMode(false);setDiagTaps(0);}}} style={{flex:1,background:"none",border:"none",padding:"8px 4px 6px",cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",gap:2,position:"relative"}}>
             <div style={{fontSize:18,lineHeight:1,opacity:on?1:0.45}}>{icon}</div>
             <div style={{fontSize:9,fontWeight:on?700:500,color:on?th.accent:th.t3}}>{label}</div>
             {badge&&<div style={{position:"absolute",top:5,right:"50%",transform:"translateX(10px)",background:i===3?"#10B981":i===2?th.accent:"#F87171",color:"#fff",borderRadius:7,padding:"1px 4px",fontSize:7,fontWeight:800,lineHeight:1.4}}>{badge}</div>}
@@ -1871,7 +2083,20 @@ export default function App(){
       const xiEntry=xiInfo[match.m];
       const t1p=(SQUADS[match.t1]||[]).map(p=>({...p,team:match.t1}));
       const t2p=(SQUADS[match.t2]||[]).map(p=>({...p,team:match.t2}));
-      const sortFn=(a,b)=>sortBy==="cr"?b.c-a.c:sortBy==="cr_asc"?a.c-b.c:a.n.localeCompare(b.n);
+      // XI sort: in-XI bubble to top, then unknown, then not-in-XI; ties broken by credit desc.
+      // Falls back to credit desc if XI not loaded yet.
+      const sortFn=(a,b)=>{
+        if(sortBy==="xi"){
+          const sa=xiEntry?.isPlaying?(xiEntry.isPlaying(a.n)?2:0):1;
+          const sb=xiEntry?.isPlaying?(xiEntry.isPlaying(b.n)?2:0):1;
+          if(sa!==sb)return sb-sa;
+          return b.c-a.c;
+        }
+        if(sortBy==="cr")return b.c-a.c;
+        if(sortBy==="cr_asc")return a.c-b.c;
+        if(sortBy==="pts")return (seasonPlayerPts[b.n]||0)-(seasonPlayerPts[a.n]||0);
+        return a.n.localeCompare(b.n);
+      };
       const filterRole=(arr)=>roleTab==="ALL"?arr:arr.filter(p=>p.r===roleTab);
       const filterXI=(arr)=>xiFilter&&xiEntry?.isPlaying?arr.filter(p=>xiEntry.isPlaying(p.n)):arr;
       const left=filterXI(filterRole(t1p)).sort(sortFn);
@@ -1894,17 +2119,20 @@ export default function App(){
               {/* Name */}
               <div style={{fontSize:10,fontWeight:600,color:th.t1,lineHeight:1.3,flex:1,textAlign:isLeft?"left":"right"}}>{player.n}{player.os?" 🌍":""}</div>
             </div>
-            <div style={{display:"flex",alignItems:"center",gap:6,marginTop:3,width:"100%",flexDirection:isLeft?"row":"row-reverse"}}>
-              <div style={{fontSize:10,fontWeight:700,color:tC}}>{player.c}cr</div>
-              {seasonPlayerPts[player.n]>0&&<div style={{fontSize:9,color:th.t1,fontWeight:800}}>{seasonPlayerPts[player.n]}pts</div>}
-              {/* + / ✓ button */}
-              <button onClick={e=>{e.stopPropagation();toggle(player);}} disabled={locked&&!inTeam} style={{
-                width:20,height:20,borderRadius:"50%",border:"2px solid "+(inTeam?tC:th.t3),
-                background:inTeam?tC:"transparent",
-                color:inTeam?"#fff":th.t3,fontSize:13,fontWeight:900,
-                display:"flex",alignItems:"center",justifyContent:"center",
-                cursor:locked&&!inTeam?"default":"pointer",flexShrink:0,padding:0,lineHeight:1
-              }}>{inTeam?"✓":"+"}</button>
+            <div style={{display:"flex",alignItems:"center",marginTop:3,width:"100%"}}>
+              {isLeft?(<>
+                {/* Left: button + cr */}
+                <button onClick={e=>{e.stopPropagation();toggle(player);}} disabled={locked&&!inTeam} style={{width:20,height:20,borderRadius:"50%",border:"2px solid "+(inTeam?tC:th.t3),background:inTeam?tC:"transparent",color:inTeam?"#fff":th.t3,fontSize:13,fontWeight:900,display:"flex",alignItems:"center",justifyContent:"center",cursor:locked&&!inTeam?"default":"pointer",flexShrink:0,padding:0,lineHeight:1}}>{inTeam?"✓":"+"}</button>
+                <div style={{fontSize:10,fontWeight:700,color:tC,marginLeft:5}}>{player.c}cr</div>
+                {/* Pts floats to right edge (near center split) */}
+                <div style={{marginLeft:"auto",fontSize:9,fontWeight:800,color:sortBy==="pts"?th.accent:th.t2,minWidth:24,textAlign:"right"}}>{seasonPlayerPts[player.n]>0?seasonPlayerPts[player.n]+"p":""}</div>
+              </>):(<>
+                {/* Pts floats to left edge (near center split) */}
+                <div style={{marginRight:"auto",fontSize:9,fontWeight:800,color:sortBy==="pts"?th.accent:th.t2,minWidth:24,textAlign:"left"}}>{seasonPlayerPts[player.n]>0?seasonPlayerPts[player.n]+"p":""}</div>
+                {/* Right: cr + button */}
+                <div style={{fontSize:10,fontWeight:700,color:tC,marginRight:5}}>{player.c}cr</div>
+                <button onClick={e=>{e.stopPropagation();toggle(player);}} disabled={locked&&!inTeam} style={{width:20,height:20,borderRadius:"50%",border:"2px solid "+(inTeam?tC:th.t3),background:inTeam?tC:"transparent",color:inTeam?"#fff":th.t3,fontSize:13,fontWeight:900,display:"flex",alignItems:"center",justifyContent:"center",cursor:locked&&!inTeam?"default":"pointer",flexShrink:0,padding:0,lineHeight:1}}>{inTeam?"✓":"+"}</button>
+              </>)}
             </div>
           </div>
         );
@@ -1931,26 +2159,36 @@ export default function App(){
             </div>
           </div>
           {/* Role tabs + XI button */}
-          <div style={{background:th.card,borderBottom:"1px solid "+th.sep,display:"flex",flexShrink:0,padding:"6px 10px",gap:4,overflowX:"auto"}}>
-            {["ALL","WK","BAT","AR","BWL"].map(r=>{
-              const on=roleTab===r;const cnt=r==="ALL"?sel.length:(rc[r]||0);
-              const ac=r==="ALL"?th.accent:RC[r];
-              return <button key={r} onClick={()=>setRoleTab(r)} style={{background:on?ac+"22":"transparent",border:"1px solid "+(on?ac+"70":th.brd),borderRadius:20,padding:"4px 10px",fontSize:11,fontWeight:on?700:500,color:on?ac:th.t2,cursor:"pointer",flexShrink:0}}>
-                {r==="ALL"?"ALL":r}{r!=="ALL"&&` (${cnt})`}
-              </button>;
-            })}
-            <div style={{flex:1}}/>
-            {[["cr","Pts"],["cr_asc","Budget"],["name","A-Z"]].map(([v,l])=>(
-              <button key={v} onClick={()=>setSortBy(v)} style={{background:sortBy===v?th.accentBg:"transparent",color:sortBy===v?th.accent:th.t3,border:"none",borderRadius:12,padding:"3px 7px",fontSize:10,fontWeight:600,cursor:"pointer",flexShrink:0}}>{l}</button>
-            ))}
-            {/* Playing XI button — visible for all matches (locked or not) */}
-            <button onClick={fetchXI} disabled={loadingXI||xiEntry?.loaded} style={{background:xiEntry?.count>0?(xiFilter?"#22c55e22":"rgba(34,197,94,0.08)"):"transparent",border:"1px solid "+(xiEntry?.count>0?"#22c55e50":th.brd),borderRadius:20,padding:"3px 8px",fontSize:10,fontWeight:600,color:xiEntry?.count>0?"#22c55e":th.t2,cursor:loadingXI||xiEntry?.loaded?"default":"pointer",flexShrink:0,display:"flex",alignItems:"center",gap:3}}>
-              {"🏏"}{loadingXI?"⏳":xiEntry?.count>0?(xiFilter?" XI only":" XI"):" XI"}
-            </button>
-            {/* Toggle XI filter when XI is loaded */}
-            {xiEntry?.count>0&&<button onClick={()=>setXiFilter(f=>!f)} style={{background:xiFilter?"#22c55e22":"transparent",border:"1px solid "+(xiFilter?"#22c55e50":th.brd),borderRadius:20,padding:"3px 8px",fontSize:10,fontWeight:600,color:xiFilter?"#22c55e":th.t2,cursor:"pointer",flexShrink:0}}>
-              {xiFilter?"All":"Filter"}
-            </button>}
+          <div style={{background:th.card,borderBottom:"1px solid "+th.sep,flexShrink:0}}>
+            {/* Row 1: role tabs + XI */}
+            <div style={{display:"flex",padding:"6px 10px",gap:4,overflowX:"auto"}}>
+              {["ALL","WK","BAT","AR","BWL"].map(r=>{
+                const on=roleTab===r;const cnt=r==="ALL"?sel.length:(rc[r]||0);
+                const ac=r==="ALL"?th.accent:RC[r];
+                return <button key={r} onClick={()=>setRoleTab(r)} style={{background:on?ac+"22":"transparent",border:"1px solid "+(on?ac+"70":th.brd),borderRadius:20,padding:"4px 10px",fontSize:11,fontWeight:on?700:500,color:on?ac:th.t2,cursor:"pointer",flexShrink:0}}>
+                  {r==="ALL"?"ALL":r}{r!=="ALL"&&` (${cnt})`}
+                </button>;
+              })}
+              <div style={{flex:1}}/>
+              {/* Playing XI button */}
+              {/* Button is only locked when we already have XI data — pre-toss attempts
+                  return loaded:true with no isPlaying, and must remain re-clickable. */}
+              <button onClick={fetchXI} disabled={loadingXI||!!xiEntry?.isPlaying} style={{background:xiEntry?.count>0?(xiFilter?"#22c55e22":"rgba(34,197,94,0.08)"):"transparent",border:"1px solid "+(xiEntry?.count>0?"#22c55e50":th.brd),borderRadius:20,padding:"3px 8px",fontSize:10,fontWeight:600,color:xiEntry?.count>0?"#22c55e":th.t2,cursor:loadingXI||xiEntry?.isPlaying?"default":"pointer",flexShrink:0,display:"flex",alignItems:"center",gap:3}}>
+                {"🏏"}{loadingXI?"⏳":xiEntry?.count>0?(xiFilter?" XI only":" XI"):xiEntry?.loaded?" Retry":" XI"}
+              </button>
+              {xiEntry?.count>0&&<button onClick={()=>setXiFilter(f=>!f)} style={{background:xiFilter?"#22c55e22":"transparent",border:"1px solid "+(xiFilter?"#22c55e50":th.brd),borderRadius:20,padding:"3px 8px",fontSize:10,fontWeight:600,color:xiFilter?"#22c55e":th.t2,cursor:"pointer",flexShrink:0}}>
+                {xiFilter?"All":"Filter"}
+              </button>}
+            </div>
+            {/* Row 2: Sort by */}
+            <div style={{display:"flex",alignItems:"center",padding:"4px 10px 6px",gap:4,borderTop:"1px solid "+th.sep}}>
+              <span style={{fontSize:9,fontWeight:700,color:th.t3,textTransform:"uppercase",letterSpacing:"0.5px",flexShrink:0,marginRight:2}}>Sort by</span>
+              {[["xi","🏏 XI"],["pts","Pts ▼"],["cr","Cr ▼"],["cr_asc","Cr ▲"],["name","A-Z"]].map(([v,l])=>{
+                // XI sort only meaningful when XI is loaded — dim the button otherwise
+                const xiDisabled=v==="xi"&&!xiEntry?.isPlaying;
+                return <button key={v} onClick={()=>!xiDisabled&&setSortBy(v)} style={{background:sortBy===v?th.accentBg:"transparent",color:sortBy===v?th.accent:(xiDisabled?th.t3+"60":th.t3),border:"1px solid "+(sortBy===v?th.accent+"40":th.brd),borderRadius:12,padding:"3px 9px",fontSize:10,fontWeight:sortBy===v?700:500,cursor:xiDisabled?"default":"pointer",flexShrink:0,opacity:xiDisabled?0.5:1}}>{l}</button>;
+              })}
+            </div>
           </div>
           {/* Toss / XI source banner */}
           {xiEntry?.loaded&&xiEntry.count===0&&<div style={{background:"rgba(252,211,77,0.08)",borderBottom:"1px solid rgba(252,211,77,0.12)",padding:"4px 14px",textAlign:"center",fontSize:10,color:th.warn,flexShrink:0}}>Playing XI not announced yet — showing full squads. Tap 🏏 XI after toss to filter.</div>}
@@ -2126,7 +2364,7 @@ export default function App(){
     /* HOME screen (match list) */
     return(
       <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
-        {s.hdr("IPL Fantasy 2026","74 matches · Dream11 scoring rules",null,s.nightBtn())}
+        {s.hdr("IPL Fantasy 2026",SC.filter(x=>x.hh!==15).length+" evening matches · Dream11 scoring rules",null,s.nightBtn())}
         {autoJoinCode&&<div style={{margin:"8px 14px 0",background:th.accentBg,border:"1px solid "+th.accent+"30",borderRadius:10,padding:"9px 12px",display:"flex",gap:10,alignItems:"center"}}><span style={{fontSize:16}}>🎟</span><div style={{flex:1}}><div style={{fontSize:12,fontWeight:700,color:th.accent}}>You are invited to a league!</div><div style={{fontSize:11,color:th.t2,marginTop:1}}>Pick a match, build your team, then go to League tab.</div></div></div>}
         {/* Team name hero */}
         <div style={{padding:"14px 14px 10px",background:th.card,borderBottom:"1px solid "+th.sep}}>
@@ -2158,13 +2396,13 @@ export default function App(){
           )}
         </div>
         <div style={{padding:"8px 14px 4px"}}><span style={{fontSize:11,color:th.t3}}>{league&&myOwnerName?"Tap your active match to view your team — or pick a future match":"Tap a match to build your team"}</span></div>
-        {SC.filter(s2=>s2.hh!==15).map(s2=>{
+        {SC.filter(s2=>s2.hh!==15).slice().sort((a,b)=>startUTC(a).getTime()-startUTC(b).getTime()).map((s2,idx)=>{
           const today=s2.d===getTodayStr();
           const live2=isActuallyLive(s2),done=isCompleted(s2),saved=savedIds.includes(s2.m);
           const isMyLeague=league?.matchId===s2.m&&league.teams?.some(t=>t.ownerName===myOwnerName);
           const c1=TC[s2.t1]||"#64748b",c2=TC[s2.t2]||"#64748b";
           return <div key={s2.m} onClick={()=>openMatch(s2)} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",cursor:"pointer",borderBottom:"1px solid "+th.sep,background:isMyLeague?th.accentBg:today&&!done?th.accentBg:done?"transparent":"transparent",opacity:done?0.5:1}}>
-            <div style={{width:26,height:26,borderRadius:7,background:th.card,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:700,color:done?th.t3:th.t3,flexShrink:0}}>{s2.m}</div>
+            <div style={{width:26,height:26,borderRadius:7,background:th.card,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:700,color:done?th.t3:th.t3,flexShrink:0}}>{idx+1}</div>
             <div style={{flex:1,minWidth:0}}>
               <div style={{display:"flex",alignItems:"center",gap:4,flexWrap:"wrap"}}>
                 <TeamLogo team={s2.t1} size={18} style={{opacity:done?0.4:1}}/>
@@ -2287,12 +2525,24 @@ export default function App(){
     const todayStr=getTodayStr();
     const todayMatches=SC.filter(s=>s.d===todayStr&&s.hh!==15); // all today's matches (completed or live), 3:30 excluded
     const liveNow=SC.filter(s=>isActuallyLive(s)&&s.hh!==15);
-    const upcoming=SC.filter(s=>!isCompleted(s)&&!isStarted(s)&&s.d!==todayStr&&s.hh!==15);
-    // Today first (completed + live), then upcoming — deduplicated
-    const seen=new Set();
+    // Sort upcoming by actual start time so rescheduled fixtures appended at the
+    // end of SC (m:67-72) appear in their real date order, not array order.
+    const upcoming=SC
+      .filter(s=>!isCompleted(s)&&!isStarted(s)&&s.d!==todayStr&&s.hh!==15)
+      .sort((a,b)=>startUTC(a).getTime()-startUTC(b).getTime());
+    // Today first (completed + live), then upcoming — deduplicated by match id.
+    // Also dedupe rescheduled fixtures: same teams + same venue within 14 days
+    // means one is a rescheduling of the other (e.g. m:38 Apr 29 PBKS vs RR
+    // replaced by m:67 Apr 28 PBKS vs RR, both at MYS Chandigarh). Real home/
+    // away pairs play at different venues, so they survive this filter.
+    const seen=new Set(),pairSeen=new Map();
     const joinableMatches=[...todayMatches,...liveNow,...upcoming].filter(m=>{
-      if(seen.has(m.m))return false;seen.add(m.m);return true;
-    }).slice(0,10);
+      if(seen.has(m.m))return false;seen.add(m.m);
+      const key=[m.t1,m.t2].sort().join("-")+"@"+(m.v||"");
+      const t=startUTC(m).getTime(),prev=pairSeen.get(key);
+      if(prev!==undefined&&Math.abs(t-prev)<14*86400000)return false;
+      pairSeen.set(key,t);return true;
+    }).slice(0,15);
 
     /* Create private league sub-view */
     if(lgView==="create")return(
@@ -2441,6 +2691,94 @@ export default function App(){
       const uniqueToThem=[...theirSet].filter(n=>!mySet.has(n));
       const uniqueToMe=[...mySet].filter(n=>!theirSet.has(n));
       const isOwnTeam=previewTeam.ownerName===myOwnerName;
+
+      /* ── Dream11-style pitch view (own team only) ── */
+      if(isOwnTeam){
+        const pvMatch=SC.find(s=>s.m===league?.matchId);
+        const matchTeams=pvMatch?[pvMatch.t1,pvMatch.t2]:[];
+        const started=pvMatch?isStarted(pvMatch):false;
+        const grouped={WK:[],BAT:[],AR:[],BWL:[]};
+        (previewTeam.selected||[]).forEach(pl=>{(grouped[pl.r]||grouped.BAT).push(pl);});
+        const pvCap=previewTeam.captain,pvVC=previewTeam.vc;
+        const totalPts=(previewTeam.selected||[]).reduce((s,p)=>{const{total}=getPts(p.n);return s+(total||0);},0);
+        const renderPlayer=(pl)=>{
+          const isCap=pl.n===pvCap,isVC=pl.n===pvVC;
+          const tC=TC[pl.team]||"#64748b";
+          const inMatch=matchTeams.length===0||matchTeams.includes(pl.team);
+          const{total}=getPts(pl.n);
+          // shorten name: "V. Suryakumar" style — first initial + last word
+          const parts=pl.n.split(" ");
+          const shortN=parts.length>1?parts[0][0]+". "+parts.slice(1).join(" "):pl.n;
+          return(
+            <div key={pl.n} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:2,minWidth:62,maxWidth:88,position:"relative"}}>
+              {/* Top-right badge: C / VC / ✈ */}
+              <div style={{position:"absolute",top:-2,right:-2,display:"flex",flexDirection:"column",gap:2,alignItems:"flex-end"}}>
+                {!inMatch&&<span style={{fontSize:11,lineHeight:1}} title="Team not in this match">✈</span>}
+                {isCap&&<span style={{background:"#FBBF24",color:"#000",borderRadius:"50%",width:16,height:16,display:"flex",alignItems:"center",justifyContent:"center",fontSize:9,fontWeight:900}}>C</span>}
+                {isVC&&<span style={{background:"#fff",color:"#000",borderRadius:"50%",width:16,height:16,display:"flex",alignItems:"center",justifyContent:"center",fontSize:8,fontWeight:900}}>VC</span>}
+              </div>
+              {/* Team badge */}
+              <div style={{background:tC,color:"#fff",fontSize:8,fontWeight:800,padding:"1px 5px",borderRadius:3,letterSpacing:"0.3px"}}>{pl.team}</div>
+              {/* Avatar */}
+              <div style={{width:34,height:34,borderRadius:"50%",background:"#1f2937",border:"2px solid "+tC,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 2px 4px rgba(0,0,0,0.3)",overflow:"hidden"}}>
+                {faceMap[pl.n]
+                  ?<img src={`https://www.cricbuzz.com/a/img/v1/192x192/i1/c${faceMap[pl.n]}/.jpg`} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}} onError={(e)=>{e.target.style.display="none";}}/>
+                  :<RoleIcon role={pl.r} size={16}/>}
+              </div>
+              {/* Name pill */}
+              <div style={{background:"rgba(0,0,0,0.78)",color:"#fff",fontSize:9.5,fontWeight:600,padding:"2px 7px",borderRadius:10,maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",textAlign:"center"}}>{shortN}</div>
+              {/* Points or credits */}
+              <div style={{fontSize:9.5,fontWeight:700,color:started?"#FBBF24":"rgba(255,255,255,0.65)",lineHeight:1}}>
+                {started?(total!=null?total+" pts":"-"):pl.c+" Cr"}
+              </div>
+            </div>
+          );
+        };
+        const sectionLabel=(ico,txt)=>(
+          <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,margin:"4px 0 2px"}}>
+            <span style={{fontSize:11}}>{ico}</span>
+            <span style={{color:"#fff",fontSize:10,fontWeight:700,letterSpacing:"1px"}}>{txt}</span>
+          </div>
+        );
+        return(
+          <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
+            {s.hdr(previewTeam.teamName,"by "+previewTeam.ownerName+(started?" - "+previewTeam.points+" pts":""),()=>setPreviewTeam(null))}
+            {/* Match header strip */}
+            {pvMatch&&<div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"8px 14px",background:"rgba(0,0,0,0.4)"}}>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <span style={{background:TC[pvMatch.t1]||"#64748b",color:"#fff",fontSize:10,fontWeight:800,padding:"2px 7px",borderRadius:4}}>{pvMatch.t1}</span>
+                <span style={{color:"#fff",fontSize:11,opacity:0.7}}>vs</span>
+                <span style={{background:TC[pvMatch.t2]||"#64748b",color:"#fff",fontSize:10,fontWeight:800,padding:"2px 7px",borderRadius:4}}>{pvMatch.t2}</span>
+              </div>
+              <div style={{color:"#fff",fontSize:12,fontWeight:700}}>Points: <span style={{color:"#FBBF24"}}>{totalPts} pts</span></div>
+            </div>}
+            {/* Cricket pitch */}
+            <div style={{
+              background:"radial-gradient(ellipse 70% 90% at center, #2d7a3a 0%, #1f5a28 60%, #16401d 100%)",
+              minHeight:"calc(100vh - 180px)",
+              padding:"8px 8px 14px",
+              position:"relative"
+            }}>
+              {/* Pitch outline */}
+              <div style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:"45%",height:"82%",border:"2px dashed rgba(255,255,255,0.18)",borderRadius:"50%",pointerEvents:"none"}}/>
+              {/* Sections */}
+              {[["WK","🧤","WICKET-KEEPERS"],["BAT","🏏","BATTERS"],["AR","⚡","ALL ROUNDERS"],["BWL","🎯","BOWLERS"]].map(([key,ico,lbl])=>{
+                const players=grouped[key]||[];
+                if(players.length===0)return null;
+                return(
+                  <div key={key} style={{position:"relative",zIndex:1}}>
+                    {sectionLabel(ico,lbl)}
+                    <div style={{display:"flex",justifyContent:"space-around",alignItems:"flex-start",flexWrap:"wrap",gap:6,padding:"2px 4px"}}>
+                      {players.map(renderPlayer)}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      }
+
       return(
         <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
           {s.hdr(previewTeam.teamName,"by "+previewTeam.ownerName+" - "+previewTeam.points+" pts",()=>setPreviewTeam(null),
@@ -2770,10 +3108,11 @@ export default function App(){
       const lMatch=SC.find(s=>s.m===league?.matchId);
       const isLive=lMatch?isActuallyLive(lMatch):false;
       const isMe=drillTeam.ownerName===myOwnerName;
+
       // Use live pStats for my own team, stored stats for others
       // For own team: use live pStats if available. For others: show stored points only (no per-player breakdown)
       // Only use pStats when it was fetched for the same league (prevent score bleed from different match)
-      const hasPStats=Object.keys(pStats).length>0&&(drillTeam._leagueCode===league?.code||!drillTeam._leagueCode);
+      const hasPStats=Object.keys(pStats).length>0;
       // Fuzzy name match: Cricbuzz may return "P Singh" for "Prabhsimran Singh"
       // Build a lookup map: normalized last name → pStats key
       const pStatsKeys=Object.keys(pStats);
@@ -2791,15 +3130,12 @@ export default function App(){
         return {};
       }
       const getPlayerPts=function(playerName){
-        if(hasPStats){
-          // fuzzyFindStats always returns {} minimum — so every player gets at least 4pts
-          const stats_raw=fuzzyFindStats(playerName);
-          const stats=calcPts(stats_raw);
-          const isCp=playerName===drillTeam.captain;
-          const isVc=playerName===drillTeam.vc;
-          return{total:applyMul(stats.base,isCp,isVc),base:stats.base,log:stats.log||[],hasData:stats_raw!=null&&Object.keys(stats_raw).length>0};
-        }
-        return{total:null,base:null,log:[],hasData:false};
+        // Always compute points: real stats if available, baseline (4 = Playing XI floor) otherwise
+        const stats_raw=hasPStats?fuzzyFindStats(playerName):{};
+        const stats=calcPts(stats_raw||{});
+        const isCp=playerName===drillTeam.captain;
+        const isVc=playerName===drillTeam.vc;
+        return{total:applyMul(stats.base,isCp,isVc),base:stats.base,log:stats.log||[],hasData:hasPStats&&stats_raw!=null&&Object.keys(stats_raw).length>0};
       };
       const players=(drillTeam.selected||[]).filter(p=>p&&typeof p==="object");
       const sorted=[...players].sort((a,b)=>{
@@ -2807,7 +3143,97 @@ export default function App(){
         if(pa.total!==null&&pb.total!==null)return pb.total-pa.total;
         return (b.c||0)-(a.c||0);
       });
-      const totalPts=hasPStats?players.reduce((s,p)=>s+(getPlayerPts(p.n).total||0),0):(drillTeam.points||0);
+      const totalPts=players.length>0?players.reduce((s,p)=>s+(getPlayerPts(p.n).total||0),0):(drillTeam.points||0);
+
+      /* ── Dream11-style pitch view (own team only) ── */
+      if(isMe){
+        const pvMatch=lMatch;
+        const matchTeams=pvMatch?[pvMatch.t1,pvMatch.t2]:[];
+        const started=pvMatch?isStarted(pvMatch):false;
+        const pvCap=drillTeam.captain,pvVC=drillTeam.vc;
+        const grouped={WK:[],BAT:[],AR:[],BWL:[]};
+        players.forEach(pl=>{(grouped[pl.r]||grouped.BAT).push(pl);});
+        const renderPlayer=(pl)=>{
+          const isCap=pl.n===pvCap,isVC=pl.n===pvVC;
+          const tC=TC[pl.team]||"#64748b";
+          const inMatch=matchTeams.length===0||matchTeams.includes(pl.team);
+          const{total}=getPlayerPts(pl.n);
+          const parts=pl.n.split(" ");
+          const shortN=parts.length>1?parts[0][0]+". "+parts.slice(1).join(" "):pl.n;
+          return(
+            <div key={pl.n} style={{flex:"0 0 auto",width:78,display:"flex",flexDirection:"column",alignItems:"center",gap:2,position:"relative"}}>
+              {/* Top-right badge column */}
+              <div style={{position:"absolute",top:14,right:6,display:"flex",flexDirection:"column",gap:3,alignItems:"center",zIndex:2}}>
+                {!inMatch&&<span style={{fontSize:12,lineHeight:1,filter:"drop-shadow(0 1px 2px rgba(0,0,0,0.6))"}} title="Team not in this match">✈</span>}
+                {isCap&&<span style={{background:"#FBBF24",color:"#000",borderRadius:"50%",width:17,height:17,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:900,boxShadow:"0 1px 3px rgba(0,0,0,0.5)"}}>C</span>}
+                {isVC&&<span style={{background:"#fff",color:"#000",borderRadius:"50%",width:17,height:17,display:"flex",alignItems:"center",justifyContent:"center",fontSize:8,fontWeight:900,boxShadow:"0 1px 3px rgba(0,0,0,0.5)"}}>VC</span>}
+              </div>
+              {/* Team badge */}
+              <div style={{background:tC,color:"#fff",fontSize:8,fontWeight:800,padding:"1px 6px",borderRadius:3,letterSpacing:"0.3px"}}>{pl.team}</div>
+              {/* Avatar */}
+              <div style={{width:42,height:42,borderRadius:"50%",background:"#1f2937",border:"2px solid "+tC,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 2px 6px rgba(0,0,0,0.4)",overflow:"hidden"}}>
+                {faceMap[pl.n]
+                  ?<img src={`https://www.cricbuzz.com/a/img/v1/192x192/i1/c${faceMap[pl.n]}/.jpg`} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}} onError={(e)=>{e.target.style.display="none";}}/>
+                  :<RoleIcon role={pl.r} size={20}/>}
+              </div>
+              {/* Name pill */}
+              <div style={{background:"rgba(0,0,0,0.78)",color:"#fff",fontSize:9.5,fontWeight:600,padding:"2px 7px",borderRadius:10,maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",textAlign:"center"}}>{shortN}</div>
+              {/* Points: shows baseline (4/8/6) pre-match, real after */}
+              <div style={{fontSize:10,fontWeight:800,color:hasPStats?"#FBBF24":"rgba(255,255,255,0.7)",lineHeight:1,textShadow:"0 1px 2px rgba(0,0,0,0.6)"}}>{total} pts</div>
+            </div>
+          );
+        };
+        const sectionLabel=(ico,txt)=>(
+          <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,margin:"6px 0 4px"}}>
+            <span style={{fontSize:11}}>{ico}</span>
+            <span style={{color:"#fff",fontSize:9.5,fontWeight:700,letterSpacing:"1.2px"}}>{txt}</span>
+          </div>
+        );
+        return(
+          <div style={{minHeight:"100vh",background:"#0e3a18",paddingBottom:72,display:"flex",flexDirection:"column"}}>
+            {s.hdr(drillTeam.teamName,"by "+drillTeam.ownerName+" · "+totalPts+" pts",()=>setDrillTeam(null))}
+            {pvMatch&&<div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"8px 14px",background:"rgba(0,0,0,0.4)"}}>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <span style={{background:TC[pvMatch.t1]||"#64748b",color:"#fff",fontSize:10,fontWeight:800,padding:"2px 7px",borderRadius:4}}>{pvMatch.t1}</span>
+                <span style={{color:"#fff",fontSize:11,opacity:0.7}}>vs</span>
+                <span style={{background:TC[pvMatch.t2]||"#64748b",color:"#fff",fontSize:10,fontWeight:800,padding:"2px 7px",borderRadius:4}}>{pvMatch.t2}</span>
+              </div>
+              <div style={{color:"#fff",fontSize:12,fontWeight:700}}>Points: <span style={{color:"#FBBF24"}}>{totalPts} pts</span></div>
+            </div>}
+            <div style={{
+              background:"radial-gradient(ellipse 80% 100% at center, #2d7a3a 0%, #1f5a28 55%, #16401d 100%)",
+              flex:1,
+              minHeight:"calc(100vh - 180px)",
+              padding:"4px 0 12px",
+              position:"relative",
+              overflow:"hidden",
+              display:"flex",
+              flexDirection:"column",
+              justifyContent:"space-around"
+            }}>
+              {/* Pitch oval outline */}
+              <div style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:"82%",height:"94%",border:"2px dashed rgba(255,255,255,0.18)",borderRadius:"50%",pointerEvents:"none"}}/>
+              {/* Center pitch strip */}
+              <div style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:"13%",height:"50%",background:"rgba(184,134,68,0.14)",border:"1px solid rgba(255,255,255,0.1)",borderRadius:4,pointerEvents:"none"}}/>
+              {[["WK","🧤","WICKET-KEEPERS"],["BAT","🏏","BATTERS"],["AR","⚡","ALL ROUNDERS"],["BWL","🎯","BOWLERS"]].map(([key,ico,lbl])=>{
+                const rowPlayers=grouped[key]||[];
+                if(rowPlayers.length===0)return null;
+                // Inset rows by player count: more players → less side padding (fills the curve)
+                const sidePad=rowPlayers.length>=4?"2%":rowPlayers.length===3?"6%":rowPlayers.length===2?"22%":"38%";
+                return(
+                  <div key={key} style={{position:"relative",zIndex:1}}>
+                    {sectionLabel(ico,lbl)}
+                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",flexWrap:"nowrap",gap:0,padding:`0 ${sidePad}`}}>
+                      {rowPlayers.map(renderPlayer)}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      }
+
       return(
         <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
           {s.hdr(drillTeam.teamName,"by "+drillTeam.ownerName+" · "+totalPts+" pts",()=>setDrillTeam(null),
@@ -3068,35 +3494,26 @@ export default function App(){
                       </div>
                     </div>
                   )}
-                  {/* ── Player points ticker — live or up to 1h after match ── */}
+                  {/* ── Insights ticker — live or up to 5h after match ── */}
                   {(()=>{
                     const matchStart=lgMatch?startUTC(lgMatch).getTime():0;
                     const showTicker=lgMatch&&lg.matchId===league?.matchId&&(isLive||(isDone&&Date.now()<matchStart+5*3600*1000));
                     if(!showTicker)return null;
-                    const statEntries=Object.entries(pStats);
-                    if(statEntries.length===0)return null;
-                    const items=statEntries
-                      .map(([name,stats])=>({name:name.trim().split(/\s+/)[0],pts:calcPts(stats).base}))
-                      .filter(x=>x.pts>4)
-                      .sort((a,b)=>b.pts-a.pts);
+                    if(Object.keys(pStats).length===0)return null;
+                    const items=genInsights(teams,pStats);
                     if(items.length===0)return null;
-                    const dur=Math.max(12,items.length*2.2);
+                    const dur=Math.max(20,items.length*6);
                     return(
-                      <div style={{overflow:"hidden",background:"rgba(45,212,191,0.04)",borderBottom:"1px solid rgba(45,212,191,0.1)",height:28,display:"flex",alignItems:"center",paddingLeft:6}}>
+                      <div style={{overflow:"hidden",background:"rgba(99,102,241,0.05)",borderBottom:"1px solid rgba(99,102,241,0.12)",height:30,display:"flex",alignItems:"center"}}>
                         <div style={{flex:1,overflow:"hidden",position:"relative"}}>
-                          <div style={{display:"inline-flex",alignItems:"baseline",whiteSpace:"nowrap",
+                          <div style={{display:"inline-flex",alignItems:"center",whiteSpace:"nowrap",
                             animation:`tickerScroll ${dur}s linear infinite`,willChange:"transform"}}>
-                            {[...items,...items].map((it,i)=>{
-                              const cl=it.pts>=60?th.warn:it.pts>=30?th.success:th.t2;
-                              return(
-                                <span key={i} style={{display:"inline-flex",alignItems:"baseline",gap:3,marginRight:18}}>
-                                  <span style={{fontSize:11,fontWeight:700,color:cl}}>{it.name}</span>
-                                  <span style={{fontSize:10,fontWeight:600,color:cl,opacity:0.85}}>{it.pts}</span>
-                                  <span style={{fontSize:8,color:th.t3,opacity:0.55}}>pts</span>
-                                  <span style={{color:th.brd,marginLeft:8,opacity:0.35,fontSize:10}}>·</span>
-                                </span>
-                              );
-                            })}
+                            {[...items,...items].map((msg,i)=>(
+                              <span key={i} style={{display:"inline-flex",alignItems:"center",marginRight:32}}>
+                                <span style={{fontSize:11,fontWeight:600,color:"#C4B5FD"}}>{msg}</span>
+                                <span style={{color:"rgba(99,102,241,0.35)",marginLeft:28,fontSize:12}}>◆</span>
+                              </span>
+                            ))}
                           </div>
                         </div>
                       </div>
@@ -3195,15 +3612,16 @@ export default function App(){
                       const isWinner=i===0&&isDone&&team.points>0;
                       const canClick=isMe||(lStarted||isDone);
                       function handleTeamClick(){
-                        if(isMe){setDrillTeam({...team,_leagueCode:lg.code});}
+                        if(isMe){
+                          setDrillTeam({...team,_leagueCode:lg.code});
+                          // Always fetch stored scores for THIS league — pStats may be stale from a different league
+                          fetch("/api/scores/"+lg.code).then(r=>r.ok?r.json():null).then(d=>{setPStats(d?.players||{});}).catch(()=>setPStats({}));
+                        }
                         else if(lStarted||isDone){
                           const myTeam=teams.find(t=>t.ownerName===myOwnerName);
                           if(myTeam){
                             setCompareTeams({teamA:myTeam,teamB:team,lgCode:lg.code});
-                            // Auto-load stored scores so points show immediately
-                            if(Object.keys(pStats).length===0){
-                              fetch("/api/scores/"+lg.code).then(r=>r.ok?r.json():null).then(d=>{if(d?.players)setPStats(d.players);}).catch(()=>{});
-                            }
+                            fetch("/api/scores/"+lg.code).then(r=>r.ok?r.json():null).then(d=>{setPStats(d?.players||{});}).catch(()=>setPStats({}));
                           } else setDrillTeam({...team,_leagueCode:lg.code});
                         }
                       }
@@ -3588,6 +4006,38 @@ export default function App(){
           </div>
         )}
 
+        {/* Projected season winner — show team name, gradient + shadow polish, recomputed every 6h */}
+        {winForecast&&winForecast.leader&&(()=>{
+          const pct=Math.round((winForecast.winPct||0)*100);
+          /* Look up the leader's team name from the standings; fall back to owner name. */
+          const leaderTeamName=players[winForecast.leader]?.teamName||winForecast.leader;
+          const isMe=winForecast.leader===myOwnerName;
+          return(
+            <div style={{margin:"10px 14px 6px",padding:"12px 14px",borderRadius:12,
+              background:"linear-gradient(135deg, "+th.accentBg+" 0%, "+th.successBg+" 100%)",
+              border:"1px solid "+th.accent+"30",
+              boxShadow:"0 4px 16px -4px "+th.accent+"30, 0 2px 6px -2px rgba(0,0,0,0.08)",
+              display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,
+              position:"relative",overflow:"hidden"}}>
+              {/* subtle accent stripe on left edge */}
+              <div style={{position:"absolute",left:0,top:0,bottom:0,width:3,background:"linear-gradient(180deg,"+th.accent+","+th.success+")"}}/>
+              <div style={{minWidth:0,flex:1,paddingLeft:6}}>
+                <div style={{fontSize:9,fontWeight:700,color:th.accent,letterSpacing:"0.7px",textTransform:"uppercase",display:"flex",alignItems:"center",gap:5}}>
+                  <span>🏆 Win probability</span>
+                  <span style={{color:th.t3,fontWeight:600}}>· {winForecast.remaining||0} games to go</span>
+                </div>
+                <div style={{fontSize:15,fontWeight:800,color:th.t1,marginTop:3,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",letterSpacing:"-0.2px"}}>
+                  {leaderTeamName}
+                  {isMe&&<span style={{marginLeft:6,fontSize:8,fontWeight:800,color:th.accent,background:th.accentBg,border:"1px solid "+th.accent+"40",borderRadius:4,padding:"1px 5px",verticalAlign:"middle",letterSpacing:"0.5px"}}>YOU</span>}
+                </div>
+              </div>
+              <div style={{fontSize:24,fontWeight:900,color:th.t1,letterSpacing:"-0.8px",flexShrink:0,textShadow:"0 1px 2px rgba(0,0,0,0.06)"}}>
+                {pct}<span style={{fontSize:14,color:th.t3,fontWeight:700,marginLeft:1}}>%</span>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Signed-in account bar */}
         <div style={{margin:"8px 14px 4px",padding:"9px 13px",background:th.card2,borderRadius:10,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
           <div>
@@ -3626,6 +4076,134 @@ export default function App(){
               <span style={{fontSize:10,color:th.t3}}>5th+ ₹0</span>
             </div>
           </div>
+
+          {/* Daily Position Matrix */}
+          {(()=>{
+            const km=seasonStats.knownMatches||{};
+            const dateMap={};
+            
+            const MONTHS={Jan:1,Feb:2,Mar:3,Apr:4,May:5,Jun:6,Jul:7,Aug:8,Sep:9,Oct:10,Nov:11,Dec:12};
+            const SEASON_YEAR=2026;
+            for(const[mid,info]of Object.entries(km)){
+              let date=null;
+              const midNum=Number(mid);
+              const scEntry=SC.find(s=>s.m===midNum);
+              if(scEntry&&scEntry.d){
+                const parts=String(scEntry.d).trim().split(/\s+/);
+                const mo=MONTHS[parts[0]];
+                const dd=parseInt(parts[1],10);
+                if(mo&&dd){
+                  date=SEASON_YEAR+"-"+String(mo).padStart(2,"0")+"-"+String(dd).padStart(2,"0");
+                }
+              }
+              if(!date){
+                for(const[,playerObj]of Object.entries(seasonStats.players||{})){
+                  const matchData=playerObj.matches?.[mid];
+                  if(matchData&&matchData.updatedAt){
+                    const d=new Date(matchData.updatedAt);
+                    date=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+                    break;
+                  }
+                }
+              }
+              if(!date)date="?";
+              if(!dateMap[date])dateMap[date]=[];
+              dateMap[date].push(midNum);
+            }
+            
+            const dates=Object.keys(dateMap).sort((a,b)=>{
+              if(a==="?")return 1;
+              if(b==="?")return-1;
+              return a.localeCompare(b);
+            });
+            
+            if(dates.length===0)return null;
+            
+            const getRankForDate=(playerName,date)=>{
+              const mids=dateMap[date]||[];
+              let bestRank=null;
+              let count=0;
+              for(const mid of mids){
+                const m=seasonStats.players?.[playerName]?.matches?.[mid];
+                if(!m||m.joined===false)continue;
+                count++;
+                if(m.rank!==undefined&&(bestRank===null||m.rank<bestRank)){
+                  bestRank=m.rank;
+                }
+              }
+              return{rank:bestRank,count};
+            };
+            
+            return(
+              <div style={{margin:"10px 14px 0",padding:"10px 12px",background:th.card2,borderRadius:8,border:"1px solid "+th.brd}}>
+                <div style={{fontSize:9,color:th.t3,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:7}}>Daily Position by Player</div>
+                <div style={{overflowX:"auto"}}>
+                  <div style={{display:"grid",gridTemplateColumns:"70px "+dates.map(()=>"26px").join(" "),gap:"2px 4px",minWidth:"fit-content"}}>
+                    {/* Header row */}
+                    <div style={{fontSize:9,color:th.t3,fontWeight:700,textTransform:"uppercase",gridColumn:1,borderBottom:"1px solid "+th.sep,paddingBottom:4}}>Player</div>
+                    {dates.map((date,idx)=>{
+                      let displayDate=date;
+                      if(date!=="?"){
+                        const parts=date.split("-");
+                        if(parts.length===3){
+                          displayDate=parseInt(parts[1],10)+"/"+parseInt(parts[2],10);
+                        }
+                      }
+                      return(
+                        <div key={idx} style={{fontSize:9,color:th.t3,fontWeight:700,textAlign:"center",textTransform:"uppercase",borderBottom:"1px solid "+th.sep,paddingBottom:4,minWidth:26}}>
+                          {displayDate}
+                        </div>
+                      );
+                    })}
+                    
+                    {/* Data rows */}
+                    {rankedByProfit.map(([name,playerObj])=>{
+                      const isMyRow=name===myOwnerName;
+                      return(
+                        <React.Fragment key={name}>
+                          <div style={{position:"sticky",left:0,background:isMyRow?th.accent+"10":th.card2,zIndex:1,fontSize:10,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontWeight:isMyRow?700:400,color:th.t1,paddingRight:6,display:"flex",alignItems:"center"}}>
+                            {playerObj.teamName||name}
+                          </div>
+                          {dates.map((date,idx)=>{
+                            const{rank,count}=getRankForDate(name,date);
+                            let cellColor=th.t3;
+                            let cellBg="transparent";
+                            let cellWeight=400;
+                            
+                            if(rank===null){
+                              cellColor=th.t3;
+                            }else if(rank===1){
+                              cellColor=th.warn;
+                              cellBg=th.warn+"15";
+                              cellWeight=700;
+                            }else if(rank===2){
+                              cellColor="#9CA3AF";
+                              cellBg="#9CA3AF15";
+                              cellWeight=700;
+                            }else if(rank===3){
+                              cellColor="#9CA3AF";
+                              cellBg="#9CA3AF15";
+                              cellWeight=700;
+                            }else{
+                              cellColor=th.t2;
+                            }
+                            
+                            const cellContent=rank===null?"—":rank+(count>1?"×"+count:"");
+                            
+                            return(
+                              <div key={idx} style={{fontSize:11,fontWeight:cellWeight,color:cellColor,background:cellBg,width:26,height:22,display:"flex",alignItems:"center",justifyContent:"center",borderRadius:3,textAlign:"center",position:"relative"}}>
+                                {cellContent}
+                              </div>
+                            );
+                          })}
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Compact season table */}
           <div style={{margin:"10px 14px 0",borderRadius:10,border:"1px solid "+th.brd,overflow:"hidden"}}>
@@ -3675,6 +4253,77 @@ export default function App(){
             })}
           </div>
 
+          {/* ── Form per match — season-long avg vs last 10 matches, clean two-row card per player ── */}
+          {(()=>{
+            const profitRows=rankedByProfit.map(([name,p])=>({
+              name,teamName:p.teamName||name,isMe:name===myOwnerName,
+              seasonAvg:p.seasonAvg||0,recent10Avg:p.recent10Avg||0,
+              played:p.played||0,recent10Count:p.recent10Count||0,
+            })).filter(r=>r.played>0).sort((a,b)=>b.seasonAvg-a.seasonAvg);
+            if(!profitRows.length)return null;
+            const maxAbs=Math.max(...profitRows.map(r=>Math.max(Math.abs(r.seasonAvg),Math.abs(r.recent10Avg))),1);
+            const fmt=v=>(v>=0?"+":"")+(Math.abs(v)<10?v.toFixed(1).replace(/\.0$/,""):Math.round(v));
+            return(
+              <div style={{margin:"12px 14px 4px"}}>
+                <div style={{borderRadius:12,border:"1px solid "+th.brd,overflow:"hidden",background:th.card}}>
+                  {/* Header */}
+                  <div style={{padding:"11px 14px",borderBottom:"1px solid "+th.brd,background:th.card2}}>
+                    <div style={{fontSize:11,fontWeight:800,color:th.t1,letterSpacing:"0.3px"}}>Form per Match</div>
+                    <div style={{fontSize:9,color:th.t3,marginTop:2,fontWeight:500}}>₹ profit per match · Season vs last 10</div>
+                  </div>
+                  {/* Player rows */}
+                  {profitRows.map((r,i)=>{
+                    const delta=r.recent10Avg-r.seasonAvg;
+                    const hasTrend=r.recent10Count>=3&&Math.abs(delta)>=0.5;
+                    const arrow=hasTrend?(delta>0?"↗":"↘"):"→";
+                    const trendColor=!hasTrend?th.t3:delta>0?th.success:"#F87171";
+                    const trendBg=!hasTrend?th.pill:delta>0?th.successBg:"rgba(248,113,113,0.1)";
+                    const seasonPct=Math.abs(r.seasonAvg/maxAbs)*100;
+                    const recentPct=Math.abs(r.recent10Avg/maxAbs)*100;
+                    const seasonColor=r.seasonAvg>=0?th.success:"#F87171";
+                    const recentColor=r.recent10Avg>=0?th.success:"#F87171";
+                    return(
+                      <div key={r.name} style={{padding:"11px 14px",borderBottom:i<profitRows.length-1?"1px solid "+th.sep+"60":"none",background:r.isMe?th.accentBg+"30":"transparent"}}>
+                        {/* Top row: team name + trend pill */}
+                        <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:9}}>
+                          <div style={{flex:1,minWidth:0,display:"flex",alignItems:"center",gap:6}}>
+                            <span style={{fontSize:13,fontWeight:700,color:r.isMe?th.accent:th.t1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",letterSpacing:"-0.1px"}}>{r.teamName}</span>
+                            {r.isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:4,padding:"1px 5px",fontSize:8,fontWeight:800,flexShrink:0,letterSpacing:"0.5px"}}>YOU</span>}
+                          </div>
+                          <div style={{flexShrink:0,padding:"3px 9px",borderRadius:12,background:trendBg,display:"flex",alignItems:"center",gap:4}}>
+                            <span style={{fontSize:11,fontWeight:800,color:trendColor,lineHeight:1}}>{arrow}</span>
+                            <span style={{fontSize:10,fontWeight:700,color:trendColor,letterSpacing:"-0.1px"}}>
+                              {hasTrend?"₹"+fmt(delta):"flat"}
+                            </span>
+                          </div>
+                        </div>
+                        {/* Two metric bars stacked, each with label / value / horizontal bar */}
+                        <div style={{display:"flex",flexDirection:"column",gap:6}}>
+                          {/* Season */}
+                          <div style={{display:"grid",gridTemplateColumns:"50px 56px 1fr",gap:8,alignItems:"center"}}>
+                            <span style={{fontSize:9,fontWeight:600,color:th.t3,letterSpacing:"0.3px",textTransform:"uppercase"}}>Season</span>
+                            <span style={{fontSize:11,fontWeight:700,color:seasonColor,textAlign:"right",fontFamily:"'DM Mono',monospace"}}>₹{fmt(r.seasonAvg)}</span>
+                            <div style={{position:"relative",height:6,background:th.pill,borderRadius:3,overflow:"hidden"}}>
+                              <div style={{position:"absolute",top:0,bottom:0,left:0,width:seasonPct+"%",background:seasonColor+"99",borderRadius:3}}/>
+                            </div>
+                          </div>
+                          {/* Last 10 */}
+                          <div style={{display:"grid",gridTemplateColumns:"50px 56px 1fr",gap:8,alignItems:"center"}}>
+                            <span style={{fontSize:9,fontWeight:600,color:th.t3,letterSpacing:"0.3px",textTransform:"uppercase"}}>Last 10</span>
+                            <span style={{fontSize:11,fontWeight:700,color:recentColor,textAlign:"right",fontFamily:"'DM Mono',monospace"}}>₹{fmt(r.recent10Avg)}</span>
+                            <div style={{position:"relative",height:6,background:th.pill,borderRadius:3,overflow:"hidden"}}>
+                              <div style={{position:"absolute",top:0,bottom:0,left:0,width:recentPct+"%",background:recentColor,borderRadius:3}}/>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Matches tracked label */}
           <div style={{padding:"10px 14px 2px"}}>
             <span style={{fontSize:10,color:th.t3,fontWeight:600}}>{totalMatches} MATCH{totalMatches!==1?"ES":""} TRACKED · TAP ROW FOR HISTORY</span>
@@ -3709,7 +4358,7 @@ export default function App(){
                   const pct=total?Math.round((correct/total)*100):0;
                   return(
                     <div key={name} style={{display:"flex",alignItems:"center",gap:10,padding:"7px 12px",borderBottom:i<rows.length-1?"1px solid "+th.brd:"none",background:isMe?"rgba(22,163,74,0.07)":"transparent"}}>
-                      <div style={{width:64,fontSize:10,fontWeight:isMe?700:500,color:isMe?th.t1:th.t2,flexShrink:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{name}</div>
+                      <div style={{width:64,fontSize:10,fontWeight:isMe?700:500,color:isMe?th.t1:th.t2,flexShrink:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{name.charAt(0).toUpperCase()+name.slice(1).toLowerCase()}</div>
                       <div style={{flex:1,height:12,background:"rgba(255,255,255,0.04)",border:"1px solid rgba(22,163,74,0.15)",borderRadius:6,overflow:"hidden"}}>
                         <div style={{height:"100%",width:pct+"%",background:"linear-gradient(90deg, #16a34a, #15803d)",borderRadius:6,boxShadow:"inset 0 1px 0 rgba(255,255,255,0.15)",transition:"width 0.4s"}}/>
                       </div>
@@ -3780,138 +4429,150 @@ export default function App(){
           </div>}
         </>}
 
-        {/* ── Hall of Fame — creative stats view ── */}
-        {(()=>{
-          /* compute medal tallies */
-          const hofM={};
-          HALL_OF_FAME.forEach(({winner,runnerUp,third})=>{
-            [[winner,'g'],[runnerUp,'s'],[third,'b']].forEach(([nm,k])=>{
-              const n=nm?.trim();if(!n)return;
-              if(!hofM[n])hofM[n]={g:0,s:0,b:0};
-              hofM[n][k]++;
-            });
-          });
-          const hofR=Object.entries(hofM)
-            .map(([name,m])=>({name,...m,tot:m.g+m.s+m.b}))
-            .sort((a,b)=>b.g-a.g||b.s-a.s||b.b-a.b);
-          const maxTot=Math.max(...hofR.map(p=>p.tot),1);
-          const defending=HALL_OF_FAME[HALL_OF_FAME.length-1]?.winner;
-          /* back-to-back winners */
-          const b2b=[];
-          HALL_OF_FAME.forEach((h,i)=>{if(i>0&&HALL_OF_FAME[i-1].winner===h.winner)b2b.push(h.winner);});
-          const uniqueB2b=[...new Set(b2b)];
-          /* goat = most gold; never bronze */
-          const goat=hofR[0];
-          /* heartbreaker = most podiums with 0 gold */
-          const hb=hofR.filter(p=>p.g===0).sort((a,b)=>b.tot-a.tot)[0];
-          /* insights cards */
-          const cards=[
-            {icon:"👑",label:"The GOAT",name:goat?.name,desc:`${goat?.g} golds · ${goat?.b===0?"never finished 3rd":goat?.b+"× 3rd"} in ${HALL_OF_FAME.length} editions`},
-            {icon:"🛡️",label:"Defending Champ",name:defending,desc:`${HALL_OF_FAME[HALL_OF_FAME.length-1]?.year} winner`},
-            {icon:"⚡",label:"Back-to-Back Club",name:uniqueB2b.join(", "),desc:`Won consecutive tournaments`},
-            {icon:"💔",label:"The Heartbreaker",name:hb?.name,desc:`${hb?.tot} podiums · ${hb?.g===0?"still hunting first gold":""}`.trim()},
-          ];
-          return(
-            <div style={{margin:"16px 14px 8px"}}>
-              <div style={{borderRadius:10,border:"1px solid "+th.brd,overflow:"hidden"}}>
-                {/* Header */}
-                <div style={{background:"linear-gradient(135deg,"+th.warnBg+",transparent)",padding:"10px 14px",borderBottom:"1px solid "+th.brd,display:"flex",alignItems:"center",gap:8}}>
-                  <span style={{fontSize:18,lineHeight:1}}>🏆</span>
-                  <div style={{flex:1}}>
-                    <div style={{fontSize:12,fontWeight:800,color:th.warn,letterSpacing:"0.3px"}}>Hall of Fame</div>
-                    <div style={{fontSize:9,color:th.t3,marginTop:1,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.4px"}}>Since {HALL_OF_FAME[0]?.year.split(" ")[0]} · {HALL_OF_FAME.length} tournaments · {hofR.length} legends</div>
-                  </div>
-                  <div style={{background:th.warnBg,border:"1px solid "+th.warn+"40",borderRadius:7,padding:"4px 9px",textAlign:"center",flexShrink:0}}>
-                    <div style={{fontSize:7,fontWeight:800,color:th.warn,textTransform:"uppercase",letterSpacing:"0.5px"}}>Defending</div>
-                    <div style={{fontSize:11,fontWeight:800,color:th.warn}}>{defending}</div>
-                  </div>
-                </div>
+        {/* Hall of Fame and tournament history live in the History tab now */}
+      </div>
+    );
+  }
 
-                {/* ① Medal Tally */}
-                <div style={{padding:"10px 12px 6px",borderBottom:"1px solid "+th.brd}}>
-                  <div style={{fontSize:8,fontWeight:800,color:th.t3,textTransform:"uppercase",letterSpacing:"0.6px",marginBottom:8}}>All-time medal tally</div>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 22px 22px 22px 80px",gap:4,alignItems:"center",marginBottom:5,paddingBottom:4,borderBottom:"1px solid "+th.sep}}>
-                    {["Legend","🥇","🥈","🥉","Podiums"].map((h,i)=>(
-                      <div key={h} style={{fontSize:8,color:th.t3,fontWeight:700,textAlign:i===0?"left":"center"}}>{h}</div>
-                    ))}
-                  </div>
-                  {hofR.map((p,i)=>{
-                    const pct=Math.max(6,Math.round((p.tot/maxTot)*100));
-                    const barColor=i===0?th.warn:i===1?"rgba(156,163,175,0.8)":i===2?"rgba(205,127,50,0.8)":th.accent+"80";
-                    const nameColor=i===0?th.warn:p.g===0?"#F87171":th.t1;
-                    return(
-                      <div key={p.name} style={{display:"grid",gridTemplateColumns:"1fr 22px 22px 22px 80px",gap:4,alignItems:"center",padding:"5px 0",borderBottom:i<hofR.length-1?"1px solid "+th.sep+"50":"none"}}>
-                        <div style={{display:"flex",alignItems:"center",gap:4}}>
-                          {i===0&&<span style={{fontSize:9}}>👑</span>}
-                          {p.g===0&&p.tot>0&&<span style={{fontSize:9}}>💔</span>}
-                          <span style={{fontSize:11,fontWeight:i<3?700:500,color:nameColor,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{p.name}</span>
-                        </div>
-                        <div style={{fontSize:12,fontWeight:800,color:th.warn,textAlign:"center"}}>{p.g||"–"}</div>
-                        <div style={{fontSize:11,fontWeight:600,color:"#9CA3AF",textAlign:"center"}}>{p.s||"–"}</div>
-                        <div style={{fontSize:11,color:"#CD7F32",textAlign:"center"}}>{p.b||"–"}</div>
-                        <div>
-                          <div style={{height:5,background:th.card2,borderRadius:3,overflow:"hidden",marginBottom:2}}>
-                            <div style={{height:"100%",width:pct+"%",background:barColor,borderRadius:3,transition:"width 0.4s"}}/>
-                          </div>
-                          <div style={{fontSize:8,color:th.t3}}>{p.tot} podium{p.tot!==1?"s":""}</div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+  /* ─────────────── TAB 5: History ─────────────── */
+  /* Hall of Fame, all-time medal tally, insight cards, and tournament timeline. */
+  function renderHistoryTab(){
+    /* compute medal tallies */
+    const hofM={};
+    HALL_OF_FAME.forEach(({winner,runnerUp,third})=>{
+      [[winner,'g'],[runnerUp,'s'],[third,'b']].forEach(([nm,k])=>{
+        const n=nm?.trim();if(!n)return;
+        if(!hofM[n])hofM[n]={g:0,s:0,b:0};
+        hofM[n][k]++;
+      });
+    });
+    const hofR=Object.entries(hofM)
+      .map(([name,m])=>({name,...m,tot:m.g+m.s+m.b}))
+      .sort((a,b)=>b.g-a.g||b.s-a.s||b.b-a.b);
+    const maxTot=Math.max(...hofR.map(p=>p.tot),1);
+    const defending=HALL_OF_FAME[HALL_OF_FAME.length-1]?.winner;
+    /* back-to-back winners */
+    const b2b=[];
+    HALL_OF_FAME.forEach((h,i)=>{if(i>0&&HALL_OF_FAME[i-1].winner===h.winner)b2b.push(h.winner);});
+    const uniqueB2b=[...new Set(b2b)];
+    /* goat = most gold; never bronze */
+    const goat=hofR[0];
+    /* heartbreaker = most podiums with 0 gold */
+    const hb=hofR.filter(p=>p.g===0).sort((a,b)=>b.tot-a.tot)[0];
+    /* insights cards */
+    const cards=[
+      {icon:"👑",label:"The GOAT",name:goat?.name,desc:`${goat?.g} golds · ${goat?.b===0?"never finished 3rd":goat?.b+"× 3rd"} in ${HALL_OF_FAME.length} editions`},
+      {icon:"🛡️",label:"Defending Champ",name:defending,desc:`${HALL_OF_FAME[HALL_OF_FAME.length-1]?.year} winner`},
+      {icon:"⚡",label:"Back-to-Back Club",name:uniqueB2b.join(", "),desc:`Won consecutive tournaments`},
+      {icon:"💔",label:"The Heartbreaker",name:hb?.name,desc:`${hb?.tot} podiums · ${hb?.g===0?"still hunting first gold":""}`.trim()},
+    ];
+    return(
+      <div style={{minHeight:"100vh",background:th.bg,paddingBottom:72}}>
+        <style>{GFONT}</style>
+        {/* Page header */}
+        <div style={{padding:"14px 14px 6px"}}>
+          <div style={{fontSize:18,fontWeight:800,color:th.t1,letterSpacing:"-0.3px"}}>History</div>
+          <div style={{fontSize:11,color:th.t3,marginTop:2}}>Hall of Fame · all-time medals · tournament timeline</div>
+        </div>
 
-                {/* ② Insight Cards */}
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"1px",borderBottom:"1px solid "+th.brd,background:th.brd}}>
-                  {cards.map(({icon,label,name,desc})=>(
-                    <div key={label} style={{background:th.card,padding:"10px 11px"}}>
-                      <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:5}}>
-                        <span style={{fontSize:15,lineHeight:1}}>{icon}</span>
-                        <span style={{fontSize:8,fontWeight:800,color:th.t3,textTransform:"uppercase",letterSpacing:"0.4px"}}>{label}</span>
-                      </div>
-                      <div style={{fontSize:12,fontWeight:800,color:th.t1,marginBottom:2}}>{name}</div>
-                      <div style={{fontSize:9,color:th.t3,lineHeight:1.4}}>{desc}</div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* ③ Tournament Timeline — most recent first */}
-                <div style={{padding:"8px 0 0"}}>
-                  <div style={{padding:"0 14px 6px"}}>
-                    <span style={{fontSize:8,fontWeight:800,color:th.t3,textTransform:"uppercase",letterSpacing:"0.6px"}}>Tournament history</span>
-                  </div>
-                  {[...HALL_OF_FAME].reverse().map((h,i)=>{
-                    const isLatest=i===0;
-                    const isB2b=b2b.includes(h.winner)&&(()=>{const idx=HALL_OF_FAME.indexOf(HALL_OF_FAME.find(f=>f.year===h.year));return idx>0&&HALL_OF_FAME[idx-1].winner===h.winner;})();
-                    return(
-                      <div key={h.year} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px",borderTop:"1px solid "+th.sep,background:isLatest?th.warnBg:"transparent"}}>
-                        <div style={{width:68,flexShrink:0}}>
-                          <div style={{fontSize:9,fontWeight:800,color:isLatest?th.warn:th.t3,textTransform:"uppercase",letterSpacing:"0.3px"}}>{h.year}</div>
-                          {isLatest&&<div style={{fontSize:7,fontWeight:700,color:th.warn,opacity:0.7}}>LATEST</div>}
-                        </div>
-                        <div style={{flex:1,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
-                          <span style={{fontSize:11,fontWeight:800,color:th.warn}}>🥇 {h.winner}</span>
-                          {h.runnerUp&&<span style={{fontSize:10,color:"#9CA3AF"}}>🥈 {h.runnerUp}</span>}
-                          {h.third&&<span style={{fontSize:10,color:"#CD7F32"}}>🥉 {h.third}</span>}
-                        </div>
-                        {isB2b&&<div style={{fontSize:7,fontWeight:800,color:"#00FF87",background:"rgba(0,255,135,0.1)",border:"1px solid rgba(0,255,135,0.25)",borderRadius:4,padding:"2px 5px",flexShrink:0}}>B2B</div>}
-                      </div>
-                    );
-                  })}
-                  {/* IPL 2026 — in progress */}
-                  <div style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px",borderTop:"1px solid "+th.sep,background:"rgba(99,102,241,0.04)"}}>
-                    <div style={{width:68,flexShrink:0}}>
-                      <div style={{fontSize:9,fontWeight:800,color:th.accent,textTransform:"uppercase",letterSpacing:"0.3px"}}>2026 IPL</div>
-                    </div>
-                    <div style={{flex:1}}>
-                      <span style={{fontSize:10,color:th.accent,fontWeight:600}}>🏏 Season in progress…</span>
-                    </div>
-                    <div style={{fontSize:7,fontWeight:800,color:th.accent,background:"rgba(99,102,241,0.12)",border:"1px solid rgba(99,102,241,0.3)",borderRadius:4,padding:"2px 5px",flexShrink:0}}>LIVE</div>
-                  </div>
-                </div>
+        <div style={{margin:"6px 14px 8px"}}>
+          <div style={{borderRadius:10,border:"1px solid "+th.brd,overflow:"hidden"}}>
+            {/* Header */}
+            <div style={{background:"linear-gradient(135deg,"+th.warnBg+",transparent)",padding:"10px 14px",borderBottom:"1px solid "+th.brd,display:"flex",alignItems:"center",gap:8}}>
+              <span style={{fontSize:18,lineHeight:1}}>🏆</span>
+              <div style={{flex:1}}>
+                <div style={{fontSize:12,fontWeight:800,color:th.warn,letterSpacing:"0.3px"}}>Hall of Fame</div>
+                <div style={{fontSize:9,color:th.t3,marginTop:1,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.4px"}}>Since {HALL_OF_FAME[0]?.year.split(" ")[0]} · {HALL_OF_FAME.length} tournaments · {hofR.length} legends</div>
+              </div>
+              <div style={{background:th.warnBg,border:"1px solid "+th.warn+"40",borderRadius:7,padding:"4px 9px",textAlign:"center",flexShrink:0}}>
+                <div style={{fontSize:7,fontWeight:800,color:th.warn,textTransform:"uppercase",letterSpacing:"0.5px"}}>Defending</div>
+                <div style={{fontSize:11,fontWeight:800,color:th.warn}}>{defending}</div>
               </div>
             </div>
-          );
-        })()}
+
+            {/* ① Medal Tally */}
+            <div style={{padding:"10px 12px 6px",borderBottom:"1px solid "+th.brd}}>
+              <div style={{fontSize:8,fontWeight:800,color:th.t3,textTransform:"uppercase",letterSpacing:"0.6px",marginBottom:8}}>All-time medal tally</div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 22px 22px 22px 80px",gap:4,alignItems:"center",marginBottom:5,paddingBottom:4,borderBottom:"1px solid "+th.sep}}>
+                {["Legend","🥇","🥈","🥉","Podiums"].map((h,i)=>(
+                  <div key={h} style={{fontSize:8,color:th.t3,fontWeight:700,textAlign:i===0?"left":"center"}}>{h}</div>
+                ))}
+              </div>
+              {hofR.map((p,i)=>{
+                const pct=Math.max(6,Math.round((p.tot/maxTot)*100));
+                const barColor=i===0?th.warn:i===1?"rgba(156,163,175,0.8)":i===2?"rgba(205,127,50,0.8)":th.accent+"80";
+                const nameColor=i===0?th.warn:p.g===0?"#F87171":th.t1;
+                return(
+                  <div key={p.name} style={{display:"grid",gridTemplateColumns:"1fr 22px 22px 22px 80px",gap:4,alignItems:"center",padding:"5px 0",borderBottom:i<hofR.length-1?"1px solid "+th.sep+"50":"none"}}>
+                    <div style={{display:"flex",alignItems:"center",gap:4}}>
+                      {i===0&&<span style={{fontSize:9}}>👑</span>}
+                      {p.g===0&&p.tot>0&&<span style={{fontSize:9}}>💔</span>}
+                      <span style={{fontSize:11,fontWeight:i<3?700:500,color:nameColor,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{p.name}</span>
+                    </div>
+                    <div style={{fontSize:12,fontWeight:800,color:th.warn,textAlign:"center"}}>{p.g||"–"}</div>
+                    <div style={{fontSize:11,fontWeight:600,color:"#9CA3AF",textAlign:"center"}}>{p.s||"–"}</div>
+                    <div style={{fontSize:11,color:"#CD7F32",textAlign:"center"}}>{p.b||"–"}</div>
+                    <div>
+                      <div style={{height:5,background:th.card2,borderRadius:3,overflow:"hidden",marginBottom:2}}>
+                        <div style={{height:"100%",width:pct+"%",background:barColor,borderRadius:3,transition:"width 0.4s"}}/>
+                      </div>
+                      <div style={{fontSize:8,color:th.t3}}>{p.tot} podium{p.tot!==1?"s":""}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* ② Insight Cards */}
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"1px",borderBottom:"1px solid "+th.brd,background:th.brd}}>
+              {cards.map(({icon,label,name,desc})=>(
+                <div key={label} style={{background:th.card,padding:"10px 11px"}}>
+                  <div style={{display:"flex",alignItems:"center",gap:5,marginBottom:5}}>
+                    <span style={{fontSize:15,lineHeight:1}}>{icon}</span>
+                    <span style={{fontSize:8,fontWeight:800,color:th.t3,textTransform:"uppercase",letterSpacing:"0.4px"}}>{label}</span>
+                  </div>
+                  <div style={{fontSize:12,fontWeight:800,color:th.t1,marginBottom:2}}>{name}</div>
+                  <div style={{fontSize:9,color:th.t3,lineHeight:1.4}}>{desc}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* ③ Tournament Timeline — most recent first */}
+            <div style={{padding:"8px 0 0"}}>
+              <div style={{padding:"0 14px 6px"}}>
+                <span style={{fontSize:8,fontWeight:800,color:th.t3,textTransform:"uppercase",letterSpacing:"0.6px"}}>Tournament history</span>
+              </div>
+              {/* IPL 2026 — in progress (always shown at top of timeline) */}
+              <div style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px",borderTop:"1px solid "+th.sep,background:"rgba(99,102,241,0.04)"}}>
+                <div style={{width:68,flexShrink:0}}>
+                  <div style={{fontSize:9,fontWeight:800,color:th.accent,textTransform:"uppercase",letterSpacing:"0.3px"}}>2026 IPL</div>
+                </div>
+                <div style={{flex:1}}>
+                  <span style={{fontSize:10,color:th.accent,fontWeight:600}}>🏏 Season in progress…</span>
+                </div>
+                <div style={{fontSize:7,fontWeight:800,color:th.accent,background:"rgba(99,102,241,0.12)",border:"1px solid rgba(99,102,241,0.3)",borderRadius:4,padding:"2px 5px",flexShrink:0}}>LIVE</div>
+              </div>
+              {[...HALL_OF_FAME].reverse().map((h,i)=>{
+                const isLatest=i===0;
+                const isB2b=b2b.includes(h.winner)&&(()=>{const idx=HALL_OF_FAME.indexOf(HALL_OF_FAME.find(f=>f.year===h.year));return idx>0&&HALL_OF_FAME[idx-1].winner===h.winner;})();
+                return(
+                  <div key={h.year} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 14px",borderTop:"1px solid "+th.sep,background:isLatest?th.warnBg:"transparent"}}>
+                    <div style={{width:68,flexShrink:0}}>
+                      <div style={{fontSize:9,fontWeight:800,color:isLatest?th.warn:th.t3,textTransform:"uppercase",letterSpacing:"0.3px"}}>{h.year}</div>
+                      {isLatest&&<div style={{fontSize:7,fontWeight:700,color:th.warn,opacity:0.7}}>LATEST</div>}
+                    </div>
+                    <div style={{flex:1,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+                      <span style={{fontSize:11,fontWeight:800,color:th.warn}}>🥇 {h.winner}</span>
+                      {h.runnerUp&&<span style={{fontSize:10,color:"#9CA3AF"}}>🥈 {h.runnerUp}</span>}
+                      {h.third&&<span style={{fontSize:10,color:"#CD7F32"}}>🥉 {h.third}</span>}
+                    </div>
+                    {isB2b&&<div style={{fontSize:7,fontWeight:800,color:"#00FF87",background:"rgba(0,255,135,0.1)",border:"1px solid rgba(0,255,135,0.25)",borderRadius:4,padding:"2px 5px",flexShrink:0}}>B2B</div>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -4195,6 +4856,93 @@ For playerMatchups: ${matchupHint} For each matchup search their IPL 2025 season
                   <span style={{fontSize:11,fontWeight:600,color:th.accent}}>Total requests</span>
                   <span style={{fontSize:15,fontWeight:900,color:th.accent}}>{apiMetrics.total}</span>
                 </div>
+                {apiMetrics.providers&&(()=>{
+                  const CB_MONTHLY_USD=10, CB_MONTHLY_QUOTA=20000;
+                  const CA_MONTHLY_USD=5,  CA_DAILY_QUOTA=1000;
+                  const cbDay=apiMetrics.providers.cb||0;
+                  const caDay=apiMetrics.providers.cricapi||0;
+                  const cbFail=apiMetrics.providers.cb_fail||0;
+                  const dbHits=apiMetrics.providers.db||0;
+                  const stubHits=apiMetrics.providers.stub||0;
+                  const cbMonth=apiMetrics.providersMonth?.cb||0;
+                  const caMonth=apiMetrics.providersMonth?.cricapi||0;
+                  const cbPct=Math.min(100,Math.round(cbMonth*100/CB_MONTHLY_QUOTA));
+                  const caPct=Math.min(100,Math.round(caDay*100/CA_DAILY_QUOTA));
+                  const Bar=({pct,color})=>(
+                    <div style={{height:6,background:th.sep,borderRadius:3,overflow:"hidden",marginTop:3}}>
+                      <div style={{width:pct+"%",height:"100%",background:color,transition:"width .4s"}}/>
+                    </div>
+                  );
+                  return(
+                    <div style={{marginTop:10,padding:"10px 11px",background:th.card2,borderRadius:8,border:"1px solid "+th.sep}}>
+                      <div style={{fontSize:10,fontWeight:700,color:th.t2,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:8}}>
+                        Score Provider Cost & Quota
+                      </div>
+
+                      {/* Cricbuzz row — monthly quota (20K/mo plan) */}
+                      <div style={{marginBottom:10}}>
+                        <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline"}}>
+                          <span style={{fontSize:12,fontWeight:700,color:th.success}}>Cricbuzz <span style={{fontSize:9,color:th.t3,fontWeight:500}}>· primary</span></span>
+                          <span style={{fontSize:11,color:th.t1,fontWeight:700}}>${CB_MONTHLY_USD.toFixed(2)}/mo flat</span>
+                        </div>
+                        <Bar pct={cbPct} color={cbPct>85?"#F87171":cbPct>60?th.warn:th.success}/>
+                        <div style={{display:"flex",justifyContent:"space-between",marginTop:3,fontSize:10,color:th.t2}}>
+                          <span>{cbMonth.toLocaleString()} / {CB_MONTHLY_QUOTA.toLocaleString()} this month ({cbPct}%)</span>
+                          <span>{cbDay} today</span>
+                        </div>
+                      </div>
+
+                      {/* CricAPI row — daily quota (1000/day plan) */}
+                      <div style={{marginBottom:cbFail||dbHits||stubHits?10:0}}>
+                        <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline"}}>
+                          <span style={{fontSize:12,fontWeight:700,color:th.warn}}>CricAPI <span style={{fontSize:9,color:th.t3,fontWeight:500}}>· fallback</span></span>
+                          <span style={{fontSize:11,color:th.t1,fontWeight:700}}>${CA_MONTHLY_USD.toFixed(2)}/mo flat</span>
+                        </div>
+                        <Bar pct={caPct} color={caPct>85?"#F87171":caPct>60?th.warn:th.success}/>
+                        <div style={{display:"flex",justifyContent:"space-between",marginTop:3,fontSize:10,color:th.t2}}>
+                          <span>{caDay} / {CA_DAILY_QUOTA.toLocaleString()} today ({caPct}%)</span>
+                          <span>{caMonth.toLocaleString()} this month</span>
+                        </div>
+                      </div>
+
+                      {/* Health flags */}
+                      {(cbFail>0||dbHits>0||stubHits>0)&&(
+                        <div style={{display:"flex",flexWrap:"wrap",gap:6,marginTop:6,paddingTop:8,borderTop:"1px solid "+th.sep}}>
+                          {cbFail>0&&<span style={{fontSize:10,padding:"3px 7px",background:"#F8717120",color:"#F87171",borderRadius:4,fontWeight:700}}>⚠ CB failed {cbFail}× today</span>}
+                          {dbHits>0&&<span style={{fontSize:10,padding:"3px 7px",background:th.t3+"20",color:th.t2,borderRadius:4}}>DB snapshot {dbHits}× (free)</span>}
+                          {stubHits>0&&<span style={{fontSize:10,padding:"3px 7px",background:th.t3+"20",color:th.t2,borderRadius:4}}>Off-hours stub {stubHits}× (free)</span>}
+                        </div>
+                      )}
+
+                      {/* Per-match breakdown */}
+                      {apiMetrics.perMatch&&apiMetrics.perMatch.length>0&&(
+                        <div style={{marginTop:10,paddingTop:9,borderTop:"1px solid "+th.sep}}>
+                          <div style={{fontSize:10,fontWeight:700,color:th.t2,marginBottom:5,textTransform:"uppercase",letterSpacing:"0.5px"}}>Per-match calls today</div>
+                          {apiMetrics.perMatch.slice(0,5).map(m=>(
+                            <div key={m.matchId} style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:11,padding:"3px 0"}}>
+                              <span style={{color:th.t1,fontWeight:600,maxWidth:"60%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{m.matchName}</span>
+                              <span style={{color:th.t2,fontFamily:"monospace",fontSize:10}}>
+                                <span style={{color:th.success}}>CB {m.cb}</span>
+                                {m.cricapi>0&&<span style={{color:th.warn,marginLeft:5}}>CA {m.cricapi}</span>}
+                                {m.cb_fail>0&&<span style={{color:"#F87171",marginLeft:5}}>FAIL {m.cb_fail}</span>}
+                                <span style={{color:th.t1,marginLeft:7,fontWeight:700}}>= {m.total}</span>
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div style={{marginTop:9,paddingTop:8,borderTop:"1px solid "+th.sep,display:"flex",justifyContent:"space-between",fontSize:10}}>
+                        <span style={{color:th.t3}}>Fixed combined cost</span>
+                        <span style={{color:th.t1,fontWeight:800}}>${(CB_MONTHLY_USD+CA_MONTHLY_USD).toFixed(2)}/mo</span>
+                      </div>
+                      <div style={{marginTop:8,padding:"6px 8px",background:th.bg,borderRadius:6,fontSize:9,color:th.t3,lineHeight:1.4}}>
+                        Both providers are flat-fee plans — staying under quota = no overage.
+                        Agent (build) costs aren't visible here; check your Replit billing dashboard for those.
+                      </div>
+                    </div>
+                  );
+                })()}
                 <div style={{marginTop:5,fontSize:9,color:th.t3,textAlign:"right"}}>
                   Tracking since {new Date(apiMetrics.since).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:true})} IST
                 </div>
@@ -4222,6 +4970,80 @@ For playerMatchups: ${matchupHint} For each matchup search their IPL 2025 season
           border:"1px solid "+(intelMsg.startsWith("✓")?th.success+"30":"rgba(248,113,113,0.2)"),
           borderRadius:8,fontSize:11,color:intelMsg.startsWith("✓")?th.success:"#F87171",fontWeight:600,textAlign:"center"}}>{intelMsg}</div>}
 
+        {/* Admin: Refresh stale (mid-match) raw scorecards from CricAPI */}
+        <div style={{margin:"8px 14px 0",padding:"10px 13px",background:th.card2,borderRadius:10,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
+          <div>
+            <div style={{fontSize:11,fontWeight:700,color:th.t1}}>Refresh Stale Scorecards</div>
+            <div style={{fontSize:9,color:th.t3,marginTop:2}}>Re-fetches any mid-match snapshots and overwrites with final data</div>
+          </div>
+          <button onClick={async()=>{
+            if(refreshLoading)return;
+            setRefreshLoading(true);setRefreshMsg("");
+            try{
+              const r=await fetch("/api/admin/refresh-stale-scorecards",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include"});
+              const d=await r.json();
+              if(!r.ok)throw new Error(d.error||"Failed");
+              setRefreshMsg("✓ updated "+d.updated+" · skipped "+d.skipped+(d.errors?.length?" · ⚠ "+d.errors.join(", "):""));
+            }catch(e){setRefreshMsg("✗ "+(e.message||"error"));}
+            setRefreshLoading(false);
+            setTimeout(()=>setRefreshMsg(""),8000);
+          }} disabled={refreshLoading} style={{background:refreshLoading?"#374151":"rgba(16,185,129,0.09)",border:"1px solid "+(refreshLoading?"#374151":"rgba(16,185,129,0.35)"),borderRadius:8,padding:"6px 12px",color:refreshLoading?th.t3:"#10B981",fontSize:11,cursor:refreshLoading?"default":"pointer",fontWeight:700,flexShrink:0}}>
+            {refreshLoading?"⏳ Fetching...":"🔄 Refresh"}
+          </button>
+        </div>
+        {refreshMsg&&<div style={{margin:"4px 14px 0",padding:"6px 12px",background:refreshMsg.startsWith("✓")?"rgba(16,185,129,0.07)":"rgba(248,113,113,0.07)",border:"1px solid "+(refreshMsg.startsWith("✓")?"rgba(16,185,129,0.3)":"rgba(248,113,113,0.25)"),borderRadius:8,fontSize:10,color:refreshMsg.startsWith("✓")?"#10B981":"#F87171",fontWeight:600}}>{refreshMsg}</div>}
+
+        {/* Admin: Fetch & cache any match by CricAPI matchId */}
+        <div style={{margin:"8px 14px 0",padding:"10px 13px",background:th.card2,borderRadius:10,border:"1px solid "+th.brd}}>
+          <div style={{fontSize:11,fontWeight:700,color:th.t1,marginBottom:4}}>Cache Scorecard by Match ID</div>
+          <div style={{fontSize:9,color:th.t3,marginBottom:8}}>For matches with no league — paste the CricAPI UUID to fetch & store</div>
+          <div style={{display:"flex",gap:6}}>
+            <input value={fetchIdInput} onChange={e=>setFetchIdInput(e.target.value)}
+              placeholder="e.g. 823d67eb-102e-4b60-93a0-1911a150d626"
+              style={{flex:1,background:th.inp,border:"1px solid "+th.inpBrd,borderRadius:7,padding:"5px 9px",fontSize:10,color:th.t1,outline:"none",fontFamily:"monospace"}}/>
+            <button onClick={async()=>{
+              if(fetchIdLoading||!fetchIdInput.trim())return;
+              setFetchIdLoading(true);setFetchIdMsg("");
+              try{
+                const r=await fetch("/api/admin/store-scorecard",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({matchId:fetchIdInput.trim()}),credentials:"include"});
+                const d=await r.json();
+                if(!r.ok)throw new Error(d.error||"Failed");
+                setFetchIdMsg("✓ "+d.matchName+" · "+d.players+" players · "+(d.isComplete?"Complete":"Live"));
+                setFetchIdInput("");
+              }catch(e){setFetchIdMsg("✗ "+(e.message||"error"));}
+              setFetchIdLoading(false);
+              setTimeout(()=>setFetchIdMsg(""),10000);
+            }} disabled={fetchIdLoading||!fetchIdInput.trim()} style={{background:fetchIdLoading?"#374151":"rgba(251,191,36,0.1)",border:"1px solid "+(fetchIdLoading?"#374151":"rgba(251,191,36,0.35)"),borderRadius:7,padding:"5px 11px",color:fetchIdLoading?th.t3:"#FBBF24",fontSize:11,cursor:fetchIdLoading||!fetchIdInput.trim()?"default":"pointer",fontWeight:700,flexShrink:0}}>
+              {fetchIdLoading?"⏳":"📥 Cache"}
+            </button>
+          </div>
+          {fetchIdMsg&&<div style={{marginTop:6,fontSize:10,fontWeight:600,color:fetchIdMsg.startsWith("✓")?"#10B981":"#F87171"}}>{fetchIdMsg}</div>}
+        </div>
+
+        {/* Admin: Backfill player face images for ALL leagues */}
+        <div style={{margin:"8px 14px 0",padding:"10px 13px",background:th.card2,borderRadius:10,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
+          <div>
+            <div style={{fontSize:11,fontWeight:700,color:th.t1}}>Player Face Images</div>
+            <div style={{fontSize:9,color:th.t3,marginTop:2}}>One-shot lookup of every selected player across all leagues. Stored in DB forever.</div>
+          </div>
+          <button onClick={async()=>{
+            if(faceLoading)return;
+            setFaceLoading(true);setFaceMsg("");
+            try{
+              const r=await fetch("/api/face-map/backfill",{method:"POST",credentials:"include"});
+              const d=await r.json();
+              if(!r.ok)throw new Error(d.error||"Failed");
+              setFaceMsg("✓ scanned "+d.scanned+" · added "+d.added+" · skipped "+d.skipped+(d.failed?" · ⚠ "+d.failed+" not found":"")+" · total "+d.total);
+              refreshFaceMap();
+            }catch(e){setFaceMsg("✗ "+(e.message||"error"));}
+            setFaceLoading(false);
+            setTimeout(()=>setFaceMsg(""),10000);
+          }} disabled={faceLoading} style={{background:faceLoading?"#374151":"rgba(236,72,153,0.12)",border:"1px solid "+(faceLoading?"#374151":"rgba(236,72,153,0.4)"),borderRadius:8,padding:"6px 12px",color:faceLoading?th.t3:"#EC4899",fontSize:11,cursor:faceLoading?"default":"pointer",fontWeight:700,flexShrink:0}}>
+            {faceLoading?"⏳ Looking up...":"📸 Backfill Faces"}
+          </button>
+        </div>
+        {faceMsg&&<div style={{margin:"4px 14px 0",padding:"6px 12px",background:faceMsg.startsWith("✓")?th.successBg:"rgba(248,113,113,0.07)",border:"1px solid "+(faceMsg.startsWith("✓")?th.success+"30":"rgba(248,113,113,0.25)"),borderRadius:8,fontSize:10,color:faceMsg.startsWith("✓")?th.success:"#F87171",fontWeight:600}}>{faceMsg}</div>}
+
         {/* Admin: Backfill season player pts from all IPL 2026 scorecards */}
         <div style={{margin:"8px 14px 0",padding:"10px 13px",background:th.card2,borderRadius:10,border:"1px solid "+th.brd,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
           <div>
@@ -4238,7 +5060,7 @@ For playerMatchups: ${matchupHint} For each matchup search their IPL 2025 season
               // Reload the pts into state
               const spr=await fetch("/api/season-player-pts");
               if(spr.ok){const spd=await spr.json();if(spd?.totals)setSeasonPlayerPts(spd.totals);}
-              setBackfillMsg("✓ "+d.players+" players · "+d.matchesProcessed+" matches");
+              setBackfillMsg("✓ "+d.players+" players · "+d.matchesProcessed+" matches"+(d.staleRefreshed>0?" · "+d.staleRefreshed+" scorecard"+(d.staleRefreshed>1?"s":"")+" refreshed":""));
             }catch(e){setBackfillMsg("✗ "+(e.message||"error"));}
             setBackfillLoading(false);
             setTimeout(()=>setBackfillMsg(""),6000);
@@ -4408,6 +5230,105 @@ For playerMatchups: ${matchupHint} For each matchup search their IPL 2025 season
           </div>
         </div>
 
+        {/* ── Cricbuzz Roster Check (pre-match new signings) ── */}
+        <div style={{margin:"12px 14px 0",borderRadius:12,border:"1px solid "+th.brd,overflow:"hidden"}}>
+          <div style={{background:th.card2,padding:"8px 12px",borderBottom:"1px solid "+th.sep,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+            <div style={{display:"flex",alignItems:"center",gap:6}}>
+              <span style={{fontSize:13}}>📋</span>
+              <span style={{fontSize:10,fontWeight:700,color:th.t2,textTransform:"uppercase",letterSpacing:"0.5px"}}>Cricbuzz Roster Check</span>
+            </div>
+            <button onClick={async()=>{
+              setCbRosterLoading(true);
+              try{
+                const r=await fetch("/api/cricapi/cbroster");
+                if(!r.ok)throw new Error("Server error "+r.status);
+                const data=await r.json();
+                // Diff each team — case+punctuation insensitive. CB players are
+                // {name, role} objects so missing[] preserves both fields.
+                const norm=s=>(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+                const perTeam={};
+                let totalMissing=0,totalCb=0;
+                for(const team of Object.keys(SQUADS)){
+                  const ours=new Set((SQUADS[team]||[]).map(p=>norm(p.n)));
+                  const cb=(data.teams?.[team]?.players)||[];
+                  const missing=cb.filter(p=>!ours.has(norm(p?.name||"")));
+                  perTeam[team]={missing,cbCount:cb.length,error:data.teams?.[team]?.error};
+                  totalMissing+=missing.length;
+                  totalCb+=cb.length;
+                }
+                setCbRosterData({perTeam,totalMissing,totalCb,fetchedAt:data.fetchedAt});
+              }catch(e){setCbRosterData({error:e.message});}
+              setCbRosterLoading(false);
+            }} disabled={cbRosterLoading}
+              style={{background:cbRosterLoading?"#374151":"rgba(34,197,94,0.12)",border:"1px solid "+(cbRosterLoading?"#374151":"rgba(34,197,94,0.3)"),
+                borderRadius:7,padding:"4px 10px",color:cbRosterLoading?th.t3:"#4ADE80",fontSize:11,cursor:cbRosterLoading?"default":"pointer",fontWeight:700}}>
+              {cbRosterLoading?"⏳ Fetching…":"🔄 Refresh"}
+            </button>
+          </div>
+          <div style={{padding:"10px 12px",background:th.card}}>
+            {!cbRosterData&&<div style={{fontSize:11,color:th.t3}}>Pulls each team's full season squad from Cricbuzz and shows players we don't have yet (e.g. mid-season signings like injury replacements). Costs ~10 CB calls per click.</div>}
+            {cbRosterData?.error&&<div style={{fontSize:11,color:"#F87171"}}>Error: {cbRosterData.error}</div>}
+            {cbRosterData&&!cbRosterData.error&&<>
+              <div style={{fontSize:11,color:th.t2,marginBottom:8}}>
+                <span style={{color:th.t1,fontWeight:700}}>{cbRosterData.totalCb}</span> players in CB rosters · 
+                <span style={{color:cbRosterData.totalMissing>0?"#F87171":th.success,fontWeight:700}}> {cbRosterData.totalMissing}</span> not in our SQUADS
+              </div>
+              {cbRosterData.totalMissing===0&&<div style={{fontSize:11,color:th.success,fontWeight:600}}>✓ All Cricbuzz roster names present in SQUADS</div>}
+              {cbRosterData.totalMissing>0&&Object.entries(cbRosterData.perTeam).filter(([,d])=>d.missing.length>0).map(([team,d])=>(
+                <div key={team} style={{marginBottom:8}}>
+                  <div style={{fontSize:10,color:"#F87171",fontWeight:700,marginBottom:4}}>{team} — {d.missing.length} missing (CB has {d.cbCount}):</div>
+                  {d.missing.map(p=>(
+                    <div key={p.name} style={{padding:"4px 8px",marginBottom:3,
+                      background:"rgba(248,113,113,0.07)",border:"1px solid rgba(248,113,113,0.15)",borderRadius:6,fontSize:11,color:th.t1,fontWeight:600,display:"flex",alignItems:"center",gap:6}}>
+                      <span>{p.name}</span>
+                      <span style={{fontSize:9,fontWeight:700,padding:"1px 6px",borderRadius:4,background:RC[p.role]||RC.AR,color:"#fff"}}>{p.role}</span>
+                      {p.source==="scorecard"&&<span style={{fontSize:9,color:th.t3,fontWeight:500}}>(from scorecard)</span>}
+                    </div>
+                  ))}
+                </div>
+              ))}
+              {Object.entries(cbRosterData.perTeam).filter(([,d])=>d.error).map(([team,d])=>(
+                <div key={team} style={{fontSize:10,color:th.warn,marginTop:4}}>{team}: {d.error}</div>
+              ))}
+              {cbRosterData.totalMissing>0&&<div style={{marginTop:10,paddingTop:10,borderTop:"1px solid "+th.sep,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}>
+                <div style={{fontSize:10,color:th.t3,flex:"1 1 180px"}}>Pulls role from Cricbuzz; saves to database. Default credit 7.0 (edit later if needed).</div>
+                <button onClick={async()=>{
+                  setCbApplyLoading(true);setCbApplyResult(null);
+                  try{
+                    const additions={};
+                    const existingNames={};
+                    for(const[team,d]of Object.entries(cbRosterData.perTeam)){
+                      if(d.missing&&d.missing.length>0)additions[team]=d.missing;
+                    }
+                    for(const team of Object.keys(SQUADS)){
+                      existingNames[team]=(SQUADS[team]||[]).map(p=>p.n);
+                    }
+                    const r=await fetch("/api/cricapi/cbroster/apply",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({additions,existingNames})});
+                    if(!r.ok)throw new Error("Server error "+r.status);
+                    const data=await r.json();
+                    setCbApplyResult(data);
+                    // Re-hydrate so the new players appear immediately in the Teams tab
+                    await hydrateSquadsOverrides();
+                    setErr("Added "+(data.totalAdded||0)+" players to your squads. They're live in the Teams tab now.");
+                  }catch(e){setCbApplyResult({error:e.message});setErr("Apply failed: "+e.message);}
+                  setCbApplyLoading(false);
+                }} disabled={cbApplyLoading||cbRosterData.totalMissing===0}
+                  style={{background:cbApplyLoading||cbRosterData.totalMissing===0?"#374151":"rgba(99,102,241,0.15)",border:"1px solid "+(cbApplyLoading||cbRosterData.totalMissing===0?"#374151":"rgba(99,102,241,0.4)"),
+                    borderRadius:7,padding:"6px 12px",color:cbApplyLoading||cbRosterData.totalMissing===0?th.t3:th.accent,fontSize:11,cursor:cbApplyLoading||cbRosterData.totalMissing===0?"default":"pointer",fontWeight:700}}>
+                  {cbApplyLoading?"⏳ Applying…":"➕ Auto-Add Missing Players to Squads"}
+                </button>
+              </div>}
+              {cbApplyResult&&!cbApplyResult.error&&<div style={{marginTop:8,padding:"6px 10px",background:"rgba(45,212,191,0.10)",border:"1px solid rgba(45,212,191,0.25)",borderRadius:6,fontSize:11,color:th.success,fontWeight:600}}>
+                ✓ Added {cbApplyResult.totalAdded} player{cbApplyResult.totalAdded===1?"":"s"} to your squads. They're live in the Teams tab now.
+                {cbApplyResult.totalAdded>0&&<div style={{marginTop:4,fontSize:10,fontWeight:500,color:th.t2}}>
+                  {Object.values(cbApplyResult.added||{}).flat().map(p=>p.name+" ("+p.role+")").join(", ")}
+                </div>}
+              </div>}
+              {cbApplyResult?.error&&<div style={{marginTop:8,fontSize:11,color:"#F87171"}}>Apply error: {cbApplyResult.error}</div>}
+            </>}
+          </div>
+        </div>
+
       </div>
     );
   }
@@ -4421,7 +5342,8 @@ For playerMatchups: ${matchupHint} For each matchup search their IPL 2025 season
       {tab===1&&renderLeagueTab()}
       {tab===2&&renderStandingsTab()}
       {tab===3&&(diagMode?renderDiagPanel():renderSeasonTab())}
-      {tab===4&&loggedInUser==="ADIPOLYGON"&&renderIntelTab()}
+      {tab===4&&renderHistoryTab()}
+      {tab===5&&loggedInUser==="ADIPOLYGON"&&renderIntelTab()}
       {TAB_BAR}
     </div>
   );

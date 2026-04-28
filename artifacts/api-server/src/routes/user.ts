@@ -27,6 +27,38 @@ async function dbSet(key: string, data: unknown) {
   );
 }
 
+/* ── Match schedule (IST) — mirrored from client SC constant ────────── */
+/* Each entry: [month (0-based), day, hourIST, minuteIST], year = 2026   */
+const MATCH_SCHEDULE: Record<number, [number, number, number, number]> = {
+   1: [2,28,19,30],  2: [2,29,19,30],  3: [2,30,19,30],  4: [2,31,19,30],
+   5: [3, 1,19,30],  6: [3, 2,19,30],  7: [3, 3,19,30],  8: [3, 4,15,30],
+   9: [3, 4,19,30], 10: [3, 5,15,30], 11: [3, 5,19,30], 12: [3, 6,19,30],
+  13: [3, 7,19,30], 14: [3, 8,19,30], 15: [3, 9,19,30], 16: [3,10,19,30],
+  17: [3,11,15,30], 18: [3,11,19,30], 19: [3,12,15,30], 20: [3,12,19,30],
+  21: [3,13,19,30], 22: [3,14,19,30], 23: [3,15,19,30], 24: [3,16,19,30],
+  25: [3,17,19,30], 26: [3,18,15,30], 27: [3,18,19,30], 28: [3,19,15,30],
+  29: [3,20,19,30], 30: [3,21,19,30], 31: [3,22,19,30], 32: [3,23,19,30],
+  33: [3,24,19,30], 34: [3,25,19,30], 35: [3,26,15,30], 36: [3,26,19,30],
+  37: [3,27,19,30], 38: [3,29,15,30], 39: [3,29,19,30], 40: [3,30,19,30],
+  41: [4, 1,19,30], 42: [4, 2,19,30], 43: [4, 3,15,30], 44: [4, 4,15,30],
+  45: [4, 4,19,30], 46: [4, 5,19,30], 47: [4, 6,19,30], 48: [4, 7,19,30],
+  49: [4, 8,19,30], 50: [4, 9,19,30], 51: [4,10,15,30], 52: [4,10,19,30],
+  53: [4,12,19,30], 54: [4,13,19,30], 55: [4,14,19,30], 56: [4,15,19,30],
+  57: [4,16,19,30], 58: [4,17,15,30], 59: [4,17,19,30], 60: [4,18,19,30],
+  61: [4,20,19,30], 62: [4,21,19,30], 63: [4,22,19,30], 64: [4,23,19,30],
+  65: [4,24,15,30], 66: [4,24,19,30],
+};
+
+/* Returns the match start time in UTC milliseconds, or null if unknown */
+function matchStartUtcMs(matchNum: number): number | null {
+  const entry = MATCH_SCHEDULE[matchNum];
+  if (!entry) return null;
+  const [month, day, hh, mm] = entry;
+  // IST = UTC+5:30 → UTC = IST − 5h30m
+  const istMs = Date.UTC(2026, month, day, hh, mm, 0);
+  return istMs - (5 * 60 + 30) * 60 * 1000;
+}
+
 /* ── Team: selection per user per match ─────────────────────────────── */
 
 router.get("/user/team/:matchId", async (req, res) => {
@@ -45,6 +77,14 @@ router.post("/user/team/:matchId", async (req, res) => {
   const u = getUser(req as Parameters<typeof getUser>[0]);
   if (!u) { res.status(401).json({ error: "Not logged in" }); return; }
   try {
+    const matchNum = parseInt(req.params.matchId, 10);
+    if (!isNaN(matchNum)) {
+      const lockAt = matchStartUtcMs(matchNum);
+      if (lockAt !== null && Date.now() >= lockAt) {
+        res.status(423).json({ error: "Match has started — team is locked", locked: true });
+        return;
+      }
+    }
     await dbSet(`team:${u}:${req.params.matchId}`, req.body);
     res.json({ ok: true });
   } catch (e: unknown) {
