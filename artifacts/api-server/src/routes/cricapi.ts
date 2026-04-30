@@ -261,9 +261,17 @@ async function fetchCricbuzzMatch(t1: string, t2: string): Promise<CbMatchData |
       "X-RapidAPI-Host": "cricbuzz-cricket.p.rapidapi.com",
     };
 
-    // ── 1. Find Cricbuzz match — check recent, live, then results ───────
-    // Returns full matchInfo so we can read state/status without a second call.
+    // ── 1. Find Cricbuzz match — order matters! ─────────────────────────
+    // CRITICAL: Same two teams play each other multiple times per season. We MUST
+    // pick today's fixture, not last week's completed one. Two safeguards:
+    //   (a) Feed order: live → upcoming → recent → results. Live/upcoming
+    //       contain today's match by definition, so we find it before falling
+    //       through to /recent (which still has prior encounters).
+    //   (b) Date tiebreak: collect ALL pair-matching games from a feed, then
+    //       return the one with the latest startDate. Defends against /recent
+    //       and /results listing multiple historical encounters together.
     function findInFeed(feed: any): any | null {
+      const candidates: any[] = [];
       for (const tm of (feed.typeMatches || [])) {
         for (const sm of (tm.seriesMatches || [])) {
           const sw = sm.seriesAdWrapper;
@@ -274,24 +282,47 @@ async function fetchCricbuzzMatch(t1: string, t2: string): Promise<CbMatchData |
             const n2 = mi.team2?.teamSName || mi.team2?.teamName || "";
             if ((cbMatchesTeam(n1, t1) && cbMatchesTeam(n2, t2)) ||
                 (cbMatchesTeam(n1, t2) && cbMatchesTeam(n2, t1))) {
-              return mi;
+              candidates.push(mi);
             }
           }
         }
       }
-      return null;
+      if (candidates.length === 0) return null;
+      // Pick the most recent (largest startDate / matchStartTimestamp)
+      candidates.sort((a, b) => {
+        const da = Number(a.startDate || a.matchStartTimestamp || 0);
+        const db = Number(b.startDate || b.matchStartTimestamp || 0);
+        return db - da;
+      });
+      return candidates[0];
     }
 
-    const recentRes = await fetch(`${CB_BASE}/matches/v1/recent`, { headers: hdrs });
-    if (!recentRes.ok) {
-      console.log(`[CB] recent HTTP ${recentRes.status}`);
-      return await fromDb();  // 429 / network → use DB snapshot
+    // Live first — only in-progress matches are here, so no date ambiguity.
+    let mi: any = null;
+    const liveRes = await fetch(`${CB_BASE}/matches/v1/live`, { headers: hdrs });
+    if (liveRes.ok) {
+      const txt = await liveRes.text();
+      if (txt) { try { mi = findInFeed(JSON.parse(txt)); } catch {} }
     }
-    let mi: any = findInFeed(await recentRes.json());
 
+    // Upcoming — picks up today's pre-toss / post-toss-pre-first-ball match.
+    // Without this, /recent returns last week's same-pair completed game.
     if (!mi) {
-      const liveRes = await fetch(`${CB_BASE}/matches/v1/live`, { headers: hdrs });
-      if (liveRes.ok) mi = findInFeed(await liveRes.json());
+      const upRes = await fetch(`${CB_BASE}/matches/v1/upcoming`, { headers: hdrs });
+      if (upRes.ok) {
+        const txt = await upRes.text();
+        if (txt) { try { mi = findInFeed(JSON.parse(txt)); } catch {} }
+      }
+    }
+
+    // Recent — only fall here for just-finished matches (today's after stumps).
+    if (!mi) {
+      const recentRes = await fetch(`${CB_BASE}/matches/v1/recent`, { headers: hdrs });
+      if (!recentRes.ok) {
+        console.log(`[CB] recent HTTP ${recentRes.status}`);
+        return await fromDb();  // 429 / network → use DB snapshot
+      }
+      mi = findInFeed(await recentRes.json());
     }
 
     // After a match ends, Cricbuzz drops it from /recent and /live within hours
@@ -1103,10 +1134,18 @@ router.get("/cricapi/matchinfo", async (req, res) => {
                 if (!r.ok) return [];
                 trackProvider("cb", { matchId: `xi-${cbMid}-${tid}`, matchName: `xi ${cbMid} team ${tid}` });
                 const j: any = await r.json();
-                const xiSection = j.player?.[0]?.player || [];
-                return xiSection
-                  .filter((p: any) => p && p.name && !p.isheader)
-                  .map((p: any) => ({ id: String(p.id || ""), name: p.name }));
+                // Search ALL sections — don't assume index 0 is the XI.
+                // Cricbuzz sometimes puts a header/info section first.
+                // Find the first section with 8+ real players.
+                const allSections: any[] = j.player || [];
+                for (const section of allSections) {
+                  const candidates = (section.player || [])
+                    .filter((p: any) => p && p.name && !p.isheader);
+                  if (candidates.length >= 8) {
+                    return candidates.map((p: any) => ({ id: String(p.id || ""), name: p.name }));
+                  }
+                }
+                return [];
               } catch { return []; }
             };
             const [a, b] = await Promise.all([fetchTeamXI(cbT1Id), fetchTeamXI(cbT2Id)]);
@@ -1116,7 +1155,8 @@ router.get("/cricapi/matchinfo", async (req, res) => {
             }
           }
 
-          if (t1Players.length === 11 && t2Players.length === 11) {
+          // Accept partial XI (8+) — Impact Sub announcements can delay the 11th player
+          if (t1Players.length >= 8 && t2Players.length >= 8) {
             players[t1] = t1Players;
             players[t2] = t2Players;
             xiFromCricbuzz = true;
@@ -1143,6 +1183,10 @@ router.get("/cricapi/matchinfo", async (req, res) => {
       } catch {}
     }
 
+    const debug = Object.keys(players).length === 0
+      ? (!RAPID_KEY ? "No RapidAPI key — Cricbuzz fallback disabled" : !matchId ? "Match not found in live feeds yet" : "XI not announced yet")
+      : "";
+
     return res.json({
       name: d.name || "",
       tossWinner, tossChoice,
@@ -1151,6 +1195,7 @@ router.get("/cricapi/matchinfo", async (req, res) => {
       xiFromCricbuzz,
       xiSource,
       matchId,
+      debug,
     });
   } catch (e: any) {
     return res.status(500).json({ error: e.message });

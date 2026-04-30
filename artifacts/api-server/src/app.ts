@@ -446,6 +446,56 @@ async function fixFinalptsPUB020AndSeason(pool: pg.Pool): Promise<void> {
   }
 }
 
+// ── One-shot startup: clean stale "previous-encounter" score data ────────────
+// Bug: fetchCricbuzzMatch used to check /recent before /upcoming, so when
+// today's RCB vs GT (mid 151965) hadn't started, the matcher grabbed last
+// week's same-pair encounter (mid 151889, "RCB won by 5 wkts") and persisted
+// its full scorecard into score:PUB040. This wipes that stale snapshot once
+// (subsequent fetches hit the corrected fetchCricbuzzMatch and store fresh data).
+// Idempotent: tracked via a marker key so it only runs once per deploy target.
+async function clearStaleScorePUB040(pool: pg.Pool): Promise<void> {
+  try {
+    const markerKey = "migration:clearStaleScorePUB040_v1";
+    const marker = await pool.query("SELECT 1 FROM ipl_store WHERE key = $1", [markerKey]);
+    if (marker.rows.length) return; // already ran
+
+    // Only act if score:PUB040 actually points at the stale prior-encounter mid.
+    const stale = await pool.query(
+      "SELECT data->>'matchId' AS mid FROM ipl_store WHERE key = 'score:PUB040'"
+    );
+    const staleMid = stale.rows[0]?.mid;
+    if (staleMid && staleMid !== "151965") {
+      await pool.query("DELETE FROM ipl_store WHERE key = 'score:PUB040'");
+      logger.info({ staleMid }, "[startup] Cleared stale score:PUB040 (prior-encounter data)");
+    }
+
+    // Also clear the team-pair CB cache so fresh fetch resolves today's match.
+    await pool.query("DELETE FROM ipl_store WHERE key = 'cb_scorecard:GT:RCB'");
+
+    // Reset team.points in league:PUB040 to 0 so the leaderboard starts clean.
+    await pool.query(`
+      UPDATE ipl_store
+      SET data = jsonb_set(
+        data, '{teams}',
+        (SELECT jsonb_agg(
+          CASE WHEN team ? 'points' THEN jsonb_set(team, '{points}', '0'::jsonb) ELSE team END
+        ) FROM jsonb_array_elements(data->'teams') AS team)
+      )
+      WHERE key = 'league:PUB040'
+        AND jsonb_typeof(data->'teams') = 'array'
+    `);
+
+    // Mark migration done.
+    await pool.query(
+      "INSERT INTO ipl_store (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO NOTHING",
+      [markerKey, JSON.stringify({ ranAt: new Date().toISOString() })]
+    );
+    logger.info("[startup] clearStaleScorePUB040 complete");
+  } catch (e: any) {
+    logger.error({ err: e.message }, "[startup] clearStaleScorePUB040 failed");
+  }
+}
+
 const PgSession = connectPg(session);
 
 const sessionPool = new pg.Pool({
@@ -517,5 +567,5 @@ app.use("/api", (req: Request, _res: Response, next: NextFunction) => {
 
 app.use("/api", router);
 
-export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason };
+export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040 };
 export default app;

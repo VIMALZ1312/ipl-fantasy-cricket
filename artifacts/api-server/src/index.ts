@@ -1,4 +1,4 @@
-import app, { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason } from "./app";
+import app, { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040 } from "./app";
 import { logger } from "./lib/logger";
 import { runBackup } from "./routes/backup";
 
@@ -32,6 +32,8 @@ app.listen(port, (err) => {
     .then(() => recomputePub020Points(sessionPool))
     .then(() => fixFinalptsPUB020AndSeason(sessionPool))
     .catch(() => {});
+  // ── One-time: clear PUB040 score data that was poisoned by prior-encounter bug ──
+  clearStaleScorePUB040(sessionPool).catch(() => {});
 
   // ── Daily backfill: rebuild season_player_pts at 8am IST (2:30am UTC) ──────
   // Reads only from DB cache (raw_scorecard:* keys) — no CricAPI calls during cron.
