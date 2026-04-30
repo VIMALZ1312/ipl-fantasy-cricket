@@ -577,14 +577,13 @@ function getMatchPrize(rank,playerCount){
 }
 function computeSeasonStats(stats){
   // Derive aggregate fields for each player from their match history
-  const knownMatchIds=Object.keys(stats.knownMatches||{}).map(Number);
-  const totalMatchCount=knownMatchIds.length;
   const players={};
   for(const[name,p]of Object.entries(stats.players||{})){
     const matches=p.matches||{};
     let total=0,wins=0,top3=0,zeros=0,played=0,winAmount=0;
     // Track per-match net profit in chronological order so we can compute
-    // season-average and last-10 average to surface form trends in the standings.
+    // last-10 form trend (always per-played-match — form metric isn't affected
+    // by missed-match penalties).
     const matchProfits=[];
     const sortedMids=Object.keys(matches).map(k=>parseInt(k,10)).filter(k=>!isNaN(k)).sort((a,b)=>a-b);
     for(const midNum of sortedMids){
@@ -599,15 +598,22 @@ function computeSeasonStats(stats){
       winAmount+=mp;
       matchProfits.push(mp-ENTRY_FEE);
     }
-    const misses=totalMatchCount-played;
-    const entryFee=played*ENTRY_FEE;
-    const profit=winAmount-entryFee;
-    const seasonAvg=played>0?profit/played:0;
     const recent=matchProfits.slice(-10);
     const recent10Avg=recent.length>0?recent.reduce((a,b)=>a+b,0)/recent.length:0;
-    players[name]={matches,total,wins,top3,zeros,played,misses,winAmount,entryFee,profit,seasonAvg,recent10Avg,recent10Count:recent.length,teamName:p.teamName};
+    players[name]={matches,total,wins,top3,zeros,played,winAmount,recent10Avg,recent10Count:recent.length,teamName:p.teamName};
   }
-  return{...stats,players,totalMatchCount};
+  // Settled-matches = the most matches anyone in the league has played.
+  // Entry fee is charged for ALL settled matches — missed matches still incur
+  // the ₹10 fee so players are penalized for not joining.
+  const settledMatches=Object.values(players).reduce((mx,p)=>Math.max(mx,p.played),0);
+  for(const name of Object.keys(players)){
+    const p=players[name];
+    p.misses=settledMatches-p.played;
+    p.entryFee=settledMatches*ENTRY_FEE;
+    p.profit=p.winAmount-p.entryFee;
+    p.seasonAvg=settledMatches>0?p.profit/settledMatches:0;
+  }
+  return{...stats,players,totalMatchCount:settledMatches};
 }
 
 const LR={};
@@ -4614,6 +4620,15 @@ export default function App(){
         const ids=await ST.listMatchIds();
         if(ids.length)setSavedIds(ids);
         ST.migrateLocal().catch(()=>{});
+        // Load shared season stats — boot() bailed early before login, so this
+        // is the first chance to fetch them. Without this, the Season tab is
+        // empty until the user manually refreshes.
+        try{
+          const rawStats=await loadSeasonStats();
+          setSeasonStats(computeSeasonStats(rawStats));
+          const spr=await fetch("/api/season-player-pts");
+          if(spr.ok){const spd=await spr.json();if(spd?.totals)setSeasonPlayerPts(spd.totals);}
+        }catch{}
         hasBooted.current=true;
       }catch(e){setLoginForm(f=>({...f,loading:false,err:"Network error — try again"}));}
     }

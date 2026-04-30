@@ -1050,7 +1050,11 @@ router.get("/cricapi/matchinfo", async (req, res) => {
         const cacheIncomplete = !cbMid || !cbT1Id || !cbT2Id;
         if (cacheIncomplete) {
           cbMid = null; cbT1Id = null; cbT2Id = null;
-          for (const feed of ["live", "recent"]) {
+          // Order matters: "live" (in-progress, has Playing XI), then "upcoming"
+          // (pre-toss + post-toss-pre-first-ball — Cricbuzz publishes XI here too once
+          // teams confirm post-toss), then "recent" (just-finished). The previous
+          // ["live","recent"] order missed every match in the toss → first-ball window.
+          for (const feed of ["live", "upcoming", "recent"]) {
             if (cbMid) break;
             try {
               const r = await fetch(`${CB_BASE}/matches/v1/${feed}`, { headers: cbHdrs });
