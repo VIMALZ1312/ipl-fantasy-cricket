@@ -604,25 +604,40 @@ router.get("/cricapi/score", async (req, res) => {
 
     if (csData.status === "success") {
       const csMatches: any[] = csData.data || [];
-      // All bracket codes that could represent a team (e.g. RCB → [RCB, RCBW])
       const aliases = (code: string) => {
         const extras = Object.entries(BRACKET_ALIAS)
           .filter(([, v]) => v === code).map(([k]) => k);
         return [code, ...extras].map(c => `[${c}]`);
       };
       const tags1 = aliases(t1), tags2 = aliases(t2);
-      found = csMatches.find((m: any) => {
+
+      // Collect ALL matches between these two teams, then pick best one.
+      // Priority: live > result (most recent date) > fixture
+      // This prevents a completed prior encounter from beating today's live match.
+      const statusRank = (ms: string) => ms === "live" ? 0 : ms === "result" ? 1 : ms === "fixture" ? 2 : 3;
+      const pairMatches = csMatches.filter((m: any) => {
         const a = m.t1 || "", b = m.t2 || "";
         return (tags1.some(t => a.includes(t)) && tags2.some(t => b.includes(t))) ||
                (tags2.some(t => a.includes(t)) && tags1.some(t => b.includes(t)));
       });
       // Fallback: match by full team name
-      if (!found) {
-        found = csMatches.find((m: any) => {
+      if (pairMatches.length === 0) {
+        csMatches.filter((m: any) => {
           const a = m.t1 || "", b = m.t2 || "";
           return (matchesTeam(a, t1) && matchesTeam(b, t2)) ||
                  (matchesTeam(a, t2) && matchesTeam(b, t1));
+        }).forEach(m => pairMatches.push(m));
+      }
+      if (pairMatches.length > 0) {
+        // Sort: live first, then by most recent date descending
+        pairMatches.sort((a: any, b: any) => {
+          const sr = statusRank(a.ms) - statusRank(b.ms);
+          if (sr !== 0) return sr;
+          const da = new Date(a.dateTimeGMT || 0).getTime();
+          const db2 = new Date(b.dateTimeGMT || 0).getTime();
+          return db2 - da; // newer first
         });
+        found = pairMatches[0];
       }
       if (found) foundFromCricScore = true;
     }
@@ -1127,25 +1142,52 @@ router.get("/cricapi/matchinfo", async (req, res) => {
           let t2Players: any[] = xiCached?.[t2] || [];
 
           if (!t1Players.length || !t2Players.length) {
-            // Section 0 of /mcenter/v1/{mid}/team/{tid} response is *exactly* the 11 playing XI
+            // /mcenter/v1/{mid}/team/{tid} returns groups of players split by section
+            // headers. Two response shapes seen in the wild:
+            //   (a) Flat: j.player = [{isHeader:true,name:"Playing XI"},{id,name},...,{isHeader:true,name:"Bench"},{id,name},...]
+            //   (b) Nested: j.player = [{name:"Playing XI", player:[...11]}, {name:"Bench", player:[...]}]
+            // Pre-toss, only ONE giant group exists (the full 25-player squad) — we
+            // must reject this and wait for the actual XI to be announced.
+            const PLAYING_RE = /(playing|xi|eleven|11)/i;
             const fetchTeamXI = async (tid: number): Promise<any[]> => {
               try {
                 const r = await fetch(`${CB_BASE}/mcenter/v1/${cbMid}/team/${tid}`, { headers: cbHdrs });
                 if (!r.ok) return [];
                 trackProvider("cb", { matchId: `xi-${cbMid}-${tid}`, matchName: `xi ${cbMid} team ${tid}` });
                 const j: any = await r.json();
-                // Search ALL sections — don't assume index 0 is the XI.
-                // Cricbuzz sometimes puts a header/info section first.
-                // Find the first section with 8+ real players.
-                const allSections: any[] = j.player || [];
-                for (const section of allSections) {
-                  const candidates = (section.player || [])
-                    .filter((p: any) => p && p.name && !p.isheader);
-                  if (candidates.length >= 8) {
-                    return candidates.map((p: any) => ({ id: String(p.id || ""), name: p.name }));
+                const items: any[] = j.player || [];
+                // Build groups: { label, players: [{id,name}] }
+                const groups: { label: string; players: any[] }[] = [];
+                let cur: { label: string; players: any[] } | null = null;
+                for (const it of items) {
+                  if (!it) continue;
+                  const isHdr = it.isHeader || it.isheader;
+                  if (isHdr) {
+                    cur = { label: String(it.name || ""), players: [] };
+                    groups.push(cur);
+                    // Nested shape: header row may also carry its own .player array
+                    if (Array.isArray(it.player)) {
+                      for (const p of it.player) {
+                        if (p && p.name && !(p.isHeader || p.isheader)) {
+                          cur.players.push({ id: String(p.id || ""), name: p.name });
+                        }
+                      }
+                    }
+                    continue;
+                  }
+                  // Flat shape: player rows belong to the most recent header group
+                  if (it.name && it.id) {
+                    if (!cur) { cur = { label: "", players: [] }; groups.push(cur); }
+                    cur.players.push({ id: String(it.id), name: it.name });
                   }
                 }
-                return [];
+                // Reject ANY group larger than 13 — that's the full squad, not the XI.
+                // Real XI is 11; up to 12-13 with impact sub announced. Squad is ~25.
+                const xiGroups = groups.filter(g => g.players.length >= 8 && g.players.length <= 13);
+                if (xiGroups.length === 0) return []; // pre-toss: only squad-sized group exists
+                // Prefer a group whose label looks like "Playing XI"
+                const labeled = xiGroups.find(g => PLAYING_RE.test(g.label));
+                return (labeled || xiGroups[0]).players;
               } catch { return []; }
             };
             const [a, b] = await Promise.all([fetchTeamXI(cbT1Id), fetchTeamXI(cbT2Id)]);
