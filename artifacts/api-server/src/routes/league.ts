@@ -1271,9 +1271,11 @@ router.get("/pred/:code", async (req, res) => {
     const val = (await dbGet(key)) as any;
     if (!val) { res.json({ picks: {}, result: null, t1: null, t2: null }); return; }
     // If caller passes ?matchId= and it differs from stored → new match, same teams
-    // Return clean slate WITHOUT touching DB — old result stays in history
+    // Return clean slate WITHOUT touching DB — old result stays in history.
+    // IMPORTANT: coerce both to string — stored matchId may be a number (legacy)
+    // while query params are always strings. Strict !== on 41 vs "41" was wiping picks.
     const reqMatchId = req.query.matchId as string | undefined;
-    if (reqMatchId && val.matchId && val.matchId !== reqMatchId) {
+    if (reqMatchId && val.matchId != null && String(val.matchId) !== String(reqMatchId)) {
       res.json({ picks: {}, result: null, t1: val.t1, t2: val.t2, matchId: reqMatchId });
       return;
     }
@@ -1293,7 +1295,8 @@ router.post("/pred/:code", async (req, res) => {
     existing.picks = existing.picks || {};
 
     // If matchId changed (same teams, new match) — save as fresh record, old matchId's data stays intact
-    const matchChanged = matchId && existing.matchId && existing.matchId !== matchId;
+    // Coerce to string to avoid 41 vs "41" mismatch (legacy records stored matchId as number)
+    const matchChanged = matchId != null && existing.matchId != null && String(existing.matchId) !== String(matchId);
     const teamsChanged = !matchChanged && ((t1 && existing.t1 && existing.t1 !== t1) || (t2 && existing.t2 && existing.t2 !== t2));
     if (matchChanged || teamsChanged) {
       // Start fresh for new match — don't overwrite, the old pred data is effectively
