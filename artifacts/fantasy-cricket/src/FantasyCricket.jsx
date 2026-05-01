@@ -239,7 +239,7 @@ function matchName(apiName,ourName){
   return false;
 }
 function genInsights(teams,pStats){
-  const fn=n=>(n||"").trim().split(/\s+/)[0];
+  const fn=n=>(n||"").trim().split(/\s+/)[0]; // first name
   const rd=(s,vk,ck,d=0)=>{if(!s)return d;const v=s[vk];if(v!==undefined&&v!==null)return v;const c=s[ck];return c!==undefined&&c!==null?c:d;};
   const hasBatted=s=>{if(!s)return false;return rd(s,"balls","b",0)>0||rd(s,"runs","r",0)>0||rd(s,"isOut","out",false)===true;};
   const hasBowled=s=>{if(!s)return false;return rd(s,"oversBowled","ov",0)>0||rd(s,"wickets","w",0)>0;};
@@ -248,17 +248,18 @@ function genInsights(teams,pStats){
   const isDismissed=s=>!!s&&rd(s,"isOut","out",false)===true&&rd(s,"balls","b",0)>0;
   const getPts=name=>{const s=pStats[name];return s?calcPts(s).base:null;};
   const getStats=name=>pStats[name]||null;
-  // "real" pts = strip the +4 XI baseline (only counted if stats object exists)
   const realPts=name=>{const s=pStats[name];if(!s)return 0;const b=calcPts(s).base;return Math.max(0,b-4);};
+
   const ins=[];
   const sorted=[...teams].sort((a,b)=>b.points-a.points);
-  // Compute team "real points" (sum of each player's real base × C/VC multiplier — ignoring XI bonus noise)
+  const leader=sorted[0];
+
+  // ── Compute real pts per team ──
   const teamReal=t=>{
     if(!t.players)return 0;
     let tot=0;
     for(const p of t.players){
-      const rb=realPts(p);
-      if(rb<=0)continue;
+      const rb=realPts(p);if(rb<=0)continue;
       if(p===t.captain)tot+=Math.round(rb*2);
       else if(p===t.vc)tot+=Math.round(rb*1.5);
       else tot+=rb;
@@ -268,84 +269,186 @@ function genInsights(teams,pStats){
   const realTotals=sorted.map(t=>({t,real:teamReal(t)}));
   const anyRealAction=realTotals.some(x=>x.real>0);
 
-  // ── Leader + laggard — only when there's actual on-field action ──
-  if(anyRealAction&&sorted.length>0){
-    ins.push(`👑 ${sorted[0].teamName||sorted[0].ownerName} leads the pack with ${sorted[0].points} pts`);
+  // ── Flavor adjective from team name keywords ──
+  const teamFlavor=name=>{
+    const n=(name||"").toLowerCase();
+    if(n.includes("dragon"))return "breathing fire 🔥";
+    if(n.includes("wolf")||n.includes("winter"))return "hunting in the dark 🐺";
+    if(n.includes("king")||n.includes("royal")||n.includes("prince"))return "ruling the battlefield 👑";
+    if(n.includes("warrior")||n.includes("war"))return "going to war ⚔️";
+    if(n.includes("lion")||n.includes("beast"))return "roaring loud 🦁";
+    if(n.includes("thunder")||n.includes("storm"))return "striking like lightning ⚡";
+    if(n.includes("shadow")||n.includes("dark")||n.includes("night"))return "lurking in the shadows 🌑";
+    if(n.includes("fire")||n.includes("flame"))return "on fire 🔥";
+    if(n.includes("hawk")||n.includes("eagle")||n.includes("falcon"))return "flying high 🦅";
+    if(n.includes("shark"))return "smelling blood 🦈";
+    if(n.includes("titan")||n.includes("giant"))return "stomping through ⚡";
+    return null;
+  };
+
+  // ── Build player → teams map (who owns whom) ──
+  const playerOwners={};
+  for(const t of sorted){
+    for(const p of (t.players||[])){
+      if(!playerOwners[p])playerOwners[p]=[];
+      playerOwners[p].push(t);
+    }
   }
-  if(anyRealAction&&sorted.length>1){
-    const last=sorted[sorted.length-1];
-    const gap=sorted[0].points-last.points;
-    if(gap>=10)ins.push(`📉 ${last.teamName||last.ownerName} is ${gap} pts off the pace — time to believe in miracles`);
+  // unique to exactly one team
+  const uniqueToTeam=t=>(t.players||[]).filter(p=>playerOwners[p]?.length===1);
+  // players both teams share
+  const sharedWith=(tA,tB)=>(tA.players||[]).filter(p=>(tB.players||[]).includes(p));
+
+  // ── 1. Leader flavor + bragging rights ──
+  if(anyRealAction&&leader){
+    const tn=leader.teamName||leader.ownerName;
+    const flv=teamFlavor(tn);
+    if(flv)ins.push(`👑 ${tn} is ${flv} — sitting pretty at ${leader.points} pts`);
+    else ins.push(`👑 ${tn} leads the battlefield with ${leader.points} pts. Gap to 2nd: ${leader.points-(sorted[1]?.points||0)} pts`);
   }
 
-  // ── Captain insights per team ──
+  // ── 2. Unique weapon — player only one team has that's doing well ──
+  for(const t of sorted){
+    const tn=t.teamName||t.ownerName;
+    const uniq=uniqueToTeam(t);
+    // find their best performing unique player
+    const stars=uniq.map(p=>({p,pts:realPts(p),s:getStats(p)})).filter(x=>x.pts>0&&hasPlayed(x.s)).sort((a,b)=>b.pts-a.pts);
+    if(stars.length===0)continue;
+    const star=stars[0];
+    const isLeader=t===leader;
+    const s=star.s;
+    const runs=rd(s,"runs","r",0),wkts=rd(s,"wickets","w",0),balls=rd(s,"balls","b",0);
+    if(star.pts>=30){
+      if(isLeader){
+        if(wkts>=2)ins.push(`🎯 ${tn}'s secret weapon ${fn(star.p)} (${wkts} wickets!) is ONLY theirs — and that's why they're leading`);
+        else if(runs>=40)ins.push(`⭐ ${tn}'s trump card ${fn(star.p)} (${runs} runs) is exclusively theirs — nobody else picked him`);
+        else ins.push(`💎 ${fn(star.p)} is ${tn}'s diamond — ${star.pts} pts and nobody else in this league has him`);
+      } else {
+        // trailing team — frame as hope
+        const gap=leader.points-t.points;
+        if(wkts>=2)ins.push(`🎯 ${tn} needs ${fn(star.p)} — ${wkts} wickets already, only they have him. That's ${gap} pts to claw back`);
+        else if(runs>=40)ins.push(`🏏 ${tn}'s only hope: ${fn(star.p)} at ${runs}(${balls}) — unique to them, and ${gap} pts behind ${leader.teamName||leader.ownerName}`);
+        else ins.push(`🔑 ${fn(star.p)} is ${tn}'s x-factor (${star.pts} pts) — exclusively theirs. ${gap} pts off the lead`);
+      }
+    } else if(star.pts<10&&hasPlayed(star.s)&&!isLeader){
+      // unique player underperforming for trailing team
+      const gap=leader.points-t.points;
+      if(gap>=20)ins.push(`😤 ${tn} is banking on ${fn(star.p)} who's their only unique bet — still quiet with ${star.pts} pts. ${gap} pts to go`);
+    }
+  }
+
+  // ── 3. Differential between leader and a chaser — what chaser needs ──
+  if(anyRealAction&&sorted.length>1){
+    for(let i=1;i<Math.min(sorted.length,4);i++){
+      const chaser=sorted[i];
+      const gap=leader.points-chaser.points;
+      if(gap<5||gap>120)continue;
+      const chaserUniq=uniqueToTeam(chaser).filter(p=>!isDismissed(getStats(p)));
+      const leaderUniq=uniqueToTeam(leader).filter(p=>!isDismissed(getStats(p)));
+      // find chaser's best still-active unique player
+      const chaserHope=chaserUniq.map(p=>({p,pts:realPts(p),s:getStats(p)})).filter(x=>hasPlayed(x.s)||x.s).sort((a,b)=>b.pts-a.pts)[0];
+      // find leader's best still-active unique player
+      const leaderEdge=leaderUniq.map(p=>({p,pts:realPts(p),s:getStats(p)})).filter(x=>x.pts>0).sort((a,b)=>b.pts-a.pts)[0];
+      const cn=chaser.teamName||chaser.ownerName;
+      const ln=leader.teamName||leader.ownerName;
+      if(chaserHope&&leaderEdge&&leaderEdge.pts>0){
+        const ls=leaderEdge.s;
+        const lRuns=rd(ls,"runs","r",0),lWkts=rd(ls,"wickets","w",0);
+        const desc=lWkts>0?`${lWkts} wickets`:lRuns>0?`${lRuns} runs`:`${leaderEdge.pts} pts`;
+        ins.push(`📊 ${cn} is ${gap} pts behind — ${ln}'s edge is ${fn(leaderEdge.p)} (${desc}) that only they have. ${chaserHope?`${cn} needs ${fn(chaserHope.p)} to go big`:""}`);
+      } else if(chaserHope&&chaserHope.pts<15){
+        const s=chaserHope.s;
+        const isBowler=hasBowled(s)&&!hasBatted(s);
+        if(isBowler)ins.push(`🎳 ${cn} is ${gap} pts back — needs ${fn(chaserHope.p)} to rip through. Only ${cn} has him in this league`);
+        else ins.push(`🏏 ${cn} is ${gap} pts off — ${fn(chaserHope.p)} is their exclusive bet. Needs to fire NOW`);
+      }
+    }
+  }
+
+  // ── 4. Captain insights ──
   for(const t of sorted){
     if(!t.captain)continue;
-    const cs=getStats(t.captain);
-    const cp=getPts(t.captain);
+    const cs=getStats(t.captain),cp=getPts(t.captain);
     if(cp===null)continue;
-    const tn=t.teamName||t.ownerName;
-    const cf=fn(t.captain);
-    // Positive insights — high real points, safe to fire
-    if(cp>=60)ins.push(`🔥 ${tn}'s captain ${cf} is unstoppable — ${Math.round(cp*2)} pts with the 2× bonus`);
-    else if(cp>=35)ins.push(`⚡ Smart call by ${tn} — captain ${cf} banks ${Math.round(cp*2)} pts with the 2× multiplier`);
-    // Negative insights — only if captain actually batted AND got out (proof of failure)
-    else if(isDismissed(cs)&&rd(cs,"runs","r",0)<=8){
-      const r=rd(cs,"runs","r",0),b=rd(cs,"balls","b",0);
-      ins.push(`😬 ${tn}'s captain ${cf} walked back early — only ${r}(${b})`);
-    }
-    // Bowler captain who got smashed — bowled ≥2 overs with poor economy and no wickets
-    else if(hasBowled(cs)&&!hasBatted(cs)&&rd(cs,"oversBowled","ov",0)>=2&&rd(cs,"wickets","w",0)===0&&rd(cs,"economyRate","eco",0)>=10){
-      ins.push(`💸 ${tn}'s captain ${cf} got taken to the cleaners — economy of ${rd(cs,"economyRate","eco",0).toFixed(1)}, no wickets`);
-    }
+    const tn=t.teamName||t.ownerName,cf=fn(t.captain);
+    const runs=rd(cs,"runs","r",0),balls=rd(cs,"balls","b",0),wkts=rd(cs,"wickets","w",0);
+    if(cp>=60){
+      const flv=teamFlavor(tn);
+      ins.push(`🔥 ${tn}'s captain ${cf} is the real star — ${Math.round(cp*2)} pts with 2× bonus. ${flv?"Truly "+flv:""}`);
+    } else if(cp>=35)ins.push(`⚡ ${tn} backed ${cf} as captain and it's paying off — ${Math.round(cp*2)} pts`);
+    else if(isDismissed(cs)&&runs<=8)ins.push(`😬 ${tn}'s captain ${cf} gone for ${runs}(${balls}) — tough day, needs the rest of the team to step up`);
+    else if(hasBowled(cs)&&rd(cs,"oversBowled","ov",0)>=2&&wkts===0&&rd(cs,"economyRate","eco",0)>=10)ins.push(`💸 ${tn}'s captain ${cf} leaking runs — economy ${rd(cs,"economyRate","eco",0).toFixed(1)}, still waiting for a wicket`);
+    else if(hasBatted(cs)&&!isDismissed(cs)&&runs>=25)ins.push(`👀 ${tn}'s captain ${cf} is building — ${runs}(${balls}) and still at the crease. Could go big`);
   }
 
-  // ── VC outshone the captain — only when BOTH have actually played ──
+  // ── 5. VC outshining captain ──
   for(const t of sorted){
     if(!t.captain||!t.vc)continue;
     const cs=getStats(t.captain),vs=getStats(t.vc);
     if(!hasPlayed(cs)||!hasPlayed(vs))continue;
     const cp=getPts(t.captain),vp=getPts(t.vc);
     if(cp===null||vp===null)continue;
-    if(vp>cp&&vp>=30){
-      ins.push(`🔄 ${t.teamName||t.ownerName} — VC ${fn(t.vc)} (${Math.round(vp*1.5)} pts) outshone captain ${fn(t.captain)} (${Math.round(cp*2)} pts). Should've swapped!`);
-    }
+    if(vp>cp&&vp>=30)ins.push(`🔄 ${t.teamName||t.ownerName}: VC ${fn(t.vc)} (${Math.round(vp*1.5)} pts) is outshining captain ${fn(t.captain)} (${Math.round(cp*2)} pts) — wrong call!`);
   }
 
-  // ── Same captain picked by multiple teams ──
+  // ── 6. Shared captain going boom or bust ──
   const capCount={};
   for(const t of sorted){if(t.captain)capCount[t.captain]=(capCount[t.captain]||0)+1;}
   for(const[cap,cnt] of Object.entries(capCount)){
     if(cnt<2)continue;
     const cs=getStats(cap),cp=getPts(cap);
     if(cp===null)continue;
-    if(cp>=40)ins.push(`🤝 ${cnt} teams crowned ${fn(cap)} captain — collective genius moment with ${Math.round(cp*2)} pts each`);
-    else if(isDismissed(cs)&&rd(cs,"runs","r",0)<=10){
-      ins.push(`🤦 ${cnt} teams went with ${fn(cap)} — collective facepalm, out for ${rd(cs,"runs","r",0)}`);
-    }
+    const runs=rd(cs,"runs","r",0);
+    if(cp>=40)ins.push(`🤝 ${cnt} teams all captained ${fn(cap)} — collective genius! ${Math.round(cp*2)} pts rolling in for everyone`);
+    else if(isDismissed(cs)&&runs<=10)ins.push(`🤦 ${cnt} managers went with ${fn(cap)} — out for ${runs}. Collective facepalm incoming`);
   }
 
-  // ── Neck and neck — only when both teams have meaningful real action ──
+  // ── 7. Neck and neck thriller ──
   if(anyRealAction){
     for(let i=0;i<realTotals.length-1;i++){
       const a=realTotals[i],b=realTotals[i+1];
-      if(a.real<25||b.real<25)continue; // both must have real on-field contribution
+      if(a.real<20||b.real<20)continue;
       const diff=a.t.points-b.t.points;
-      if(diff>0&&diff<=12){
-        ins.push(`⚔️ ${a.t.teamName||a.t.ownerName} and ${b.t.teamName||b.t.ownerName} separated by just ${diff} pts — this one's a thriller`);
+      if(diff>=0&&diff<=10){
+        const aFlv=teamFlavor(a.t.teamName||a.t.ownerName);
+        const bFlv=teamFlavor(b.t.teamName||b.t.ownerName);
+        if(aFlv&&bFlv)ins.push(`⚔️ ${a.t.teamName||a.t.ownerName} (${aFlv}) vs ${b.t.teamName||b.t.ownerName} (${bFlv}) — only ${diff} pts between them!`);
+        else ins.push(`⚔️ ${a.t.teamName||a.t.ownerName} and ${b.t.teamName||b.t.ownerName} are toe-to-toe — just ${diff} pts apart!`);
         break;
       }
     }
   }
 
-  // ── Top cricket scorer today (safe — high threshold) ──
-  const top=Object.entries(pStats).filter(([,s])=>hasPlayed(s)).map(([n,s])=>({n,p:calcPts(s).base})).sort((a,b)=>b.p-a.p)[0];
-  if(top&&top.p>=35)ins.push(`⭐ ${fn(top.n)} is the standout performer today with ${top.p} pts on the scorecard`);
+  // ── 8. Top performer shoutout ──
+  const top=Object.entries(pStats).filter(([,s])=>hasPlayed(s)).map(([n,s])=>({n,p:calcPts(s).base,s})).sort((a,b)=>b.p-a.p)[0];
+  if(top&&top.p>=35){
+    const owners=sorted.filter(t=>(t.players||[]).includes(top.n));
+    const s=top.s;
+    const runs=rd(s,"runs","r",0),wkts=rd(s,"wickets","w",0),balls=rd(s,"balls","b",0);
+    const desc=wkts>=2?`${wkts} wickets`:runs>=30?`${runs}(${balls})`:null;
+    if(owners.length===1)ins.push(`⭐ ${fn(top.n)} is the ONLY one performing${desc?" ("+desc+")":""} — and only ${owners[0].teamName||owners[0].ownerName} has him. Lucky them!`);
+    else if(owners.length>1)ins.push(`⭐ ${fn(top.n)} is the match winner${desc?" ("+desc+")":""} — ${owners.length} teams benefit equally. Shared advantage`);
+  }
 
-  // ── Dominant leader — based on REAL points to filter out XI-bonus inflation ──
+  // ── 9. Runaway leader ──
   if(realTotals.length>1&&realTotals[0].real>=80&&realTotals[1].real>0){
     const margin=(realTotals[0].real-realTotals[1].real)/realTotals[0].real;
-    if(margin>0.4)ins.push(`🏆 ${realTotals[0].t.teamName||realTotals[0].t.ownerName} isn't just winning — they're running away with it`);
+    const tn=realTotals[0].t.teamName||realTotals[0].t.ownerName;
+    const flv=teamFlavor(tn);
+    if(margin>0.4)ins.push(`🏆 ${tn} isn't just winning — ${flv?"they are "+flv+" and ":""}running away with this one`);
+  }
+
+  // ── 10. Last place desperate situation ──
+  if(anyRealAction&&sorted.length>2){
+    const last=sorted[sorted.length-1];
+    const gap=leader.points-last.points;
+    if(gap>=30){
+      const ln=last.teamName||last.ownerName;
+      const uniq=uniqueToTeam(last).filter(p=>!isDismissed(getStats(p)));
+      const hope=uniq.map(p=>({p,s:getStats(p)})).filter(x=>x.s&&!isDismissed(x.s)&&!hasBatted(x.s)&&!hasBowled(x.s))[0];
+      if(hope)ins.push(`🙏 ${ln} is ${gap} pts behind — only miracle left is ${fn(hope.p)} who hasn't batted yet. Please fire!`);
+      else ins.push(`😰 ${ln} is ${gap} pts off the lead — looking for any miracle at this point`);
+    }
   }
 
   return ins.length>0?ins:["📊 Match in progress — insights will sharpen as players get going"];
@@ -804,7 +907,7 @@ export default function App(){
   /* Toast */
   const[err,setErr]=useState("");
 
-  const predFetchedRef=useRef(new Set()); // codes we've already fetched pred data for
+  const predFetchedRef=useRef(new Map()); // code -> last-fetched-timestamp (for throttling)
   const resultAutoSavedRef=useRef(new Set()); // codes where we've already auto-saved the winner
   const refreshRef=useRef(null),liveRef=useRef(null),cdRef=useRef(null),lockRef=useRef(null);
   const rcdMaxRef=useRef(900);
@@ -1151,17 +1254,47 @@ export default function App(){
     }
   },[league?.code]);
 
-  /* Fetch prediction data whenever a league is expanded (lazy, once per code) */
+  /* Fetch prediction data whenever a league is expanded.
+     Always re-fetch on expand (no dedup gate) so transient errors or pre-match
+     empty snapshots don't leave the FE permanently stuck on "No predictions made".
+     We do throttle to once per 10s per code to avoid spam if React re-renders. */
   useEffect(()=>{
     for(const code of expandedLeagues){
-      if(!predFetchedRef.current.has(code)){
-        predFetchedRef.current.add(code);
-        fetch("/api/pred/"+code).then(r=>r.ok?r.json():null).then(d=>{
-          if(d)setPredMap(m=>({...m,[code]:d}));
-        }).catch(()=>{});
-      }
+      const last=predFetchedRef.current.get?.(code)||0;
+      const now=Date.now();
+      if(now-last<10000)continue; // throttle
+      // Pass matchId so backend can detect if a new match started (same teams, new game)
+      const lg=allLocalLeagues.find(l=>l.code===code);
+      const mid=lg?.matchId??"";
+      fetch("/api/pred/"+code+(mid?"?matchId="+encodeURIComponent(mid):""),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{
+        if(d){
+          setPredMap(m=>({...m,[code]:d}));
+          predFetchedRef.current.set?.(code,Date.now());
+        }
+      }).catch(()=>{});
     }
-  },[expandedLeagues]);
+  },[expandedLeagues,allLocalLeagues]);
+
+  /* Boot prefetch: as soon as we know the user's leagues, fetch pred data for
+     any league whose match is today or within the last 2 days. This way the
+     "No predictions made" empty state never shows just because the user hasn't
+     expanded the card yet. */
+  useEffect(()=>{
+    if(!allLocalLeagues||allLocalLeagues.length===0)return;
+    const todayStr=getTodayStr();
+    const months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const y=new Date(); y.setDate(y.getDate()-1);
+    const yStr=months[y.getMonth()]+" "+String(y.getDate()).padStart(2,"0");
+    const recent=new Set();
+    SC.forEach(s=>{ if(s.d===todayStr||s.d===yStr)recent.add(s.m); });
+    allLocalLeagues.forEach(lg=>{
+      if(!lg?.code||!recent.has(lg.matchId))return;
+      const mid=lg.matchId??"";
+      fetch("/api/pred/"+lg.code+(mid?"?matchId="+encodeURIComponent(mid):""),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{
+        if(d)setPredMap(m=>({...m,[lg.code]:d}));
+      }).catch(()=>{});
+    });
+  },[allLocalLeagues]);
 
   /* Batch-fetch pred records for all known matches when Season tab opens.
      We re-fetch any pred whose result is still null on every tab open — late-
@@ -1179,10 +1312,10 @@ export default function App(){
       // Skip only if we've already resolved this code (or it's locally known to have a result)
       if(predFetchedRef.current.has(code) && cached?.result)return;
       // Probe again — but don't add to predFetchedRef until we actually have a result
-      fetch("/api/pred/"+code).then(r=>r.ok?r.json():null).then(pd=>{
+      fetch("/api/pred/"+code,{cache:"no-store"}).then(r=>r.ok?r.json():null).then(pd=>{
           if(pd){
             setPredMap(m=>({...m,[code]:pd}));
-            if(pd.result)predFetchedRef.current.add(code); // resolved → stop probing
+            if(pd.result)predFetchedRef.current.set(code,Date.now()); // resolved → stop probing
             // Auto-resolve winner if null and match completed
             if(pd.result===null && !resultAutoSavedRef.current.has(code)){
               fetch("/api/scores/"+code).then(r=>r.ok?r.json():null).then(d=>{
@@ -2017,7 +2150,9 @@ export default function App(){
       setPredMap(m=>({...m,[code]:{...prev,picks:updated}}));
     }
     try{
-      const r=await fetch("/api/pred/"+code,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ownerName:myOwnerName,pick:newPick,t1,t2})});
+      const lg=allLocalLeagues.find(l=>l.code===code);
+      const matchId=lg?.matchId||"";
+      const r=await fetch("/api/pred/"+code,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ownerName:myOwnerName,pick:newPick,t1,t2,matchId})});
       if(r.ok){const d=await r.json();setPredMap(m=>({...m,[code]:{...(m[code]||{}),picks:d.picks}}));}
     }catch{}
   }

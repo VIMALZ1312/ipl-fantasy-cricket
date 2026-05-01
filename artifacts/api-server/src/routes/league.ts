@@ -1261,6 +1261,12 @@ router.post("/admin/backfill-season-pts", async (req, res) => {
 
 router.get("/pred/:code", async (req, res) => {
   try {
+    // Never let browsers/proxies cache prediction state — picks/results change
+    // throughout match day and a stale empty response was causing the FE to
+    // show "No predictions made" even when picks existed in the DB.
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
     const key = `pred:${req.params.code.toUpperCase()}`;
     const val = (await dbGet(key)) as any;
     if (!val) { res.json({ picks: {}, result: null, t1: null, t2: null }); return; }
