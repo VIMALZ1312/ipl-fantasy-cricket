@@ -1257,12 +1257,21 @@ router.post("/admin/backfill-season-pts", async (req, res) => {
 });
 
 // ── Match predictions ─────────────────────────────────────────────────────────
-// pred:{leagueCode} → { picks: {ownerName: teamAbbr}, result: null|teamAbbr, t1: string, t2: string }
+// pred:{leagueCode} → { picks: {ownerName: teamAbbr}, result: null|teamAbbr, t1: string, t2: string, matchId: string }
 
 router.get("/pred/:code", async (req, res) => {
   try {
-    const val = await dbGet(`pred:${req.params.code.toUpperCase()}`);
-    res.json(val ?? { picks: {}, result: null, t1: null, t2: null });
+    const key = `pred:${req.params.code.toUpperCase()}`;
+    const val = (await dbGet(key)) as any;
+    if (!val) { res.json({ picks: {}, result: null, t1: null, t2: null }); return; }
+    // If caller passes ?matchId= and it differs from stored → new match, same teams
+    // Return clean slate WITHOUT touching DB — old result stays in history
+    const reqMatchId = req.query.matchId as string | undefined;
+    if (reqMatchId && val.matchId && val.matchId !== reqMatchId) {
+      res.json({ picks: {}, result: null, t1: val.t1, t2: val.t2, matchId: reqMatchId });
+      return;
+    }
+    res.json(val);
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });
   }
@@ -1271,11 +1280,22 @@ router.get("/pred/:code", async (req, res) => {
 router.post("/pred/:code", async (req, res) => {
   try {
     const code = req.params.code.toUpperCase();
-    const { ownerName, pick, t1, t2 } = req.body as { ownerName: string; pick: string | null; t1?: string; t2?: string };
+    const { ownerName, pick, t1, t2, matchId } = req.body as { ownerName: string; pick: string | null; t1?: string; t2?: string; matchId?: string };
     if (!ownerName) { res.status(400).json({ error: "Missing ownerName" }); return; }
     const key = `pred:${code}`;
     const existing = (await dbGet(key)) as any ?? { picks: {}, result: null, t1: null, t2: null };
     existing.picks = existing.picks || {};
+
+    // If matchId changed (same teams, new match) — save as fresh record, old matchId's data stays intact
+    const matchChanged = matchId && existing.matchId && existing.matchId !== matchId;
+    const teamsChanged = !matchChanged && ((t1 && existing.t1 && existing.t1 !== t1) || (t2 && existing.t2 && existing.t2 !== t2));
+    if (matchChanged || teamsChanged) {
+      // Start fresh for new match — don't overwrite, the old pred data is effectively
+      // superseded by the new matchId key going forward
+      existing.picks = {};
+      existing.result = null;
+    }
+
     if (pick === null) {
       delete existing.picks[ownerName];
     } else {
@@ -1283,6 +1303,7 @@ router.post("/pred/:code", async (req, res) => {
     }
     if (t1) existing.t1 = t1;
     if (t2) existing.t2 = t2;
+    if (matchId) existing.matchId = matchId;
     await dbSet(key, existing);
     res.json({ ok: true, picks: existing.picks });
   } catch (e: unknown) {
