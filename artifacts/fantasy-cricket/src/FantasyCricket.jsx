@@ -3794,8 +3794,17 @@ export default function App(){
                               {team.teamName||team.ownerName}
                               {isMe&&<span style={{background:th.accent,color:"#fff",borderRadius:3,padding:"0 4px",fontSize:7,fontWeight:800,marginLeft:5}}>YOU</span>}
                             </div>
-                            <div style={{fontSize:9,color:th.t3}}>
-                              {team.ownerName}{(isMe||lStarted||isDone)&&team.captain?<span> · <span style={{color:th.warn}}>C: {team.captain?.split(" ").pop()}</span></span>:!isMe&&!lStarted&&!isDone&&(team.selected||[]).length>0?<span style={{color:th.t3,opacity:0.6}}> · 🔒 hidden</span>:null}
+                            <div style={{fontSize:9,color:th.t3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+                              {team.ownerName}
+                              {(()=>{
+                                const reveal=isMe||lStarted||isDone;
+                                if(reveal&&(team.captain||team.vc))return(<>
+                                  {team.captain&&<span> · <span style={{color:th.warn,fontWeight:700}}>C: {team.captain.split(" ").pop()}</span></span>}
+                                  {team.vc&&<span> · <span style={{color:"#60A5FA",fontWeight:700}}>VC: {team.vc.split(" ").pop()}</span></span>}
+                                </>);
+                                if(!reveal&&(team.selected||[]).length>0)return <span style={{color:th.t3,opacity:0.6}}> · 🔒 hidden</span>;
+                                return null;
+                              })()}
                             </div>
                           </div>
                           <div style={{textAlign:"right",flexShrink:0}}>
