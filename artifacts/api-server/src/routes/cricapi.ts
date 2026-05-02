@@ -1142,52 +1142,31 @@ router.get("/cricapi/matchinfo", async (req, res) => {
           let t2Players: any[] = xiCached?.[t2] || [];
 
           if (!t1Players.length || !t2Players.length) {
-            // /mcenter/v1/{mid}/team/{tid} returns groups of players split by section
-            // headers. Two response shapes seen in the wild:
-            //   (a) Flat: j.player = [{isHeader:true,name:"Playing XI"},{id,name},...,{isHeader:true,name:"Bench"},{id,name},...]
-            //   (b) Nested: j.player = [{name:"Playing XI", player:[...11]}, {name:"Bench", player:[...]}]
-            // Pre-toss, only ONE giant group exists (the full 25-player squad) — we
-            // must reject this and wait for the actual XI to be announced.
-            const PLAYING_RE = /(playing|xi|eleven|11)/i;
+            // /mcenter/v1/{mid}/team/{tid} returns nested sections, each tagged with a
+            // `category` field. Verified shape (May 2026):
+            //   { player: [
+            //       { category: "playing XI",   player: [...11 players] },
+            //       { category: "substitutes",  player: [...5] },
+            //       { category: "bench",        player: [...9] },
+            //       { category: "support staff", player: [...] }
+            //   ] }
+            // Pre-toss, the "playing XI" section is absent (or the response only has the
+            // full squad). We trust the category label — no player-count guessing needed.
             const fetchTeamXI = async (tid: number): Promise<any[]> => {
               try {
                 const r = await fetch(`${CB_BASE}/mcenter/v1/${cbMid}/team/${tid}`, { headers: cbHdrs });
                 if (!r.ok) return [];
                 trackProvider("cb", { matchId: `xi-${cbMid}-${tid}`, matchName: `xi ${cbMid} team ${tid}` });
                 const j: any = await r.json();
-                const items: any[] = j.player || [];
-                // Build groups: { label, players: [{id,name}] }
-                const groups: { label: string; players: any[] }[] = [];
-                let cur: { label: string; players: any[] } | null = null;
-                for (const it of items) {
-                  if (!it) continue;
-                  const isHdr = it.isHeader || it.isheader;
-                  if (isHdr) {
-                    cur = { label: String(it.name || ""), players: [] };
-                    groups.push(cur);
-                    // Nested shape: header row may also carry its own .player array
-                    if (Array.isArray(it.player)) {
-                      for (const p of it.player) {
-                        if (p && p.name && !(p.isHeader || p.isheader)) {
-                          cur.players.push({ id: String(p.id || ""), name: p.name });
-                        }
-                      }
-                    }
-                    continue;
-                  }
-                  // Flat shape: player rows belong to the most recent header group
-                  if (it.name && it.id) {
-                    if (!cur) { cur = { label: "", players: [] }; groups.push(cur); }
-                    cur.players.push({ id: String(it.id), name: it.name });
-                  }
-                }
-                // Reject ANY group larger than 13 — that's the full squad, not the XI.
-                // Real XI is 11; up to 12-13 with impact sub announced. Squad is ~25.
-                const xiGroups = groups.filter(g => g.players.length >= 8 && g.players.length <= 13);
-                if (xiGroups.length === 0) return []; // pre-toss: only squad-sized group exists
-                // Prefer a group whose label looks like "Playing XI"
-                const labeled = xiGroups.find(g => PLAYING_RE.test(g.label));
-                return (labeled || xiGroups[0]).players;
+                const sections: any[] = j.player || [];
+                // Find the section labeled "playing XI" (case/space-insensitive)
+                const norm = (s: any) => String(s || "").toLowerCase().replace(/\s+/g, "");
+                const xiSection = sections.find((s: any) => norm(s?.category) === "playingxi");
+                if (!xiSection) return []; // pre-toss: XI not announced yet
+                const players = (xiSection.player || [])
+                  .filter((p: any) => p && p.name && p.id && !(p.isheader || p.isHeader))
+                  .map((p: any) => ({ id: String(p.id), name: p.name }));
+                return players;
               } catch { return []; }
             };
             const [a, b] = await Promise.all([fetchTeamXI(cbT1Id), fetchTeamXI(cbT2Id)]);
