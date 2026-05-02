@@ -1011,6 +1011,8 @@ router.get("/cricapi/matchinfo", async (req, res) => {
 
     // Playing XI — derived from scorecard (CricAPI match_info players[] is always empty for IPL)
     const players: Record<string, any[]> = {};
+    // Impact substitutes — only available from Cricbuzz mcenter (scorecard has no concept of subs)
+    const subs: Record<string, any[]> = {};
     let xiFromScorecard = false;
 
     if (scData?.status === "success") {
@@ -1140,6 +1142,8 @@ router.get("/cricapi/matchinfo", async (req, res) => {
 
           let t1Players: any[] = xiCached?.[t1] || [];
           let t2Players: any[] = xiCached?.[t2] || [];
+          let t1Subs: any[] = xiCached?.subs?.[t1] || [];
+          let t2Subs: any[] = xiCached?.subs?.[t2] || [];
 
           if (!t1Players.length || !t2Players.length) {
             // /mcenter/v1/{mid}/team/{tid} returns nested sections, each tagged with a
@@ -1152,27 +1156,36 @@ router.get("/cricapi/matchinfo", async (req, res) => {
             //   ] }
             // Pre-toss, the "playing XI" section is absent (or the response only has the
             // full squad). We trust the category label — no player-count guessing needed.
-            const fetchTeamXI = async (tid: number): Promise<any[]> => {
+            const fetchTeamXI = async (tid: number): Promise<{ xi: any[]; subs: any[] }> => {
               try {
                 const r = await fetch(`${CB_BASE}/mcenter/v1/${cbMid}/team/${tid}`, { headers: cbHdrs });
-                if (!r.ok) return [];
+                if (!r.ok) return { xi: [], subs: [] };
                 trackProvider("cb", { matchId: `xi-${cbMid}-${tid}`, matchName: `xi ${cbMid} team ${tid}` });
                 const j: any = await r.json();
                 const sections: any[] = j.player || [];
-                // Find the section labeled "playing XI" (case/space-insensitive)
                 const norm = (s: any) => String(s || "").toLowerCase().replace(/\s+/g, "");
-                const xiSection = sections.find((s: any) => norm(s?.category) === "playingxi");
-                if (!xiSection) return []; // pre-toss: XI not announced yet
-                const players = (xiSection.player || [])
-                  .filter((p: any) => p && p.name && p.id && !(p.isheader || p.isHeader))
-                  .map((p: any) => ({ id: String(p.id), name: p.name }));
-                return players;
-              } catch { return []; }
+                const extract = (cat: string) => {
+                  const sec = sections.find((s: any) => norm(s?.category) === cat);
+                  if (!sec) return [];
+                  return (sec.player || [])
+                    .filter((p: any) => p && p.name && p.id && !(p.isheader || p.isHeader))
+                    .map((p: any) => ({ id: String(p.id), name: p.name }));
+                };
+                const xi = extract("playingxi");
+                if (!xi.length) return { xi: [], subs: [] }; // pre-toss
+                const subs = extract("substitutes");
+                return { xi, subs };
+              } catch { return { xi: [], subs: [] }; }
             };
             const [a, b] = await Promise.all([fetchTeamXI(cbT1Id), fetchTeamXI(cbT2Id)]);
-            t1Players = a; t2Players = b;
+            t1Players = a.xi; t2Players = b.xi;
+            t1Subs = a.subs;  t2Subs = b.subs;
             if (t1Players.length || t2Players.length) {
-              await dbSet(xiKey, { [t1]: t1Players, [t2]: t2Players, savedAt: Date.now() });
+              await dbSet(xiKey, {
+                [t1]: t1Players, [t2]: t2Players,
+                subs: { [t1]: t1Subs, [t2]: t2Subs },
+                savedAt: Date.now(),
+              });
             }
           }
 
@@ -1180,6 +1193,8 @@ router.get("/cricapi/matchinfo", async (req, res) => {
           if (t1Players.length >= 8 && t2Players.length >= 8) {
             players[t1] = t1Players;
             players[t2] = t2Players;
+            subs[t1] = t1Subs;
+            subs[t2] = t2Subs;
             xiFromCricbuzz = true;
             xiSource = "cricbuzz";
             // Also pull toss from Cricbuzz mcenter when CricAPI didn't have it
@@ -1212,6 +1227,7 @@ router.get("/cricapi/matchinfo", async (req, res) => {
       name: d.name || "",
       tossWinner, tossChoice,
       players,
+      subs,
       xiFromScorecard,
       xiFromCricbuzz,
       xiSource,

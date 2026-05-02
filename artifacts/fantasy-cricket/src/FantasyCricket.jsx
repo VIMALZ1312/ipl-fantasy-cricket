@@ -1526,16 +1526,23 @@ export default function App(){
       const r=await api(url);
       if(r.ok){
         const d=await r.json();
-        const t1list=(d.players?.[match.t1]||[]).map(p=>p.name);
-        const t2list=(d.players?.[match.t2]||[]).map(p=>p.name);
-        const allApiNames=[...t1list,...t2list];
-        if(allApiNames.length>0){
-          // isPlaying maps our squad name → true/false using matchName (with edit-distance tolerance)
-          const isPlaying=sqName=>allApiNames.some(apiName=>matchName(apiName,sqName));
+        const t1Xi=(d.players?.[match.t1]||[]).map(p=>p.name);
+        const t2Xi=(d.players?.[match.t2]||[]).map(p=>p.name);
+        const t1Sub=(d.subs?.[match.t1]||[]).map(p=>p.name);
+        const t2Sub=(d.subs?.[match.t2]||[]).map(p=>p.name);
+        const xiNames=[...t1Xi,...t2Xi];
+        const subNames=[...t1Sub,...t2Sub];
+        if(xiNames.length>0){
+          // isPlaying maps our squad name → "xi" | "sub" | false using matchName (fuzzy)
+          const isPlaying=sqName=>{
+            if(xiNames.some(n=>matchName(n,sqName)))return "xi";
+            if(subNames.some(n=>matchName(n,sqName)))return "sub";
+            return false;
+          };
           const toss=d.tossWinner&&d.tossChoice?d.tossWinner+" chose to "+d.tossChoice:"";
           // Prefer backend's xiSource label when present, else infer from booleans
           const src=d.xiSource==="cricbuzz"?"Cricbuzz":d.xiSource==="scorecard"?"Scorecard":(d.xiFromCricbuzz?"Cricbuzz":d.xiFromScorecard?"Scorecard":"Match Info");
-          setXiInfo(prev=>({...prev,[cKey]:{isPlaying,count:allApiNames.length,toss,source:src,loaded:true}}));
+          setXiInfo(prev=>({...prev,[cKey]:{isPlaying,count:xiNames.length,subCount:subNames.length,toss,source:src,loaded:true}}));
           setXiFilter(true); // auto-enable filter when XI is available
         } else {
           // XI not available yet (pre-toss). Mark loaded so we show the yellow banner,
@@ -2228,8 +2235,10 @@ export default function App(){
       // Falls back to credit desc if XI not loaded yet.
       const sortFn=(a,b)=>{
         if(sortBy==="xi"){
-          const sa=xiEntry?.isPlaying?(xiEntry.isPlaying(a.n)?2:0):1;
-          const sb=xiEntry?.isPlaying?(xiEntry.isPlaying(b.n)?2:0):1;
+          // Sort weight: xi=3, sub=2, unknown=1, not-in-list=0
+          const sw=v=>v==="xi"?3:v==="sub"?2:v===false?0:1;
+          const sa=xiEntry?.isPlaying?sw(xiEntry.isPlaying(a.n)):1;
+          const sb=xiEntry?.isPlaying?sw(xiEntry.isPlaying(b.n)):1;
           if(sa!==sb)return sb-sa;
           return b.c-a.c;
         }
@@ -2239,7 +2248,8 @@ export default function App(){
         return a.n.localeCompare(b.n);
       };
       const filterRole=(arr)=>roleTab==="ALL"?arr:arr.filter(p=>p.r===roleTab);
-      const filterXI=(arr)=>xiFilter&&xiEntry?.isPlaying?arr.filter(p=>xiEntry.isPlaying(p.n)):arr;
+      // Filter shows confirmed XI + impact subs (both eligible to play). Hides bench/squad.
+      const filterXI=(arr)=>xiFilter&&xiEntry?.isPlaying?arr.filter(p=>{const v=xiEntry.isPlaying(p.n);return v==="xi"||v==="sub";}):arr;
       const left=filterXI(filterRole(t1p)).sort(sortFn);
       const right=filterXI(filterRole(t2p)).sort(sortFn);
       const maxRows=Math.max(left.length,right.length);
@@ -2249,14 +2259,15 @@ export default function App(){
         const inTeam=!!sel.find(p=>p.n===player.n);
         const tC=TC[player.team]||"#64748b";
         const isLeft=side==="left";
-        const playing=xiEntry?.isPlaying?.(player.n)??null; // null=unknown, true=playing, false=not in XI
+        const playing=xiEntry?.isPlaying?.(player.n)??null; // null=unknown, "xi"=in XI, "sub"=impact sub, false=not in either
         return(
           <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:isLeft?"flex-start":"flex-end",padding:"6px 8px",borderBottom:"1px solid "+th.sep,background:inTeam?tC+"14":th.card,position:"relative",minWidth:0,opacity:playing===false?0.45:1}}>
             <div style={{display:"flex",alignItems:"center",gap:5,width:"100%",flexDirection:isLeft?"row":"row-reverse"}}>
               {/* Role badge */}
               <div style={{fontSize:8,fontWeight:700,color:RC[player.r],background:RC[player.r]+"18",borderRadius:3,padding:"1px 4px",flexShrink:0}}>{player.r}</div>
-              {/* Playing dot */}
-              {playing===true&&<div style={{width:6,height:6,borderRadius:"50%",background:"#22c55e",flexShrink:0,boxShadow:"0 0 4px #22c55e"}}/>}
+              {/* Playing status dot — green=XI, amber=impact sub. Bordered for crisp edge (no glow). */}
+              {playing==="xi"&&<div title="In Playing XI" style={{width:8,height:8,borderRadius:"50%",background:"#22c55e",border:"1.5px solid #14532d",flexShrink:0,boxSizing:"border-box"}}/>}
+              {playing==="sub"&&<div title="Impact Substitute" style={{width:8,height:8,borderRadius:"50%",background:"#f59e0b",border:"1.5px solid #78350f",flexShrink:0,boxSizing:"border-box"}}/>}
               {/* Name */}
               <div style={{fontSize:10,fontWeight:600,color:th.t1,lineHeight:1.3,flex:1,textAlign:isLeft?"left":"right"}}>{player.n}{player.os?" 🌍":""}</div>
             </div>
@@ -2335,6 +2346,7 @@ export default function App(){
           {xiEntry?.loaded&&xiEntry.count===0&&<div style={{background:"rgba(252,211,77,0.08)",borderBottom:"1px solid rgba(252,211,77,0.12)",padding:"4px 14px",textAlign:"center",fontSize:10,color:th.warn,flexShrink:0}}>Playing XI not announced yet — showing full squads. Tap 🏏 XI after toss to filter.</div>}
           {xiEntry?.count>0&&<div style={{background:"rgba(34,197,94,0.07)",borderBottom:"1px solid rgba(34,197,94,0.12)",padding:"4px 14px",fontSize:10,color:"#22c55e",flexShrink:0,display:"flex",alignItems:"center",gap:6}}>
             <span style={{fontWeight:700}}>🏏 Playing XI loaded</span>
+            {xiEntry.subCount>0&&<span style={{color:"#f59e0b",fontWeight:600}}>+ {xiEntry.subCount} subs</span>}
             {xiEntry.toss&&<span style={{color:th.t2}}>· {xiEntry.toss}</span>}
             <span style={{marginLeft:"auto",color:th.t3}}>via {xiEntry.source}</span>
           </div>}
