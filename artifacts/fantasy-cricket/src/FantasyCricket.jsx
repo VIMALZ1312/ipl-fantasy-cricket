@@ -655,8 +655,14 @@ async function saveSeasonStats(stats){
   // 2. localStorage fallback
   try{localStorage.setItem("ipl_season_"+SEASON_KEY,JSON.stringify(stats));}catch{}
 }
-const SEASON_PRIZE=[25,15,10,0]; // default 4+ players: rank-1 indexed — total ₹50
+const SEASON_PRIZE=[25,15,10,0]; // legacy 4-player default (kept only as a back-compat constant)
 const ENTRY_FEE=10; // ₹ per match joined
+// Active season expected player count. From PUB068 (May 03 2026) onwards we lock
+// the league at 6 players — prize table is fixed at 30/15/10/5/0/0 (₹60 pool)
+// regardless of attendance. Missing players still owe the ₹10 entry fee, which
+// effectively funds the gap between active-player fees and the ₹60 pool.
+const SEASON_TEAM_COUNT=6;
+const SEASON_LOCK_MID=68; // first matchId where the 6-player rule applies
 
 /* ── HALL OF FAME — hardcoded, sourced from Google Sheet "Hall of Fame" tab ──
    Add new entry when each season ends. Names as shown in the sheet.          */
@@ -704,7 +710,11 @@ function computeSeasonStats(stats){
       total+=m.pts||0;
       if(m.rank===1)wins++;
       if(m.rank<=3)top3++;
-      const mp=m._prizeAmt!=null?m._prizeAmt:getMatchPrize(m.rank,m._teamCount||4);
+      // Use stored _teamCount if set (HIST_MATCH_LIST entries hardcode 5).
+      // Legacy April matches (id<68) had no _teamCount → 5-player default.
+      // PUB068 onwards is locked at SEASON_TEAM_COUNT (=6).
+      const tc=m._teamCount||(midNum>=SEASON_LOCK_MID?SEASON_TEAM_COUNT:5);
+      const mp=m._prizeAmt!=null?m._prizeAmt:getMatchPrize(m.rank,tc);
       if(mp===0)zeros++; // won ₹0 this match
       winAmount+=mp;
       matchProfits.push(mp-ENTRY_FEE);
@@ -1099,6 +1109,9 @@ export default function App(){
         pts:team.points||0,rank:i+1,title,done,
         leagueCode:lg.code,teamName:team.teamName,
         captain:team.captain,vc:team.vc,joined:true,
+        // Lock match at fixed season size so prize stays 30/15/10/5/0/0
+        // even when fewer than 6 owners actually joined this match.
+        _teamCount:lg.matchId>=SEASON_LOCK_MID?SEASON_TEAM_COUNT:undefined,
         updatedAt:Date.now()
       };
     });
@@ -4260,14 +4273,14 @@ export default function App(){
         )}
 
         {rankedByProfit.length>0&&<>
-          {/* Prize legend — dynamic by current player count */}
+          {/* Prize legend — locked at SEASON_TEAM_COUNT (6) for the rest of IPL 2026.
+              Missing players still owe ₹10 entry fee — that funds the prize pool gap. */}
           {(()=>{
-            const nPlayers=rankedByProfit.length;
-            const prizes=getPrizeStructure(nPlayers);
+            const prizes=getPrizeStructure(SEASON_TEAM_COUNT);
             const total=prizes.reduce((a,b)=>a+b,0);
             return(
               <div style={{margin:"10px 14px 0",padding:"8px 12px",background:th.card2,borderRadius:8,border:"1px solid "+th.brd}}>
-                <div style={{fontSize:9,color:th.t3,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:5}}>Prize structure · {nPlayers} players · Entry ₹{ENTRY_FEE}/match · Pool ₹{total}</div>
+                <div style={{fontSize:9,color:th.t3,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:5}}>Prize structure · {SEASON_TEAM_COUNT} players · Entry ₹{ENTRY_FEE}/match · Pool ₹{total}</div>
                 <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
                   {prizes.map((v,i)=>(
                     <span key={i} style={{fontSize:10,color:v===0?th.t3:i===0?th.warn:i===1?"#9CA3AF":i===2?"#CD7F32":th.t2,fontWeight:600}}>
@@ -4275,6 +4288,7 @@ export default function App(){
                     </span>
                   ))}
                 </div>
+                <div style={{fontSize:9,color:th.t3,marginTop:4,fontStyle:"italic"}}>No-show? Still owe ₹{ENTRY_FEE} — goes to the winner pool.</div>
               </div>
             );
           })()}
