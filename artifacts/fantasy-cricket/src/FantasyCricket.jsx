@@ -672,11 +672,19 @@ const HALL_OF_FAME=[
   {year:"2025 IPL",    winner:"Thamarai", runnerUp:"Ram",      third:"Vinay"    },
   // IPL 2026 → add after this season ends
 ];
-// Prize varies by how many players entered that match (total pool always ₹50)
+// Prize varies by how many players entered that match
 function getMatchPrize(rank,playerCount){
-  if(playerCount<=2)return([30,20][rank-1]??0);             // 2p: ₹30 + ₹20 = ₹50
-  if(playerCount===3)return([25,15,10][rank-1]??0);         // 3p: ₹25 + ₹15 + ₹10 = ₹50
-  return(SEASON_PRIZE[rank-1]??0); // 4+ players: ₹25+₹15+₹10+₹0 = ₹50
+  if(playerCount<=2)return([30,20][rank-1]??0);              // 2p: ₹30 + ₹20 = ₹50
+  if(playerCount===3)return([25,15,10][rank-1]??0);          // 3p: ₹25 + ₹15 + ₹10 = ₹50
+  if(playerCount===4)return([25,15,10,0][rank-1]??0);        // 4p: ₹25 + ₹15 + ₹10 + ₹0 = ₹50
+  if(playerCount===5)return([25,15,10,0,0][rank-1]??0);      // 5p: ₹25 + ₹15 + ₹10 + ₹0 + ₹0 = ₹50
+  if(playerCount===6)return([30,15,10,5,0,0][rank-1]??0);    // 6p: ₹30 + ₹15 + ₹10 + ₹5 + ₹0 + ₹0 = ₹60
+  // 7+: extend 6-player scheme with zeros for tail ranks
+  return([30,15,10,5,0,0,0,0,0,0][rank-1]??0);
+}
+function getPrizeStructure(playerCount){
+  if(playerCount<=0)return[];
+  return Array.from({length:playerCount},(_,i)=>getMatchPrize(i+1,playerCount));
 }
 function computeSeasonStats(stats){
   // Derive aggregate fields for each player from their match history
@@ -1487,6 +1495,13 @@ export default function App(){
   }
   function saveTeam(navigateAfter=false){
     if(!match)return;
+    // Validation parity with createLeague/startLive — never persist a partial team.
+    // Without this guard, hitting "Save" with sel.length<11 would overwrite the
+    // user's league entry (line ~1500) with a partial roster and freeze their score.
+    if(sel.length!==11||!cap||!vc){
+      setErr(sel.length!==11?"Pick all 11 players first ("+(11-sel.length)+" missing).":!cap?"Pick a Captain first.":"Pick a Vice Captain first.");
+      return;
+    }
     const data={teamName,selected:sel,captain:cap,vc,savedAt:Date.now()};
     setSavedTeams(p=>({...p,[match.m]:data}));
     setSavedIds(ids=>ids.includes(match.m)?ids:[...ids,match.m]);
@@ -1905,6 +1920,8 @@ export default function App(){
     if(!lgForm.code.trim()){setLgErr("Enter the invite code.");return;}
     if(!lgForm.owner.trim()){setLgErr("Enter your name.");return;}
     if(!match){setLgErr("Select a match first (Tab 1).");return;}
+    // Same 11-player guard as createLeague — closes the gap that let a partial team in
+    if(sel.length!==11||!cap||!vc){setLgErr("Build your 11-player team (with Captain & Vice Captain) for this match first.");return;}
     setLgLoading(true);setLgErr("");
     const existing=await LG.load(lgForm.code);
     if(!existing){setLgErr("League not found. Use the share link (not just the code) for cross-device joining.");setLgLoading(false);return;}
@@ -3762,7 +3779,24 @@ export default function App(){
                     {teams.map((team,i)=>{
                       const isMe=team.ownerName===myOwnerName;
                       const rc2=rankC[i]||th.t3;
-                      const isWinner=i===0&&isDone&&team.points>0;
+                      // Live-recompute the row total when match is in progress and we have
+                      // pStats loaded for THIS league. Stored team.points only updates when
+                      // someone hits "Fetch Live Points" — without this, other teams freeze
+                      // at their join-time baseline (e.g. THAM's 50pts during PUB068).
+                      const livePts=(()=>{
+                        const stored=team.points||0;
+                        if(!isLive)return stored;
+                        if(lg.code!==league?.code)return stored;
+                        if(!team.selected||team.selected.length===0)return stored;
+                        if(Object.keys(pStats).length===0)return stored;
+                        const computed=team.selected.reduce((s,p)=>{
+                          const stats=fuzzyPStats(p.n);
+                          const{base}=(stats&&Object.keys(stats).length>0)?calcPts(stats):{base:4};
+                          return s+applyMul(base,p.n===team.captain,p.n===team.vc);
+                        },0);
+                        return Math.max(computed,stored); // never show less than what's stored
+                      })();
+                      const isWinner=i===0&&isDone&&livePts>0;
                       const canClick=isMe||(lStarted||isDone);
                       function handleTeamClick(){
                         if(isMe){
@@ -3808,7 +3842,7 @@ export default function App(){
                             </div>
                           </div>
                           <div style={{textAlign:"right",flexShrink:0}}>
-                            <div style={{fontSize:18,fontWeight:900,color:isWinner?"#FFD700":isMe?th.accent:th.success,lineHeight:1}}>{team.points}</div>
+                            <div style={{fontSize:18,fontWeight:900,color:isWinner?"#FFD700":isMe?th.accent:th.success,lineHeight:1}}>{livePts}</div>
                             <div style={{fontSize:8,color:th.t3}}>pts</div>
                           </div>
                           {canClick&&!(loggedInUser==="ADIPOLYGON"&&!isMe)&&<span style={{color:th.t3,fontSize:13,flexShrink:0}}>›</span>}
@@ -4226,18 +4260,24 @@ export default function App(){
         )}
 
         {rankedByProfit.length>0&&<>
-          {/* Prize legend */}
-          <div style={{margin:"10px 14px 0",padding:"8px 12px",background:th.card2,borderRadius:8,border:"1px solid "+th.brd}}>
-            <div style={{fontSize:9,color:th.t3,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:5}}>Prize structure · Entry ₹{ENTRY_FEE}/match</div>
-            <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
-              {SEASON_PRIZE.map((v,i)=>(
-                <span key={i} style={{fontSize:10,color:i===0?th.warn:i===1?"#9CA3AF":i===2?"#CD7F32":th.t2,fontWeight:600}}>
-                  #{i+1} ₹{v}
-                </span>
-              ))}
-              <span style={{fontSize:10,color:th.t3}}>5th+ ₹0</span>
-            </div>
-          </div>
+          {/* Prize legend — dynamic by current player count */}
+          {(()=>{
+            const nPlayers=rankedByProfit.length;
+            const prizes=getPrizeStructure(nPlayers);
+            const total=prizes.reduce((a,b)=>a+b,0);
+            return(
+              <div style={{margin:"10px 14px 0",padding:"8px 12px",background:th.card2,borderRadius:8,border:"1px solid "+th.brd}}>
+                <div style={{fontSize:9,color:th.t3,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:5}}>Prize structure · {nPlayers} players · Entry ₹{ENTRY_FEE}/match · Pool ₹{total}</div>
+                <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+                  {prizes.map((v,i)=>(
+                    <span key={i} style={{fontSize:10,color:v===0?th.t3:i===0?th.warn:i===1?"#9CA3AF":i===2?"#CD7F32":th.t2,fontWeight:600}}>
+                      #{i+1} ₹{v}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Daily Position Matrix */}
           {(()=>{
