@@ -663,6 +663,14 @@ const ENTRY_FEE=10; // ₹ per match joined
 // effectively funds the gap between active-player fees and the ₹60 pool.
 const SEASON_TEAM_COUNT=6;
 const SEASON_LOCK_MID=68; // first matchId where the 6-player rule applies
+// Chronological position lookup. SC is hand-curated in date order, so a match's
+// index in SC is its true chronological position. Some matchIds (like 999, an
+// Apr 19 PBKS vs LSG game inserted between mids 28 and 29) are sentinels that
+// look "huge" numerically but are actually early-season. Comparing raw mids
+// makes late joiners (CROWKILLER at PUB068 / May 03) look obligated for mid 999
+// even though it predates them by ~2 weeks. Always compare via chronoMid.
+const SC_ORDER=new Map(SC.map((s,i)=>[s.m,i]));
+const chronoMid=mid=>{const n=Number(mid);return SC_ORDER.has(n)?SC_ORDER.get(n):n;};
 
 /* ── HALL OF FAME — hardcoded, sourced from Google Sheet "Hall of Fame" tab ──
    Add new entry when each season ends. Names as shown in the sheet.          */
@@ -717,9 +725,11 @@ function computeSeasonStats(stats){
       if(m.rank===1)wins++;
       if(m.rank<=3)top3++;
       // Use stored _teamCount if set (HIST_MATCH_LIST entries hardcode 5).
-      // Legacy April matches (id<68) had no _teamCount → 5-player default.
-      // PUB068 onwards is locked at SEASON_TEAM_COUNT (=6).
-      const tc=m._teamCount||(midNum>=SEASON_LOCK_MID?SEASON_TEAM_COUNT:5);
+      // Legacy April matches had no _teamCount → 5-player default.
+      // PUB068 onwards is locked at SEASON_TEAM_COUNT (=6). Compare via
+      // chronoMid so out-of-order sentinel mids like 999 (Apr 19 PBKS vs LSG)
+      // are correctly treated as pre-lock 5-team matches, not 6-team.
+      const tc=m._teamCount||(chronoMid(midNum)>=chronoMid(SEASON_LOCK_MID)?SEASON_TEAM_COUNT:5);
       const mp=m._prizeAmt!=null?m._prizeAmt:getMatchPrize(m.rank,tc);
       if(mp===0)zeros++; // won ₹0 this match
       winAmount+=mp;
@@ -743,7 +753,10 @@ function computeSeasonStats(stats){
     // for matches that happened before they were in the league. Missed matches
     // AFTER joining still count — that's the no-show penalty.
     const fm=firstJoinedMid[name];
-    const obligated=fm===Infinity?0:knownMids.filter(k=>k>=fm).length;
+    // Filter by chronological order (not raw mid) so late joiners aren't
+    // billed for sentinel-id matches that predate them — see chronoMid.
+    const fmChrono=chronoMid(fm);
+    const obligated=fm===Infinity?0:knownMids.filter(k=>chronoMid(k)>=fmChrono).length;
     p.misses=Math.max(0,obligated-p.played);
     p.entryFee=obligated*ENTRY_FEE;
     p.profit=p.winAmount-p.entryFee;
