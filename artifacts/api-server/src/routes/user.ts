@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { Pool } from "pg";
+import { matchStartUtcMs } from "@workspace/match-schedule";
 
 const router = Router();
 
@@ -27,40 +28,6 @@ async function dbSet(key: string, data: unknown) {
   );
 }
 
-/* ── Match schedule (IST) — mirrored from client SC constant ────────── */
-/* Each entry: [month (0-based), day, hourIST, minuteIST], year = 2026   */
-const MATCH_SCHEDULE: Record<number, [number, number, number, number]> = {
-   1: [2,28,19,30],  2: [2,29,19,30],  3: [2,30,19,30],  4: [2,31,19,30],
-   5: [3, 1,19,30],  6: [3, 2,19,30],  7: [3, 3,19,30],  8: [3, 4,15,30],
-   9: [3, 4,19,30], 10: [3, 5,15,30], 11: [3, 5,19,30], 12: [3, 6,19,30],
-  13: [3, 7,19,30], 14: [3, 8,19,30], 15: [3, 9,19,30], 16: [3,10,19,30],
-  17: [3,11,15,30], 18: [3,11,19,30], 19: [3,12,15,30], 20: [3,12,19,30],
-  21: [3,13,19,30], 22: [3,14,19,30], 23: [3,15,19,30], 24: [3,16,19,30],
-  25: [3,17,19,30], 26: [3,18,15,30], 27: [3,18,19,30], 28: [3,19,15,30],
-  29: [3,20,19,30], 30: [3,21,19,30], 31: [3,22,19,30], 32: [3,23,19,30],
-  33: [3,24,19,30], 34: [3,25,19,30], 35: [3,26,15,30], 36: [3,26,19,30],
-  37: [3,27,19,30], 38: [3,29,15,30], 39: [3,29,19,30], 40: [3,30,19,30],
-  41: [4, 1,19,30], 42: [4, 2,19,30], 43: [4, 3,15,30], 44: [4, 4,15,30],
-  45: [4, 4,19,30], 46: [4, 5,19,30], 47: [4, 6,19,30], 48: [4, 7,19,30],
-  49: [4, 8,19,30], 50: [4, 9,19,30], 51: [4,10,15,30], 52: [4,10,19,30],
-  53: [4,12,19,30], 54: [4,13,19,30], 55: [4,14,19,30], 56: [4,15,19,30],
-  57: [4,16,19,30], 58: [4,17,15,30], 59: [4,17,19,30], 60: [4,18,19,30],
-  61: [4,20,19,30], 62: [4,21,19,30], 63: [4,22,19,30], 64: [4,23,19,30],
-  65: [4,24,15,30], 66: [4,24,19,30], 67: [4,25,19,30], 68: [4,26,19,30],
-  69: [4,27,19,30], 70: [4,28,19,30], 71: [4,29,19,30], 72: [4,30,19,30],
-  73: [5, 1,19,30], 74: [5, 2,19,30],
-};
-
-/* Returns the match start time in UTC milliseconds, or null if unknown */
-function matchStartUtcMs(matchNum: number): number | null {
-  const entry = MATCH_SCHEDULE[matchNum];
-  if (!entry) return null;
-  const [month, day, hh, mm] = entry;
-  // IST = UTC+5:30 → UTC = IST − 5h30m
-  const istMs = Date.UTC(2026, month, day, hh, mm, 0);
-  return istMs - (5 * 60 + 30) * 60 * 1000;
-}
-
 /* ── Team: selection per user per match ─────────────────────────────── */
 
 router.get("/user/team/:matchId", async (req, res) => {
@@ -79,10 +46,45 @@ router.post("/user/team/:matchId", async (req, res) => {
   const u = getUser(req as Parameters<typeof getUser>[0]);
   if (!u) { res.status(401).json({ error: "Not logged in" }); return; }
   try {
-    // EMERGENCY: lock + 11-player + savedAt guards temporarily disabled.
-    // The server MATCH_SCHEDULE drifted out of sync with the client SC,
-    // causing legitimate saves for the live match to be rejected as 423
-    // LOCKED. Re-enable later once the schedule is reconciled.
+    const matchNum = parseInt(req.params.matchId, 10);
+    const body = req.body as { selected?: unknown[] } | null;
+    const sel  = Array.isArray(body?.selected) ? body!.selected : null;
+
+    // 11-player roster guard. If the client posts a partial roster
+    // (anything other than 11), refuse — but ONLY if the server already
+    // holds a complete 11-player team for this user/match. This prevents
+    // an in-progress edit from clobbering a fully-saved XI while still
+    // letting users save their first incomplete draft (so they can come
+    // back and finish it).
+    if (sel && sel.length !== 11) {
+      const existing = await dbGet(`team:${u}:${req.params.matchId}`) as
+        { selected?: unknown[] } | null;
+      const existingLen = Array.isArray(existing?.selected)
+        ? existing!.selected!.length
+        : 0;
+      if (existingLen === 11) {
+        res.status(400).json({
+          error: `Roster must have exactly 11 players (received ${sel.length}); existing 11-player team preserved`,
+        });
+        return;
+      }
+    }
+
+    // Match-lock guard: once the match has started, freeze the team.
+    // Schedule comes from @workspace/match-schedule — single source of
+    // truth shared with the client, so this can't drift again.
+    if (!isNaN(matchNum)) {
+      const lockAt = matchStartUtcMs(matchNum);
+      if (lockAt !== null && Date.now() >= lockAt) {
+        res.status(423).json({
+          error: "Match has started — team is locked",
+          locked: true,
+          lockAt,
+        });
+        return;
+      }
+    }
+
     await dbSet(`team:${u}:${req.params.matchId}`, req.body);
     res.json({ ok: true });
   } catch (e: unknown) {
