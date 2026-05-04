@@ -4556,7 +4556,7 @@ export default function App(){
             const fmt=v=>(v>=0?"+":"")+(Math.abs(v)<10?v.toFixed(1).replace(/\.0$/,""):Math.round(v));
             return(
               <div style={{margin:"12px 14px 4px"}}>
-                <div style={{borderRadius:12,border:"1px solid "+th.brd,overflow:"hidden",background:th.card}}>
+                <div style={{borderRadius:12,border:"1px solid "+th.brd,overflow:"hidden"}}>
                   {/* Header */}
                   <div style={{padding:"11px 14px",borderBottom:"1px solid "+th.brd,background:th.card2}}>
                     <div style={{fontSize:11,fontWeight:800,color:th.t1,letterSpacing:"0.3px"}}>Form per Match</div>
