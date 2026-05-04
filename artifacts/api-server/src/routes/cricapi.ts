@@ -774,9 +774,26 @@ router.get("/cricapi/score", async (req, res) => {
           });
         }
       }
-      return res.status(502).json({
-        error: "Scorecard error: " + scData.status,
-        rateLimit: false,
+      // Scorecard not yet published by CricAPI (typical right at match start
+      // before first ball, or briefly between innings). The match clearly
+      // exists in cricScore (`found` is set), so don't surface this as a
+      // hard error — return a live stub so the client keeps polling without
+      // showing a "Score fetch failed" toast. The next poll usually succeeds
+      // within 30-60s once stats are pushed by the upstream feed.
+      const stubStatus =
+        found.ms === "live"   ? "Live"
+      : found.ms === "result" ? "Complete"
+      :                          "Not Started";
+      const scoreStr = [found.t1s, found.t2s].filter(Boolean).join(" | ");
+      return res.json({
+        matchStatus: stubStatus,
+        score: scoreStr,
+        players: {},
+        matchName: found.name || `${t1} vs ${t2}`,
+        matchId: found.id,
+        scorecardPending: true,
+        info: "Scorecard not yet published — usually appears within the first over.",
+        source: "stub",
       });
     }
 
