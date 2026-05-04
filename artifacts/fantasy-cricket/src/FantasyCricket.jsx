@@ -695,9 +695,14 @@ function getPrizeStructure(playerCount){
 function computeSeasonStats(stats){
   // Derive aggregate fields for each player from their match history
   const players={};
+  // Per-player firstJoinedMid — the earliest matchId this player joined.
+  // Late joiners (e.g. CROWKILLER joining at PUB068) are only obligated to
+  // pay entry fees from this match onwards, not retroactively for the entire
+  // season they weren't part of.
+  const firstJoinedMid={};
   for(const[name,p]of Object.entries(stats.players||{})){
     const matches=p.matches||{};
-    let total=0,wins=0,top3=0,zeros=0,played=0,winAmount=0;
+    let total=0,wins=0,top3=0,zeros=0,played=0,winAmount=0,firstMid=Infinity;
     // Track per-match net profit in chronological order so we can compute
     // last-10 form trend (always per-played-match — form metric isn't affected
     // by missed-match penalties).
@@ -707,6 +712,7 @@ function computeSeasonStats(stats){
       const m=matches[midNum];
       if(!m||m.joined===false)continue;
       played++;
+      if(midNum<firstMid)firstMid=midNum;
       total+=m.pts||0;
       if(m.rank===1)wins++;
       if(m.rank<=3)top3++;
@@ -719,20 +725,31 @@ function computeSeasonStats(stats){
       winAmount+=mp;
       matchProfits.push(mp-ENTRY_FEE);
     }
+    firstJoinedMid[name]=firstMid;
     const recent=matchProfits.slice(-10);
     const recent10Avg=recent.length>0?recent.reduce((a,b)=>a+b,0)/recent.length:0;
     players[name]={matches,total,wins,top3,zeros,played,winAmount,recent10Avg,recent10Count:recent.length,teamName:p.teamName};
   }
-  // Settled-matches = the most matches anyone in the league has played.
-  // Entry fee is charged for ALL settled matches — missed matches still incur
-  // the ₹10 fee so players are penalized for not joining.
-  const settledMatches=Object.values(players).reduce((mx,p)=>Math.max(mx,p.played),0);
+  // All known match ids (run via updateSeasonStatsFromLeague + HIST_MATCH_LIST seeds)
+  const knownMids=Object.keys(stats.knownMatches||{}).map(k=>parseInt(k,10)).filter(k=>!isNaN(k));
+  // Global settled-match count — used as the league-wide "matches played"
+  // header in the season tab. Falls back to max(played) for backward
+  // compatibility if knownMatches isn't populated.
+  const settledMatches=knownMids.length||Object.values(players).reduce((mx,p)=>Math.max(mx,p.played),0);
   for(const name of Object.keys(players)){
     const p=players[name];
-    p.misses=settledMatches-p.played;
-    p.entryFee=settledMatches*ENTRY_FEE;
+    // A player is "obligated" only for matches that ran ON OR AFTER the first
+    // match they ever joined. This way new joiners aren't charged retroactively
+    // for matches that happened before they were in the league. Missed matches
+    // AFTER joining still count — that's the no-show penalty.
+    const fm=firstJoinedMid[name];
+    const obligated=fm===Infinity?0:knownMids.filter(k=>k>=fm).length;
+    p.misses=Math.max(0,obligated-p.played);
+    p.entryFee=obligated*ENTRY_FEE;
     p.profit=p.winAmount-p.entryFee;
-    p.seasonAvg=settledMatches>0?p.profit/settledMatches:0;
+    p.seasonAvg=obligated>0?p.profit/obligated:0;
+    p.firstJoinedMid=fm===Infinity?null:fm;
+    p.obligated=obligated;
   }
   return{...stats,players,totalMatchCount:settledMatches};
 }

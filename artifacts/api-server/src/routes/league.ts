@@ -558,8 +558,9 @@ router.get("/season/win-forecast/:leagueCode", async (req, res) => {
     }
 
     // Build per-owner historical per-match profit list (only matches actually joined)
-    type Owner = { name: string; current: number; pool: number[] };
+    type Owner = { name: string; current: number; pool: number[]; played: number; recentCount: number };
     const owners: Owner[] = [];
+    const allProfits: number[] = []; // league-wide pool, used to backfill thin samples
     for (const [name, pd] of Object.entries(season.players)) {
       const matches = pd.matches || {};
       const sortedKeys = Object.keys(matches).map(k => parseInt(k, 10))
@@ -584,7 +585,22 @@ router.get("/season/win-forecast/:leagueCode", async (req, res) => {
       // simply duplicates everything they've played.
       const recent = profits.slice(-10);
       const pool = [...profits, ...recent];
-      owners.push({ name, current: total, pool, recentCount: recent.length });
+      owners.push({ name, current: total, pool, played: profits.length, recentCount: recent.length });
+      allProfits.push(...profits);
+    }
+    // Small-sample correction: a brand-new joiner with only 1-2 matches has no
+    // realistic variance — they'd otherwise sample the same value over and over
+    // and dominate the projection (or tank it) deterministically. Blend their
+    // pool with the league-wide pool so they project like an average player
+    // until they accumulate enough personal history. Their `current` (actual
+    // accumulated profit) is left untouched.
+    const MIN_SAMPLES = 5;
+    if (allProfits.length > 0) {
+      for (const o of owners) {
+        if (o.played < MIN_SAMPLES) {
+          o.pool = [...o.pool, ...allProfits];
+        }
+      }
     }
 
     // Edge cases — no owners or no remaining matches → just return current leader
