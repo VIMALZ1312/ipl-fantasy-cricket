@@ -694,6 +694,35 @@ function getPrizeStructure(playerCount){
   if(playerCount<=0)return[];
   return Array.from({length:playerCount},(_,i)=>getMatchPrize(i+1,playerCount));
 }
+/* ── Tie-aware prize distribution ──────────────────────────────────────
+   Given an array of teams already sorted by points DESC and a total player
+   count, return parallel arrays of {rank, prize} per team.
+
+   Tied teams (same points) share a "competition" rank (1, 2, 2, 4 style)
+   and POOL the prize money for the slots they collectively occupy, then
+   split it evenly. Example for 6-player league prize table [30,15,10,5,0,0]:
+     • Rank 2-3 tied: each gets (15 + 10) / 2 = 12.5
+     • Rank 1-2 tied: each gets (30 + 15) / 2 = 22.5
+     • Rank 4-5-6 tied: each gets (5 + 0 + 0) / 3 ≈ 1.67
+   This matches Dream11 / standard fantasy-league behaviour and the user's
+   manually-entered HIST entries (e.g. RR vs CSK Mar 30: 12.5/12.5 split).
+*/
+function distributePrizesWithTies(rankedTeams,playerCount){
+  const out=new Array(rankedTeams.length);
+  let i=0,rankSlot=1;
+  while(i<rankedTeams.length){
+    let j=i;
+    while(j<rankedTeams.length&&(rankedTeams[j].points||0)===(rankedTeams[i].points||0))j++;
+    const groupSize=j-i;
+    let pool=0;
+    for(let k=0;k<groupSize;k++)pool+=getMatchPrize(rankSlot+k,playerCount);
+    const each=pool/groupSize;
+    for(let k=i;k<j;k++)out[k]={rank:rankSlot,prize:each};
+    rankSlot+=groupSize;
+    i=j;
+  }
+  return out;
+}
 function computeSeasonStats(stats){
   // Derive aggregate fields for each player from their match history
   const players={};
@@ -1118,8 +1147,10 @@ export default function App(){
     raw.knownMatches=raw.knownMatches||{};
     raw.knownMatches[lg.matchId]={title,leagueCode:lg.code,done};
     raw.players=raw.players||{};
-    // Rank teams
-    const ranked=[...lg.teams].sort((a,b)=>b.points-a.points);
+    // Rank teams (tie-aware: shared rank + pooled prize split)
+    const ranked=[...lg.teams].sort((a,b)=>(b.points||0)-(a.points||0));
+    const tcForPrize=lg.matchId>=SEASON_LOCK_MID?SEASON_TEAM_COUNT:(ranked.length||5);
+    const dist=distributePrizesWithTies(ranked,tcForPrize);
     ranked.forEach((team,i)=>{
       const name=normalizeOwner(team.ownerName); // normalize casing to prevent duplicate rows
       if(!raw.players[name])raw.players[name]={matches:{}};
@@ -1130,12 +1161,15 @@ export default function App(){
       // Never overwrite a manually-locked entry
       if(raw.players[name].matches[lg.matchId]?._manualOverride)return;
       raw.players[name].matches[lg.matchId]={
-        pts:team.points||0,rank:i+1,title,done,
+        pts:team.points||0,rank:dist[i].rank,title,done,
         leagueCode:lg.code,teamName:team.teamName,
         captain:team.captain,vc:team.vc,joined:true,
         // Lock match at fixed season size so prize stays 30/15/10/5/0/0
         // even when fewer than 6 owners actually joined this match.
         _teamCount:lg.matchId>=SEASON_LOCK_MID?SEASON_TEAM_COUNT:undefined,
+        // Persist tie-split prize so computeSeasonStats reads it directly
+        // instead of recomputing from rank (which would lose the split).
+        _prizeAmt:dist[i].prize,
         updatedAt:Date.now()
       };
     });
@@ -1825,6 +1859,7 @@ export default function App(){
       });
 
       // Now rank each matchId globally across all merged participants
+      // (tie-aware: shared rank + pooled prize split).
       byMatch.forEach((entry,matchId)=>{
         const allTeams=[...entry.teams.values()];
         const ranked=allTeams.sort((a,b)=>(b.points||0)-(a.points||0));
@@ -1833,6 +1868,8 @@ export default function App(){
           raw.knownMatches[key]={title:entry.title,leagueCode:entry.leagueCode,done:true};
           changed=true;
         }
+        const tcForPrize=matchId>=SEASON_LOCK_MID?SEASON_TEAM_COUNT:(ranked.length||5);
+        const dist=distributePrizesWithTies(ranked,tcForPrize);
         ranked.forEach((team,i)=>{
           const name=normalizeOwner(team.ownerName);
           if(!raw.players[name])raw.players[name]={matches:{}};
@@ -1841,8 +1878,10 @@ export default function App(){
           const existingMatch=raw.players[name].matches[key];
           if(existingMatch?._manualOverride)return;
           raw.players[name].matches[key]={
-            pts:team.points||0,rank:i+1,title:entry.title,done:true,
+            pts:team.points||0,rank:dist[i].rank,title:entry.title,done:true,
             leagueCode:entry.leagueCode,teamName:team.teamName,joined:true,
+            _teamCount:matchId>=SEASON_LOCK_MID?SEASON_TEAM_COUNT:undefined,
+            _prizeAmt:dist[i].prize,
           };
           changed=true;
         });
