@@ -496,6 +496,73 @@ async function clearStaleScorePUB040(pool: pg.Pool): Promise<void> {
   }
 }
 
+// One-shot fix for PUB068 (GT vs PBKS, May 03 2026): THAM saved a 10-player
+// roster (missing 1 BWL/AR slot) before the saveTeam guard was deployed.
+// Match started, team locked, and his standings froze at 50 points. Inject
+// Rashid Khan as the 11th player so live points start counting for him too.
+// Idempotent: only runs once per deploy, only if the team still has 10 players
+// AND Rashid Khan isn't already in the selected list.
+async function injectRashidIntoTHAMpub068(pool: pg.Pool): Promise<void> {
+  try {
+    const markerKey = "migration:injectRashidIntoTHAMpub068_v1";
+    const marker = await pool.query("SELECT 1 FROM ipl_store WHERE key = $1", [markerKey]);
+    if (marker.rows.length) return; // already ran
+
+    const teamKey = "team:THAM:68";
+    const cur = await pool.query("SELECT data FROM ipl_store WHERE key = $1", [teamKey]);
+    const t: any = cur.rows[0]?.data;
+    if (!t || !Array.isArray(t.selected)) {
+      logger.info("[startup] injectRashidIntoTHAMpub068: no team:THAM:68 record found, skipping");
+      // Mark done anyway so we don't keep re-running
+      await pool.query(
+        "INSERT INTO ipl_store (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO NOTHING",
+        [markerKey, JSON.stringify({ ranAt: new Date().toISOString(), action: "noop-no-record" })]
+      );
+      return;
+    }
+    if (t.selected.length !== 10) {
+      logger.info({ count: t.selected.length }, "[startup] injectRashidIntoTHAMpub068: team already has != 10 players, skipping");
+      await pool.query(
+        "INSERT INTO ipl_store (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO NOTHING",
+        [markerKey, JSON.stringify({ ranAt: new Date().toISOString(), action: "noop-wrong-count", count: t.selected.length })]
+      );
+      return;
+    }
+    if (t.selected.some((p: any) => p?.n === "Rashid Khan")) {
+      logger.info("[startup] injectRashidIntoTHAMpub068: Rashid Khan already present, skipping");
+      await pool.query(
+        "INSERT INTO ipl_store (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO NOTHING",
+        [markerKey, JSON.stringify({ ranAt: new Date().toISOString(), action: "noop-already-present" })]
+      );
+      return;
+    }
+
+    // Player object format mirrors the other PUB068 teams (CROWKILLER, VINAY K, ADIPOLYGON)
+    const rashid = { c: 10.5, n: "Rashid Khan", r: "AR", os: true, team: "GT" };
+    const updated = {
+      ...t,
+      selected: [...t.selected, rashid],
+      savedAt: Date.now(),
+    };
+
+    await pool.query(
+      "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = $2",
+      [JSON.stringify(updated), teamKey]
+    );
+
+    // Bust per-match score caches so live recompute picks up the new 11-player XI.
+    await pool.query("DELETE FROM ipl_store WHERE key IN ('score:PUB068', 'finalpts:PUB068')");
+
+    await pool.query(
+      "INSERT INTO ipl_store (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO NOTHING",
+      [markerKey, JSON.stringify({ ranAt: new Date().toISOString(), action: "injected", player: "Rashid Khan" })]
+    );
+    logger.info("[startup] injectRashidIntoTHAMpub068 complete — Rashid Khan added to THAM, score caches busted");
+  } catch (e: any) {
+    logger.error({ err: e.message }, "[startup] injectRashidIntoTHAMpub068 failed");
+  }
+}
+
 const PgSession = connectPg(session);
 
 const sessionPool = new pg.Pool({
@@ -567,5 +634,5 @@ app.use("/api", (req: Request, _res: Response, next: NextFunction) => {
 
 app.use("/api", router);
 
-export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040 };
+export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068 };
 export default app;
