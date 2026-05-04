@@ -1840,8 +1840,16 @@ export default function App(){
           changed=true;
         });
       });
-      await saveSeasonStats(raw);
-      setSeasonStats(computeSeasonStats(raw));
+      // Re-seed historical April matches (PUB001-015) into both knownMatches
+      // AND player.matches. The sync above only walks /api/leagues/all, which
+      // never includes the hardcoded HIST_MATCH_LIST seeds. Without this step
+      // knownMatches loses those 12 mids → entryFee (= obligated * ENTRY_FEE)
+      // skips them → HIST prize money (₹600 total) lands without any matching
+      // fees → everyone shows phantom positive profit. mergeHistoricalData is
+      // idempotent: it skips any HIST mid already in knownMatches.
+      const merged=mergeHistoricalData(raw);
+      await saveSeasonStats(merged);
+      setSeasonStats(computeSeasonStats(merged));
       setSeasonMsg("✓ Season data updated");
       setTimeout(()=>setSeasonMsg(""),3000);
     }catch(e){setSeasonMsg("Fetch failed. Try again.");}
