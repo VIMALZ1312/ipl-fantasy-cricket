@@ -46,7 +46,9 @@ const MATCH_SCHEDULE: Record<number, [number, number, number, number]> = {
   53: [4,12,19,30], 54: [4,13,19,30], 55: [4,14,19,30], 56: [4,15,19,30],
   57: [4,16,19,30], 58: [4,17,15,30], 59: [4,17,19,30], 60: [4,18,19,30],
   61: [4,20,19,30], 62: [4,21,19,30], 63: [4,22,19,30], 64: [4,23,19,30],
-  65: [4,24,15,30], 66: [4,24,19,30],
+  65: [4,24,15,30], 66: [4,24,19,30], 67: [4,25,19,30], 68: [4,26,19,30],
+  69: [4,27,19,30], 70: [4,28,19,30], 71: [4,29,19,30], 72: [4,30,19,30],
+  73: [5, 1,19,30], 74: [5, 2,19,30],
 };
 
 /* Returns the match start time in UTC milliseconds, or null if unknown */
@@ -82,6 +84,30 @@ router.post("/user/team/:matchId", async (req, res) => {
       const lockAt = matchStartUtcMs(matchNum);
       if (lockAt !== null && Date.now() >= lockAt) {
         res.status(423).json({ error: "Match has started — team is locked", locked: true });
+        return;
+      }
+    }
+    // 11-player roster guard: never accept a partial save that would
+    // overwrite a complete team. Defense in depth — the client also enforces
+    // this, but a stale/cached client could still POST a 10-player roster.
+    const body = req.body as { selected?: unknown[] } | null;
+    const sel  = Array.isArray(body?.selected) ? body!.selected : null;
+    if (sel && sel.length !== 11) {
+      res.status(400).json({ error: `Roster must have exactly 11 players (received ${sel.length})` });
+      return;
+    }
+    // Don't allow stale client data to overwrite a newer server record.
+    // If the existing record is newer (by savedAt) than what's being POSTed,
+    // refuse. This prevents stale localStorage from clobbering live updates.
+    const incomingSavedAt = (body as any)?.savedAt;
+    if (typeof incomingSavedAt === "number") {
+      const existing = await dbGet(`team:${u}:${req.params.matchId}`) as { savedAt?: number } | null;
+      if (existing?.savedAt && existing.savedAt > incomingSavedAt) {
+        res.status(409).json({
+          error: "Server has newer team data — refresh and try again",
+          serverSavedAt: existing.savedAt,
+          clientSavedAt: incomingSavedAt,
+        });
         return;
       }
     }

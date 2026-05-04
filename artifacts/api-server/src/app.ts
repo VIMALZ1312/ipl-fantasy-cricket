@@ -496,6 +496,208 @@ async function clearStaleScorePUB040(pool: pg.Pool): Promise<void> {
   }
 }
 
+// ── Score helpers (mirror of the same functions in routes/league.ts) ────────
+// Duplicated here so the recovery migration can run without importing route
+// internals (avoids circular deps and keeps the migration self-contained).
+function migScoreCalcPts(stats: Record<string, any> | null | undefined): number {
+  if (!stats) return 0;
+  let pts = 0;
+  const runs = stats.runs ?? stats.r ?? 0;
+  const balls = stats.balls ?? stats.b ?? 0;
+  const fours = stats.fours ?? stats["4s"] ?? 0;
+  const sixes = stats.sixes ?? stats["6s"] ?? 0;
+  const isOut = stats.isOut ?? stats.out ?? false;
+  const strikeRate = stats.strikeRate ?? stats.sr ?? null;
+  const wickets = stats.wickets ?? stats.w ?? 0;
+  const oversBowled = stats.oversBowled ?? stats.ov ?? 0;
+  const economyRate = stats.economyRate ?? stats.eco ?? null;
+  const maidens = stats.maidens ?? stats.m ?? 0;
+  const lbwBowled = stats.lbwBowled ?? stats.lb ?? 0;
+  const catches = stats.catches ?? stats.ct ?? 0;
+  const stumpings = stats.stumpings ?? stats.st ?? 0;
+  const roDirect = stats.roDirect ?? 0;
+  const roIndirect = stats.roIndirect ?? 0;
+  const didBat = stats.didBat ?? (runs > 0 || balls > 0);
+  const didBowl = stats.didBowl ?? (wickets > 0 || oversBowled > 0);
+  pts += 4;
+  if (didBat || balls > 0) {
+    if (runs)  pts += runs;
+    if (fours) pts += fours * 4;
+    if (sixes) pts += sixes * 6;
+    pts += runs >= 100 ? 16 : runs >= 75 ? 12 : runs >= 50 ? 8 : runs >= 25 ? 4 : 0;
+    if (runs === 0 && isOut) pts -= 2;
+    const sr = balls >= 10 ? (strikeRate !== null ? Number(strikeRate) : (runs / balls) * 100) : null;
+    if (sr !== null) {
+      pts += sr >= 170 ? 6 : sr > 150 ? 4 : sr >= 130 ? 2 : sr < 70 && sr >= 60 ? -2 : sr < 60 && sr >= 50 ? -4 : sr < 50 ? -6 : 0;
+    }
+  }
+  if (didBowl || oversBowled > 0 || wickets > 0) {
+    pts += wickets * 30;
+    pts += lbwBowled * 8;
+    pts += wickets >= 5 ? 12 : wickets >= 4 ? 8 : wickets >= 3 ? 4 : 0;
+    pts += maidens * 12;
+    const eco = economyRate !== null ? Number(economyRate)
+      : (oversBowled >= 2 && stats.runsConceded !== undefined ? stats.runsConceded / oversBowled : null);
+    if (eco !== null) {
+      pts += eco < 5 ? 6 : eco < 6 ? 4 : eco <= 7 ? 2 : eco > 12 ? -6 : eco > 11 ? -4 : eco >= 10 ? -2 : 0;
+    }
+  }
+  if (catches) { pts += catches * 8; if (catches >= 3) pts += 4; }
+  if (stumpings)  pts += stumpings * 12;
+  if (roDirect)   pts += roDirect * 12;
+  if (roIndirect) pts += roIndirect * 6;
+  return pts;
+}
+function migScoreApplyMul(base: number, isCap: boolean, isVC: boolean): number {
+  return isCap ? Math.round(base * 2) : isVC ? Math.round(base * 1.5) : base;
+}
+function migScoreFuzzyMatch(name: string, keys: string[]): string | null {
+  if (keys.includes(name)) return name;
+  const norm = (s: string) => s.trim().toLowerCase();
+  const lN = (s: string) => { const p = norm(s).split(/\s+/); return p[p.length - 1]; };
+  const f3 = (s: string) => norm(s).slice(0, 3);
+  const f1 = (s: string) => norm(s)[0] || "";
+  const ws = (s: string) => norm(s).split(/\s+/);
+  const last = lN(name), first3 = f3(name), first1 = f1(name);
+  const ms1 = keys.filter(k => lN(k) === last && f3(k) === first3);
+  if (ms1.length === 1) return ms1[0];
+  const ms2 = keys.filter(k => lN(k) === last && f1(k) === first1);
+  if (ms2.length === 1) return ms2[0];
+  const myW = ws(name);
+  const ms3 = keys.filter(k => myW.every(w => ws(k).includes(w)));
+  if (ms3.length === 1) return ms3[0];
+  return null;
+}
+
+// One-shot recovery for PUB068 (GT vs PBKS, May 03 2026):
+// Background: a prior migration (injectRashidIntoTHAMpub068_v1) deleted
+// score:PUB068 and finalpts:PUB068 to "bust caches". A user then clicked
+// "Fetch Scores" today (May 04). The CricBuzz live API returned matchStatus
+// "Not Started" with null player stats (it had moved on to the next GT vs
+// PBKS encounter). The score recompute path then assigned every player the
+// 4-pt XI bonus, totalling exactly 50 pts for every team. ALL real points
+// were lost.
+//
+// Recovery: rebuild league:PUB068 team.points + finalpts:PUB068 + score:PUB068
+// from cb_scorecard:GT:PBKS, which still holds the COMPLETE scorecard saved
+// at 2026-05-03 18:18 UTC (right after the match ended). Also restore THAM's
+// 11-player roster (Rashid Khan was missing — same fix as v1).
+//
+// Idempotent via marker key. Aborts if cb_scorecard isn't Complete to avoid
+// recovering with bad data.
+async function recoverPUB068_v2(pool: pg.Pool): Promise<void> {
+  try {
+    const markerKey = "migration:recoverPUB068_v2";
+    const marker = await pool.query("SELECT 1 FROM ipl_store WHERE key = $1", [markerKey]);
+    if (marker.rows.length) return;
+
+    const cbR = await pool.query("SELECT data FROM ipl_store WHERE key = 'cb_scorecard:GT:PBKS'");
+    const cb: any = cbR.rows[0]?.data;
+    if (!cb || cb.matchStatus !== "Complete" || !cb.players || Object.keys(cb.players).length < 10) {
+      logger.warn({ status: cb?.status, mStatus: cb?.matchStatus }, "[startup] recoverPUB068_v2: cb_scorecard not Complete or no players, skipping");
+      // Don't mark done — try again on next deploy in case data lands later
+      return;
+    }
+
+    const lgR = await pool.query("SELECT data FROM ipl_store WHERE key = 'league:PUB068'");
+    const lg: any = lgR.rows[0]?.data;
+    if (!lg?.teams?.length) {
+      logger.warn("[startup] recoverPUB068_v2: league:PUB068 missing, skipping");
+      return;
+    }
+
+    // Restore THAM with 11 players (add Rashid if absent)
+    const RASHID = { c: 10.5, n: "Rashid Khan", r: "AR", os: true, team: "GT" };
+    const playerKeys = Object.keys(cb.players);
+    let thamRestored = false;
+    const teamsWithTHAMRestored = lg.teams.map((t: any) => {
+      if (t.ownerName !== "THAM") return t;
+      const sel = Array.isArray(t.selected) ? t.selected : [];
+      if (sel.length === 11 && sel.some((p: any) => p?.n === "Rashid Khan")) return t;
+      const newSel = sel.some((p: any) => p?.n === "Rashid Khan") ? sel : [...sel, RASHID];
+      thamRestored = true;
+      return { ...t, selected: newSel };
+    });
+
+    // Recompute every team's points from cb_scorecard
+    const recomputed = teamsWithTHAMRestored.map((t: any) => {
+      if (!Array.isArray(t.selected) || t.selected.length !== 11) return t;
+      const pts = t.selected.reduce((sum: number, p: any) => {
+        const k = migScoreFuzzyMatch(p.n, playerKeys);
+        const stats = k ? cb.players[k] : null;
+        const base = migScoreCalcPts(stats ?? (k ? {} : null));
+        return sum + migScoreApplyMul(base, p.n === t.captain, p.n === t.vc);
+      }, 0);
+      return { ...t, points: pts };
+    });
+
+    const updatedLg = { ...lg, teams: recomputed };
+    await pool.query(
+      "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = 'league:PUB068'",
+      [JSON.stringify(updatedLg)]
+    );
+
+    // Also restore team:THAM:68 to 11 players so the golden-record overlay
+    // in POST /api/league/:code keeps producing the right roster.
+    if (thamRestored) {
+      const thamR = await pool.query("SELECT data FROM ipl_store WHERE key = 'team:THAM:68'");
+      const tham: any = thamR.rows[0]?.data;
+      if (tham && Array.isArray(tham.selected) && tham.selected.length === 10 && !tham.selected.some((p: any) => p?.n === "Rashid Khan")) {
+        const updatedTham = { ...tham, selected: [...tham.selected, RASHID], savedAt: Date.now() };
+        await pool.query(
+          "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = 'team:THAM:68'",
+          [JSON.stringify(updatedTham)]
+        );
+      }
+    }
+
+    // Write finalpts:PUB068 — locks the recovered points permanently
+    const finalTeams = recomputed
+      .filter((t: any) => Array.isArray(t.selected) && t.selected.length === 11)
+      .map((t: any) => ({
+        ownerName: t.ownerName,
+        teamName:  t.teamName,
+        points:    t.points || 0,
+        captain:   t.captain || null,
+        vc:        t.vc || null,
+      }));
+    await pool.query(
+      `INSERT INTO ipl_store (key, data, updated_at) VALUES ('finalpts:PUB068', $1::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
+      [JSON.stringify({ teams: finalTeams, finalizedAt: Date.now() })]
+    );
+
+    // Restore score:PUB068 with real cb data
+    await pool.query(
+      `INSERT INTO ipl_store (key, data, updated_at) VALUES ('score:PUB068', $1::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
+      [JSON.stringify({
+        players:     cb.players,
+        matchStatus: cb.matchStatus,
+        score:       cb.score,
+        resultText:  cb.resultText || `GT won by 4 wkts`,
+        matchId:     cb.matchId || null,
+        updatedAt:   Date.now(),
+      })]
+    );
+
+    await pool.query(
+      "INSERT INTO ipl_store (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO NOTHING",
+      [markerKey, JSON.stringify({
+        ranAt: new Date().toISOString(),
+        thamRestored,
+        teamsRecomputed: recomputed.map((t: any) => ({ owner: t.ownerName, points: t.points })),
+      })]
+    );
+    logger.info(
+      { teams: recomputed.map((t: any) => `${t.ownerName}:${t.points}`).join(",") },
+      "[startup] recoverPUB068_v2 complete — points restored from cb_scorecard"
+    );
+  } catch (e: any) {
+    logger.error({ err: e.message, stack: e.stack }, "[startup] recoverPUB068_v2 failed");
+  }
+}
+
 // One-shot fix for PUB068 (GT vs PBKS, May 03 2026): THAM saved a 10-player
 // roster (missing 1 BWL/AR slot) before the saveTeam guard was deployed.
 // Match started, team locked, and his standings froze at 50 points. Inject
@@ -634,5 +836,5 @@ app.use("/api", (req: Request, _res: Response, next: NextFunction) => {
 
 app.use("/api", router);
 
-export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068 };
+export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068, recoverPUB068_v2 };
 export default app;

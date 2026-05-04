@@ -1,4 +1,4 @@
-import app, { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068 } from "./app";
+import app, { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068, recoverPUB068_v2 } from "./app";
 import { logger } from "./lib/logger";
 import { runBackup } from "./routes/backup";
 
@@ -36,6 +36,8 @@ app.listen(port, (err) => {
   clearStaleScorePUB040(sessionPool).catch(() => {});
   // ── One-time: add Rashid Khan as THAM's 11th player in PUB068 (saved with 10) ─
   injectRashidIntoTHAMpub068(sessionPool).catch(() => {});
+  // ── One-time: recover PUB068 points wiped by empty CricBuzz fetch (May 04 2026) ─
+  recoverPUB068_v2(sessionPool).catch(() => {});
 
   // ── Daily backfill: rebuild season_player_pts at 8am IST (2:30am UTC) ──────
   // Reads only from DB cache (raw_scorecard:* keys) — no CricAPI calls during cron.

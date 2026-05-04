@@ -770,8 +770,35 @@ router.post("/scores/:leagueCode", async (req, res) => {
   try {
     const code     = req.params.leagueCode;
     const key      = `score:${code}`;
-    const existing = await dbGet(key) as { matchId?: string; resultText?: string } | null;
+    const existing = await dbGet(key) as { matchId?: string; resultText?: string; matchStatus?: string; players?: Record<string, any> } | null;
     const resultText = req.body.resultText || existing?.resultText || null;
+
+    // ── Empty-fetch guard ─────────────────────────────────────────────────
+    // If the incoming scorecard has no real stats (every player value is null
+    // or {}), and matchStatus is "Not Started" / empty, refuse to overwrite a
+    // previously saved score that DID have data. This prevents a stale or
+    // wrong-encounter API response from blowing away the real scoreboard.
+    // Also: if a finalpts:CODE record exists, the match is finalized — never
+    // accept an empty-stats overwrite for it.
+    const incomingPlayers = (req.body.players ?? {}) as Record<string, any>;
+    const hasRealStats = Object.values(incomingPlayers).some((s: any) => {
+      if (!s || typeof s !== "object") return false;
+      const v = (k: string) => Number(s[k] ?? 0);
+      return v("r") > 0 || v("b") > 0 || v("w") > 0 || v("ov") > 0 ||
+             v("ct") > 0 || v("st") > 0 || v("4s") > 0 || v("6s") > 0;
+    });
+    const incomingStatus = String(req.body.matchStatus || "").toLowerCase();
+    const isEmptyFetch = !hasRealStats && (incomingStatus === "" || incomingStatus.includes("not started"));
+    const finalLocked  = !!(await dbGet(`finalpts:${code}`));
+    if (isEmptyFetch || (finalLocked && !hasRealStats)) {
+      // No-op: don't update score:CODE, don't recompute league.points
+      logger.warn(
+        { code, hadExisting: !!existing, finalLocked, incomingStatus, playerCount: Object.keys(incomingPlayers).length },
+        "[scores] Refusing empty-stats overwrite — preserving existing data"
+      );
+      res.json({ ok: true, skipped: finalLocked ? "finalized-no-stats" : "empty-fetch" });
+      return;
+    }
 
     await dbSet(key, {
       players:     req.body.players,
