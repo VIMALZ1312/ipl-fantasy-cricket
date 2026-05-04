@@ -738,12 +738,16 @@ function computeSeasonStats(stats){
     // last-10 form trend (always per-played-match — form metric isn't affected
     // by missed-match penalties).
     const matchProfits=[];
-    const sortedMids=Object.keys(matches).map(k=>parseInt(k,10)).filter(k=>!isNaN(k)).sort((a,b)=>a-b);
+    // Sort by chronoMid (true date order), NOT raw mid number. Late joiners
+    // like CROWKILLER joined PUB068 (mid 68, May 03) before PUB044 (mid 44,
+    // May 04), so numeric sort would falsely make 44 appear "first joined"
+    // and obligate Crowkiller for PUB067 (Apr 28) too.
+    const sortedMids=Object.keys(matches).map(k=>parseInt(k,10)).filter(k=>!isNaN(k)).sort((a,b)=>chronoMid(a)-chronoMid(b));
     for(const midNum of sortedMids){
       const m=matches[midNum];
       if(!m||m.joined===false)continue;
       played++;
-      if(midNum<firstMid)firstMid=midNum;
+      if(firstMid===Infinity||chronoMid(midNum)<chronoMid(firstMid))firstMid=midNum;
       total+=m.pts||0;
       if(m.rank===1)wins++;
       if(m.rank<=3)top3++;
@@ -2779,8 +2783,8 @@ export default function App(){
     const todayStr=getTodayStr();
     const todayMatches=SC.filter(s=>s.d===todayStr&&s.hh!==15); // all today's matches (completed or live), 3:30 excluded
     const liveNow=SC.filter(s=>isActuallyLive(s)&&s.hh!==15);
-    // Sort upcoming by actual start time so rescheduled fixtures appended at the
-    // end of SC (m:67-72) appear in their real date order, not array order.
+    // Defensive sort by actual start time. SC is hand-curated in date order,
+    // but sort here belt-and-braces in case future fixtures are appended out of order.
     const upcoming=SC
       .filter(s=>!isCompleted(s)&&!isStarted(s)&&s.d!==todayStr&&s.hh!==15)
       .sort((a,b)=>startUTC(a).getTime()-startUTC(b).getTime());
