@@ -1761,6 +1761,7 @@ export default function App(){
   /* Auto-refresh league standings on Standings tab */
   const lgRefreshRef=useRef(null);
   const stdCdRef=useRef(null);
+  const lgVisCleanupRef=useRef(null);
   useEffect(()=>{
     clearTimeout(autoFetchRef.current);
     if(tab===2&&league){
@@ -1812,8 +1813,7 @@ export default function App(){
       // see fresh data without waiting up to `interval` ms for the next tick.
       const onVis=()=>{if(document.visibilityState==="visible")tickStandings();};
       document.addEventListener("visibilitychange",onVis);
-      // Stash the cleanup so the outer return below also removes the listener.
-      lgRefreshRef.current._visCleanup=()=>document.removeEventListener("visibilitychange",onVis);
+      lgVisCleanupRef.current=()=>document.removeEventListener("visibilitychange",onVis);
       // Auto CricAPI fetch removed — scores are fetched manually by users only
       // 1-second countdown ticker for upcoming match
       if(lm&&!isStarted(lm)){
@@ -1824,7 +1824,7 @@ export default function App(){
       }
     }
     return()=>{
-      if(lgRefreshRef.current?._visCleanup)lgRefreshRef.current._visCleanup();
+      if(lgVisCleanupRef.current){lgVisCleanupRef.current();lgVisCleanupRef.current=null;}
       clearInterval(lgRefreshRef.current);clearInterval(stdCdRef.current);clearTimeout(autoFetchRef.current);
     };
   },[tab,league?.code]);
