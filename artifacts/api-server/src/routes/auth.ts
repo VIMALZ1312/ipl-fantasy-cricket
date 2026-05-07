@@ -100,6 +100,67 @@ router.post("/auth/reset-password", async (req, res) => {
   res.json({ ok: true });
 });
 
+// POST /auth/admin-delete-user — remove a user account + their team data + their
+// entries in every league. Used to merge duplicate accounts (e.g. VIJAY2 → VIJAY).
+// Requires the same adminKey as reset-password.
+router.post("/auth/admin-delete-user", async (req, res) => {
+  await ready;
+  const { username, adminKey } = req.body as { username?: string; adminKey?: string };
+  const expectedKey = process.env.ADMIN_RESET_KEY || "ipl2026reset";
+  if (!adminKey || adminKey !== expectedKey) {
+    res.status(403).json({ error: "Invalid admin key" });
+    return;
+  }
+  if (!username?.trim()) {
+    res.status(400).json({ error: "Username is required" });
+    return;
+  }
+  const u = username.trim().toUpperCase();
+  const summary: Record<string, unknown> = { username: u };
+  try {
+    // 1. Strip user from every league.teams array (case-insensitive ownerName match)
+    const lgRes = await pool.query(
+      `SELECT key, data FROM ipl_store WHERE key LIKE 'league:%' AND data::text ILIKE $1`,
+      [`%${u}%`]
+    );
+    const updatedLeagues: string[] = [];
+    for (const row of lgRes.rows) {
+      const lg = row.data as { teams?: Array<{ ownerName?: string }> };
+      if (!Array.isArray(lg.teams)) continue;
+      const before = lg.teams.length;
+      lg.teams = lg.teams.filter(
+        (t) => String(t.ownerName || "").toUpperCase() !== u
+      );
+      if (lg.teams.length !== before) {
+        await pool.query(
+          `UPDATE ipl_store SET data=$1, updated_at=NOW() WHERE key=$2`,
+          [JSON.stringify(lg), row.key]
+        );
+        updatedLeagues.push(row.key);
+      }
+    }
+    summary.updatedLeagues = updatedLeagues;
+
+    // 2. Delete team:USERNAME:* and prefs:USERNAME
+    const delStore = await pool.query(
+      `DELETE FROM ipl_store WHERE key LIKE $1 OR key=$2 RETURNING key`,
+      [`team:${u}:%`, `prefs:${u}`]
+    );
+    summary.deletedKeys = delStore.rows.map((r) => r.key);
+
+    // 3. Delete user account
+    const delUser = await pool.query(
+      `DELETE FROM ipl_users WHERE username=$1 RETURNING username`,
+      [u]
+    );
+    summary.deletedUser = delUser.rows.length > 0;
+
+    res.json({ ok: true, ...summary });
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message, ...summary });
+  }
+});
+
 router.post("/auth/logout", (req, res) => {
   req.session.destroy(() => res.json({ ok: true }));
 });
