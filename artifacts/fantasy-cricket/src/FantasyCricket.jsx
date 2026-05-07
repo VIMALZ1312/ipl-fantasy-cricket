@@ -2858,9 +2858,15 @@ export default function App(){
         {joinableMatches.map(m=>{
           const c1=TC[m.t1]||"#64748b",c2=TC[m.t2]||"#64748b";
           const live2=isActuallyLive(m),today=m.d===getTodayStr();
-          const alreadyIn=!!myOwnerName&&(
-            (league&&league.matchId===m.m&&league.teams?.some(t=>t.ownerName===myOwnerName))||
-            (allLocalLeagues.some(l=>l.matchId===m.m&&l.teams?.some(t=>t.ownerName===myOwnerName)))
+          // Match against ANY known identity for this user — username, current
+          // ownerName, and saved team name — all case-insensitive. Fixes the
+          // "Join Live" appearing for already-joined users when their stored
+          // myOwnerName drifted from how the league entry was saved.
+          const _ids=[myOwnerName,loggedInUser,teamName].filter(Boolean).map(s=>String(s).toLowerCase().trim());
+          const matchUser=t=>t?.ownerName&&_ids.includes(String(t.ownerName).toLowerCase().trim());
+          const alreadyIn=_ids.length>0&&(
+            (league&&league.matchId===m.m&&league.teams?.some(matchUser))||
+            (allLocalLeagues.some(l=>l.matchId===m.m&&l.teams?.some(matchUser)))
           );
           const teamReady=match&&match.m===m.m&&sel.length===11&&cap&&vc;
           return(
