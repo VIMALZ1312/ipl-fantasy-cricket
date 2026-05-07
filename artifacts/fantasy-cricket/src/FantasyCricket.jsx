@@ -1784,7 +1784,12 @@ export default function App(){
       }).catch(()=>{});
       // Poll server every 30s (live) / 60s (done) to pick up other users' fetched scores
       const interval=live?30*1000:!isDone?10*1000:60*1000; // upcoming: 10s so new joiners appear fast
-      lgRefreshRef.current=setInterval(async()=>{
+      // Single tick — extracted so visibilitychange can call it on tab-return.
+      const tickStandings=async()=>{
+        // Skip ALL network work when tab is hidden — user isn't looking, so
+        // there's no need to burn compute or hit /api/scores. They get fresh
+        // data the moment they bring the tab forward (visibilitychange below).
+        if(typeof document!=="undefined"&&document.visibilityState!=="visible")return;
         const f=await LG.refresh(league.code);
         if(f)setLeague(f);
         else if(f===null){
@@ -1801,7 +1806,14 @@ export default function App(){
             if(winner){resultAutoSavedRef.current.add(league.code);setMatchResult(league.code,winner);}
           }
         }).catch(()=>{});
-      },interval);
+      };
+      lgRefreshRef.current=setInterval(tickStandings,interval);
+      // When the user returns to the tab, fire one immediate refresh so they
+      // see fresh data without waiting up to `interval` ms for the next tick.
+      const onVis=()=>{if(document.visibilityState==="visible")tickStandings();};
+      document.addEventListener("visibilitychange",onVis);
+      // Stash the cleanup so the outer return below also removes the listener.
+      lgRefreshRef.current._visCleanup=()=>document.removeEventListener("visibilitychange",onVis);
       // Auto CricAPI fetch removed — scores are fetched manually by users only
       // 1-second countdown ticker for upcoming match
       if(lm&&!isStarted(lm)){
@@ -1811,7 +1823,10 @@ export default function App(){
         setStdCountdown(null);
       }
     }
-    return()=>{clearInterval(lgRefreshRef.current);clearInterval(stdCdRef.current);clearTimeout(autoFetchRef.current);};
+    return()=>{
+      if(lgRefreshRef.current?._visCleanup)lgRefreshRef.current._visCleanup();
+      clearInterval(lgRefreshRef.current);clearInterval(stdCdRef.current);clearTimeout(autoFetchRef.current);
+    };
   },[tab,league?.code]);
 
   /* Rebuild season stats from ALL leagues in the DB — runs once per session when Season tab opens */
