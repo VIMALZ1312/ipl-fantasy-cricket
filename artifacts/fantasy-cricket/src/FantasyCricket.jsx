@@ -1783,8 +1783,11 @@ export default function App(){
           if(winner){resultAutoSavedRef.current.add(league.code);setMatchResult(league.code,winner);}
         }
       }).catch(()=>{});
-      // Poll server every 30s (live) / 60s (done) to pick up other users' fetched scores
-      const interval=live?30*1000:!isDone?10*1000:60*1000; // upcoming: 10s so new joiners appear fast
+      // Polling policy:
+      //   • Match COMPLETED → no interval at all. Result is final, nothing changes.
+      //     Visibility-change still fires one refresh when the user returns (free safety net).
+      //   • Pre-match / live → poll every 30s to pick up new joiners and other users' synced scores.
+      const interval=isDone?0:30*1000;
       // Single tick — extracted so visibilitychange can call it on tab-return.
       const tickStandings=async()=>{
         // Skip ALL network work when tab is hidden — user isn't looking, so
@@ -1808,7 +1811,7 @@ export default function App(){
           }
         }).catch(()=>{});
       };
-      lgRefreshRef.current=setInterval(tickStandings,interval);
+      if(interval>0)lgRefreshRef.current=setInterval(tickStandings,interval);
       // When the user returns to the tab, fire one immediate refresh so they
       // see fresh data without waiting up to `interval` ms for the next tick.
       const onVis=()=>{if(document.visibilityState==="visible")tickStandings();};
