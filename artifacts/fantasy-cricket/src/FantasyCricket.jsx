@@ -1542,6 +1542,10 @@ export default function App(){
   function toggleVC(n){if(locked)return;if(cap===n)setCap(null);setVC(v=>v===n?null:n);}
   async function openMatch(s){
     setMatch(s);setRoleTab("ALL");setTeamTab("ALL");setSortBy("cr");setConfirmClear(false);setErr("");setXiFilter(false);setExpanded(null);
+    // Reset matchStatus when switching matches — otherwise yesterday's "Complete"
+    // status sticks and isLockedLive() will lock the new match before it starts.
+    // For a not-yet-started match, "Not Started" is the correct initial status.
+    setMatchStatus(isStarted(s)?"":"Not Started");
     // 1. Try in-memory cache first (fastest)
     // 2. Try server DB (requires auth session)
     // 3. Fallback: check league entry for this match (works cross-device even without ST key)
