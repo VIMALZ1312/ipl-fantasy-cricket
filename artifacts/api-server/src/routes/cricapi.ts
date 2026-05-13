@@ -777,14 +777,22 @@ router.get("/cricapi/score", async (req, res) => {
       // Scorecard not yet published by CricAPI (typical right at match start
       // before first ball, or briefly between innings). The match clearly
       // exists in cricScore (`found` is set), so don't surface this as a
-      // hard error — return a live stub so the client keeps polling without
+      // hard error — return a stub so the client keeps polling without
       // showing a "Score fetch failed" toast. The next poll usually succeeds
       // within 30-60s once stats are pushed by the upstream feed.
-      const stubStatus =
-        found.ms === "live"   ? "Live"
-      : found.ms === "result" ? "Complete"
-      :                          "Not Started";
+      //
+      // Rain-delay handling: if upstream marks ms="live" but there is NO
+      // score string AND NO scorecard data yet, no ball has actually been
+      // bowled. Surface as "Not Started" so the client keeps team editing
+      // unlocked. Once even one ball is bowled, t1s/t2s populate and we
+      // flip to "Live" — locking teams as expected.
       const scoreStr = [found.t1s, found.t2s].filter(Boolean).join(" | ");
+      const noPlayYet = found.ms === "live" && !scoreStr;
+      const stubStatus =
+        found.ms === "result" ? "Complete"
+      : noPlayYet             ? "Not Started"
+      : found.ms === "live"   ? "Live"
+      :                          "Not Started";
       return res.json({
         matchStatus: stubStatus,
         score: scoreStr,
@@ -792,7 +800,9 @@ router.get("/cricapi/score", async (req, res) => {
         matchName: found.name || `${t1} vs ${t2}`,
         matchId: found.id,
         scorecardPending: true,
-        info: "Scorecard not yet published — usually appears within the first over.",
+        info: noPlayYet
+          ? "Match not started yet (toss/rain delay) — team editing still open."
+          : "Scorecard not yet published — usually appears within the first over.",
         source: "stub",
       });
     }
