@@ -873,6 +873,7 @@ export default function App(){
   const[match,setMatch]=useState(null);
   const[teamName,setTeamName]=useState(()=>{try{return localStorage.getItem("ipl_teamName")||"My XI";}catch{return"My XI";}});
   const[editingName,setEditingName]=useState(false);
+  const[showCompleted,setShowCompleted]=useState(false);
   const[sel,setSel]=useState([]);
   const[cap,setCap]=useState(null);
   const[vc,setVC]=useState(null);
@@ -2676,7 +2677,17 @@ export default function App(){
           )}
         </div>
         <div style={{padding:"8px 14px 4px"}}><span style={{fontSize:11,color:th.t3}}>{league&&myOwnerName?"Tap your active match to view your team — or pick a future match":"Tap a match to build your team"}</span></div>
-        {SC.filter(s2=>s2.hh!==15).slice().sort((a,b)=>startUTC(a).getTime()-startUTC(b).getTime()).map((s2,idx)=>{
+        {(()=>{
+          const allMatches=SC.filter(s2=>s2.hh!==15).slice().sort((a,b)=>startUTC(a).getTime()-startUTC(b).getTime());
+          const completedCount=allMatches.filter(s2=>isCompleted(s2)).length;
+          return <>
+            {completedCount>0&&<div onClick={()=>setShowCompleted(v=>!v)} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,padding:"8px 14px",margin:"4px 14px 0",background:th.card,border:"1px dashed "+th.brd,borderRadius:8,cursor:"pointer"}}>
+              <span style={{fontSize:11,color:th.t3,fontWeight:600}}>{showCompleted?"Hide":"Show"} {completedCount} completed match{completedCount===1?"":"es"}</span>
+              <span style={{fontSize:11,color:th.t3}}>{showCompleted?"▲":"▼"}</span>
+            </div>}
+          </>;
+        })()}
+        {SC.filter(s2=>s2.hh!==15).slice().sort((a,b)=>startUTC(a).getTime()-startUTC(b).getTime()).filter(s2=>showCompleted||!isCompleted(s2)).map((s2,idx)=>{
           const today=s2.d===getTodayStr();
           const live2=isActuallyLive(s2),done=isCompleted(s2),saved=savedIds.includes(s2.m);
           const isMyLeague=league?.matchId===s2.m&&league.teams?.some(t=>t.ownerName===myOwnerName);
