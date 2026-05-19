@@ -230,6 +230,24 @@ function matchName(apiName,ourName){
   const aLast=lastName(a),oLast=lastName(o);
   const aFirst=a.split(" ")[0],oFirst=o.split(" ")[0];
   if(aLast===oLast&&aLast.length>3&&aFirst.slice(0,3)===oFirst.slice(0,3)&&aFirst.slice(0,3).length>0)return true;
+  // Last name within 1-char edit distance + first 3 of first name match.
+  // Handles single-letter spelling typos in our squad data vs the Cricbuzz
+  // feed, e.g. squad "Yash Raj Punia" vs scorecard "Yash Raj Punja".
+  // Without this, fetchLive maps the squad name to null and the user loses
+  // all of that player's runs/wickets/catches.
+  if(aLast.length>3&&oLast.length>3&&aFirst.slice(0,3)===oFirst.slice(0,3)){
+    const la=aLast.length,lb=oLast.length;
+    if(Math.abs(la-lb)<=1){
+      let i=0,j=0,edits=0,ok=true;
+      while(i<la&&j<lb){
+        if(aLast[i]===oLast[j]){i++;j++;}
+        else{edits++;if(edits>1){ok=false;break;}
+          if(la===lb){i++;j++;}else if(la>lb){i++;}else{j++;}}
+      }
+      if(ok&&(i<la||j<lb))edits++;
+      if(ok&&edits<=1)return true;
+    }
+  }
   return false;
 }
 function genInsights(teams,pStats){

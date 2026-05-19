@@ -736,6 +736,31 @@ function scoreFuzzyMatch(name: string, keys: string[]): string | null {
   const myW = ws(name);
   const ms3 = keys.filter(k => myW.every(w => ws(k).includes(w)));
   if (ms3.length === 1) return ms3[0];
+  // 4. Last name within 1-char edit distance + first 3 chars match.
+  //    Handles single-letter spelling typos between squad data and the
+  //    Cricbuzz feed, e.g. "Yash Raj Punia" (squad) vs "Yash Raj Punja"
+  //    (scorecard). Without this, the squad name silently resolves to null
+  //    in score:{leagueCode} and the user loses all of that player's points.
+  const ed1 = (a: string, b: string): boolean => {
+    if (a === b) return true;
+    const la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > 1) return false;
+    let i = 0, j = 0, edits = 0;
+    while (i < la && j < lb) {
+      if (a[i] === b[j]) { i++; j++; }
+      else {
+        edits++;
+        if (edits > 1) return false;
+        if (la === lb) { i++; j++; }
+        else if (la > lb) { i++; }
+        else { j++; }
+      }
+    }
+    if (i < la || j < lb) edits++;
+    return edits <= 1;
+  };
+  const ms4 = keys.filter(k => f3(k) === first3 && ed1(lN(k), last));
+  if (ms4.length === 1) return ms4[0];
   return null;
 }
 
