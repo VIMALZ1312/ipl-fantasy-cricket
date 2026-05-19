@@ -759,7 +759,12 @@ function scoreFuzzyMatch(name: string, keys: string[]): string | null {
     if (i < la || j < lb) edits++;
     return edits <= 1;
   };
-  const ms4 = keys.filter(k => f3(k) === first3 && ed1(lN(k), last));
+  // Guard: require last name length > 3 to avoid collisions on short surnames
+  // (e.g. "Khan" vs "Chan"). Three-char surnames typically have other tighter
+  // matches available; this fallback is reserved for typo-class differences.
+  const ms4 = last.length > 3
+    ? keys.filter(k => f3(k) === first3 && lN(k).length > 3 && ed1(lN(k), last))
+    : [];
   if (ms4.length === 1) return ms4[0];
   return null;
 }

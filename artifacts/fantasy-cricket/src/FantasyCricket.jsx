@@ -1544,7 +1544,11 @@ export default function App(){
       if(i<la||j<lb)edits++;
       return edits<=1;
     };
-    const ms4=pStatsKeysGlobal.filter(k=>f3(k)===first3&&ed1(lN(k),last));
+    // Require last name length > 3 to avoid short-surname collisions
+    // (e.g. "Khan" vs "Chan"). Reserve this fallback for typo-class diffs.
+    const ms4=last.length>3
+      ?pStatsKeysGlobal.filter(k=>f3(k)===first3&&lN(k).length>3&&ed1(lN(k),last))
+      :[];
     if(ms4.length===1)return pStats[ms4[0]]??{};
     return {};
   }
