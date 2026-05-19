@@ -3631,13 +3631,20 @@ export default function App(){
       return [...byCode.values()];
     })();
 
-    // Sort: future (upcoming) → live → past (done, newest first)
+    // Sort: live (most relevant — match is on now) → future (soonest first)
+    //       → past (newest completed first). Putting live at the top means a
+    //       league that goes live during the day stays pinned at the top of
+    //       Standings instead of dropping into the middle between upcoming
+    //       and finished leagues.
     const sortedStandings=[...mergedLeagues].sort((a,b)=>{
       const aM=SC.find(s=>s.m===a.matchId),bM=SC.find(s=>s.m===b.matchId);
       const aLive=aM?isActuallyLive(aM):false,bLive=bM?isActuallyLive(bM):false;
       const aDone=aM?isCompleted(aM):false,bDone=bM?isCompleted(bM):false;
       const aFuture=!aLive&&!aDone,bFuture=!bLive&&!bDone;
-      // 1. Future first (sorted soonest first)
+      // 1. Live first
+      if(aLive&&!bLive)return -1;
+      if(!aLive&&bLive)return 1;
+      // 2. Future next (soonest first)
       if(aFuture&&!bFuture)return -1;
       if(!aFuture&&bFuture)return 1;
       if(aFuture&&bFuture){
@@ -3645,9 +3652,6 @@ export default function App(){
         const bStart=bM?startUTC(bM).getTime():Infinity;
         return aStart-bStart;
       }
-      // 2. Live next
-      if(aLive&&!bLive)return -1;
-      if(!aLive&&bLive)return 1;
       // 3. Past last (newest completed first)
       return (b.createdAt||0)-(a.createdAt||0);
     });
