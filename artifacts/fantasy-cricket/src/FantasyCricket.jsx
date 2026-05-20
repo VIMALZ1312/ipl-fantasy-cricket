@@ -465,10 +465,13 @@ function genInsights(teams,pStats){
 
   return ins.length>0?ins:["📊 Match in progress — insights will sharpen as players get going"];
 }
-async function fetchLive(match,names,storedMatchId){
-  // Include stored matchId so completed matches can be re-fetched by ID
+async function fetchLive(match,names,storedMatchId,leagueCode){
+  // Include stored matchId so completed matches can be re-fetched by ID.
+  // Include leagueCode so server can self-heal cross-contamination (find the
+  // right cached scorecard when the stored matchId points at the wrong match).
   let url="/api/cricapi/score?t1="+match.t1+"&t2="+match.t2;
   if(storedMatchId)url+="&mid="+encodeURIComponent(storedMatchId);
+  if(leagueCode)url+="&code="+encodeURIComponent(leagueCode);
   const res=await fetch(url);
   if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error||"CricAPI "+res.status);}
   const data=await res.json();
@@ -1743,7 +1746,7 @@ export default function App(){
     if(!isRetry)setLoadMsg("Updating...");
     setLoading(true);
     try{
-      const{text,ti,to}=await fetchLive(match,sel.map(p=>p.n),matchIdRef.current);
+      const{text,ti,to}=await fetchLive(match,sel.map(p=>p.n),matchIdRef.current,league?.code);
       setTokens(t=>({in:t.in+ti,out:t.out+to}));setRefreshCt(c=>c+1);
       const data=parseJSON(text);
       if(data){
@@ -2182,7 +2185,7 @@ export default function App(){
       // from the single scorecard fetch — not just the current user's 11 players.
       const allLeagueNames=[...new Set((lg?.teams||[]).flatMap(t=>(t.selected||[]).map(p=>p.n)))];
       const fetchNames=allLeagueNames.length>=11?allLeagueNames:savedTeam.selected.map(p=>p.n);
-      const{text,ti,to}=await fetchLive(lm,fetchNames,matchIdRef.current);
+      const{text,ti,to}=await fetchLive(lm,fetchNames,matchIdRef.current,lg?.code);
       setTokens(t=>({in:t.in+ti,out:t.out+to}));
       const data=parseJSON(text);
       if(!data||!data.players){

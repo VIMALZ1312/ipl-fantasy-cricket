@@ -492,7 +492,48 @@ router.get("/cricapi/score", async (req, res) => {
   try {
     if (!KEY) return res.status(500).json({ error: "CRICAPI_KEY not set" });
 
-    const { t1, t2, mid } = req.query as Record<string, string>;
+    const { t1, t2, mid, code } = req.query as Record<string, string>;
+
+    // Self-heal: when off-hours and the mid-based lookup fails or returns the
+    // wrong match, scan cached scorecards for the one whose players overlap
+    // best with the league's selected players. Only runs off-hours; live
+    // fetches for upcoming matches are unchanged.
+    async function findScorecardByLeagueOverlap(): Promise<any | null> {
+      if (!code) return null;
+      try {
+        const lg = await dbGet(`league:${String(code).toUpperCase().trim()}`);
+        if (!lg || !Array.isArray((lg as any).teams)) return null;
+        const selectedNames = new Set<string>();
+        for (const t of (lg as any).teams) {
+          if (Array.isArray(t.selected)) for (const p of t.selected) {
+            if (p?.n) selectedNames.add(String(p.n).toLowerCase().trim());
+          }
+        }
+        if (selectedNames.size === 0) return null;
+        const rows = await pool.query(
+          `SELECT key, data FROM ipl_store
+           WHERE key LIKE 'raw_scorecard:%'
+           ORDER BY updated_at DESC LIMIT 50`
+        );
+        let best: { key: string; data: any; overlap: number } | null = null;
+        for (const row of rows.rows) {
+          const pl = row.data?.players;
+          if (!pl || typeof pl !== "object") continue;
+          const keys = Object.keys(pl);
+          if (keys.length < 10) continue;
+          let overlap = 0;
+          for (const k of keys) if (selectedNames.has(k.toLowerCase().trim())) overlap++;
+          if (!best || overlap > best.overlap) best = { key: row.key, data: row.data, overlap };
+        }
+        if (best && best.overlap >= 4) {
+          console.warn(`[cricapi/score] self-heal: league ${code} → ${best.key} (overlap=${best.overlap})`);
+          return best;
+        }
+      } catch (e: any) {
+        console.warn(`[cricapi/score] self-heal scan failed: ${e.message}`);
+      }
+      return null;
+    }
 
     // ── Match-window gate: skip ALL upstream work outside IPL match hours ─────
     // Only 7:30pm IST matches matter. Toss/anthems start ~7:25pm IST (13:55 UTC).
@@ -524,43 +565,59 @@ router.get("/cricapi/score", async (req, res) => {
     if (!allowFullFetch) {
       // Off-hours: serve DB snapshot if present (so leaderboards still render),
       // otherwise a cheap "Not Started" stub.
+      let midServedOk = false;
       if (mid) {
         const stored = await dbGet(`raw_scorecard:${mid}`);
         if (stored?.players && Object.keys(stored.players).length > 0) {
           // ── Cross-contamination guard ────────────────────────────────────
           // If the cached scorecard's matchName clearly belongs to a DIFFERENT
-          // pair of teams than requested (t1/t2), refuse to serve it. Prevents
-          // bugs like score:PUB059 (DC vs RR) getting overwritten with the
-          // cached CSK vs SRH scorecard because the client passed a stale mid.
+          // pair of teams than requested (t1/t2), refuse to serve it (and try
+          // self-heal below). Prevents bugs like score:PUB059 (DC vs RR) getting
+          // overwritten with cached CSK vs SRH because client passed stale mid.
           const storedName: string = String(stored.matchName || "").toLowerCase();
+          let mismatch = false;
           if (t1 && t2 && storedName) {
-            const reqHas = (code: string) =>
-              storedName.includes(code.toLowerCase()) ||
-              storedName.includes((CB_ALIAS as any)[code]?.toLowerCase?.() || "___");
+            const reqHas = (cc: string) =>
+              storedName.includes(cc.toLowerCase()) ||
+              storedName.includes((CB_ALIAS as any)[cc]?.toLowerCase?.() || "___");
             if (!reqHas(t1) || !reqHas(t2)) {
-              console.warn(`[cricapi/score] off-hours mid=${mid} cache is "${stored.matchName}" but request is ${t1} vs ${t2} — refusing to serve wrong match`);
-              trackProvider("stub");
-              return res.json({
-                matchStatus: "Not Started", score: "", players: {},
-                matchName: `${t1} vs ${t2}`, offHours: true,
-                info: "Cached scorecard is for a different match — refused.",
-                source: "stub",
-              });
+              console.warn(`[cricapi/score] off-hours mid=${mid} cache is "${stored.matchName}" but request is ${t1} vs ${t2} — refusing`);
+              mismatch = true;
             }
           }
-          trackProvider("db");
-          return res.json({
-            matchStatus: stored.matchStatus || "Complete",
-            score: stored.score || "",
-            players: stored.players,
-            matchName: `${t1} vs ${t2}`,
-            matchId: mid,
-            fromDb: true,
-            offHours: true,
-            source: "db",
-          });
-        }
+          if (!mismatch) {
+            trackProvider("db");
+            return res.json({
+              matchStatus: stored.matchStatus || "Complete",
+              score: stored.score || "",
+              players: stored.players,
+              matchName: `${t1} vs ${t2}`,
+              matchId: mid,
+              fromDb: true,
+              offHours: true,
+              source: "db",
+            });
+          }
+        } else if (!stored) {
+          // mid points to nothing cached; fall through to self-heal
+        } else { midServedOk = true; } // mid had stored but no players
       }
+
+      // ── Self-heal: find the right cached scorecard by league overlap ──
+      const healed = await findScorecardByLeagueOverlap();
+      if (healed?.data?.players) {
+        trackProvider("db");
+        return res.json({
+          matchStatus: healed.data.matchStatus || "Complete",
+          score: healed.data.score || "",
+          players: healed.data.players,
+          matchName: `${t1} vs ${t2}`,
+          matchId: String(healed.key).replace(/^raw_scorecard:/, ""),
+          fromDb: true, offHours: true, selfHealed: true,
+          source: "db-selfheal",
+        });
+      }
+
       trackProvider("stub");
       return res.json({
         matchStatus: "Not Started",
@@ -568,7 +625,7 @@ router.get("/cricapi/score", async (req, res) => {
         players: {},
         matchName: `${t1} vs ${t2}`,
         offHours: true,
-        info: "Outside match hours — polling paused to save compute.",
+        info: midServedOk ? "Cached scorecard for this match is empty." : "Outside match hours — polling paused to save compute.",
         source: "stub",
       });
     }
