@@ -910,6 +910,7 @@ router.post("/scores/:leagueCode", async (req, res) => {
 
 router.get("/scores/:leagueCode", async (req, res) => {
   try {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
     const val = await dbGet(`score:${req.params.leagueCode}`);
     res.json(val ?? null);
   } catch (e: unknown) {
@@ -951,6 +952,7 @@ router.post("/finalscores/:leagueCode", async (req, res) => {
 
 router.get("/finalscores/:leagueCode", async (req, res) => {
   try {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
     const val = await dbGet(`finalpts:${req.params.leagueCode}`);
     res.json(val ?? null);
   } catch (e: unknown) {

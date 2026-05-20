@@ -489,6 +489,9 @@ async function fetchCricbuzzPlayers(t1: string, t2: string): Promise<Record<stri
 }
 
 router.get("/cricapi/score", async (req, res) => {
+  // Never cache: stale browser caches caused PUB059 to keep showing wrong/empty
+  // data even after server-side fixes were deployed.
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate");
   try {
     if (!KEY) return res.status(500).json({ error: "CRICAPI_KEY not set" });
 
