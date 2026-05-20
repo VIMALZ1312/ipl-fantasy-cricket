@@ -830,6 +830,22 @@ router.post("/scores/:leagueCode", async (req, res) => {
       return;
     }
 
+    // ── Cross-contamination guard ────────────────────────────────────────
+    // If the league has a stored matchId and the incoming payload's matchId
+    // differs, refuse the write. This prevents a stale client-side mid from
+    // overwriting score:CODE with a totally different match's data (e.g.
+    // PUB059 DC vs RR got nuked by m:60 CSK vs SRH cache on May 18).
+    const incomingMid = req.body.matchId ? String(req.body.matchId) : "";
+    const existingMid = existing?.matchId ? String(existing.matchId) : "";
+    if (incomingMid && existingMid && incomingMid !== existingMid) {
+      logger.warn(
+        { code, incomingMid, existingMid },
+        "[scores] Refusing matchId mismatch overwrite — preserving existing data"
+      );
+      res.json({ ok: true, skipped: "matchid-mismatch", incomingMid, existingMid });
+      return;
+    }
+
     await dbSet(key, {
       players:     req.body.players,
       matchStatus: req.body.matchStatus,
@@ -1040,10 +1056,56 @@ router.post("/season-player-pts", async (req, res) => {
   }
 });
 
-// ── Admin: Fetch & cache any match scorecard by CricAPI matchId ──────────────
-// Useful for matches that had no league (so no raw_scorecard in DB) but whose
-// scorecard later became available on CricAPI.  After caching, ⚡ Backfill will
-// include the match in season totals automatically.
+// ── Admin: Repair a corrupted league score ──────────────────────────────────
+// When a league's score:CODE has been overwritten with a wrong-match scorecard
+// (e.g. PUB059 DC vs RR got CSK vs SRH stats), this endpoint:
+//   1. Deletes score:CODE entirely (clears the bad cache + bad matchId)
+//   2. Resets league:CODE.teams[].points to 0
+//   3. Deletes finalpts:CODE if present (unfinalizes)
+// After running this, the admin reopens the league in the app and taps "Load
+// Final Scores" — fetchLive() goes through Cricbuzz primary with the league's
+// real t1/t2, fetches the correct scorecard, and POSTs to /api/scores/CODE
+// which recomputes team points cleanly.
+router.post("/admin/repair-league-score/:code", async (req, res) => {
+  try {
+    const username = (req.session as any)?.username;
+    if (username !== "ADIPOLYGON") { res.status(403).json({ error: "Admin only" }); return; }
+    const code = req.params.code;
+    if (!code) { res.status(400).json({ error: "league code required" }); return; }
+
+    const lg = await dbGet(`league:${code}`) as any;
+    if (!lg) { res.status(404).json({ error: `league:${code} not found` }); return; }
+
+    const scoreKey = `score:${code}`;
+    const finalKey = `finalpts:${code}`;
+    const before = await dbGet(scoreKey) as any;
+
+    await pool.query("DELETE FROM ipl_store WHERE key = $1", [scoreKey]);
+    await pool.query("DELETE FROM ipl_store WHERE key = $1", [finalKey]);
+
+    let resetCount = 0;
+    if (Array.isArray(lg.teams)) {
+      const updatedTeams = lg.teams.map((t: any) => {
+        if ((t.points || 0) !== 0) { resetCount++; return { ...t, points: 0 }; }
+        return t;
+      });
+      await dbSet(`league:${code}`, { ...lg, teams: updatedTeams });
+    }
+
+    logger.warn({ code, prevMatchId: before?.matchId || null, prevPlayerCount: before?.players ? Object.keys(before.players).length : 0, resetCount }, "[admin] Repaired league score");
+    res.json({
+      ok: true, code,
+      cleared: { score: !!before, finalpts: true },
+      prevMatchId: before?.matchId || null,
+      prevScore: before?.score || null,
+      teamsReset: resetCount,
+      next: "Open this league in the app and tap 'Load Final Scores' to refetch.",
+    });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
 router.post("/admin/store-scorecard", async (req, res) => {
   try {
     const username = (req.session as any)?.username;

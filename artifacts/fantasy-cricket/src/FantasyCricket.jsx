@@ -1023,6 +1023,9 @@ export default function App(){
   const[fetchIdInput,setFetchIdInput]=useState("");
   const[fetchIdLoading,setFetchIdLoading]=useState(false);
   const[fetchIdMsg,setFetchIdMsg]=useState("");
+  const[repairCodeInput,setRepairCodeInput]=useState("");
+  const[repairLoading,setRepairLoading]=useState(false);
+  const[repairMsg,setRepairMsg]=useState("");
   // Intel tab state — ADIPOLYGON only, not stored in DB
   const[intelData,setIntelData]=useState(null);
   const[intelLoading,setIntelLoading]=useState(false);
@@ -5377,6 +5380,35 @@ For playerMatchups: ${matchupHint} For each matchup search their IPL 2025 season
           </button>
         </div>
         {refreshMsg&&<div style={{margin:"4px 14px 0",padding:"6px 12px",background:refreshMsg.startsWith("✓")?"rgba(16,185,129,0.07)":"rgba(248,113,113,0.07)",border:"1px solid "+(refreshMsg.startsWith("✓")?"rgba(16,185,129,0.3)":"rgba(248,113,113,0.25)"),borderRadius:8,fontSize:10,color:refreshMsg.startsWith("✓")?"#10B981":"#F87171",fontWeight:600}}>{refreshMsg}</div>}
+
+        {/* Admin: Repair a corrupted league score (clears bad cache, resets points) */}
+        <div style={{margin:"8px 14px 0",padding:"10px 13px",background:th.card2,borderRadius:10,border:"1px solid #F8717140"}}>
+          <div style={{fontSize:11,fontWeight:700,color:"#F87171",marginBottom:4}}>🛠 Repair League Score</div>
+          <div style={{fontSize:9,color:th.t3,marginBottom:8}}>Clears bad score cache + resets that league's points to 0. Then reopen the league and tap "Load Final Scores" to refetch correctly.</div>
+          <div style={{display:"flex",gap:6}}>
+            <input value={repairCodeInput||""} onChange={e=>setRepairCodeInput(e.target.value.toUpperCase())}
+              placeholder="League code e.g. PUB059"
+              style={{flex:1,background:th.inp,border:"1px solid "+th.inpBrd,borderRadius:7,padding:"5px 9px",fontSize:10,color:th.t1,outline:"none",fontFamily:"monospace"}}/>
+            <button onClick={async()=>{
+              const c=(repairCodeInput||"").trim();
+              if(repairLoading||!c)return;
+              if(!confirm(`Repair league ${c}? This clears its saved scorecard and resets team points to 0. You'll need to reopen the league and tap "Load Final Scores" to refetch.`))return;
+              setRepairLoading(true);setRepairMsg("");
+              try{
+                const r=await fetch("/api/admin/repair-league-score/"+encodeURIComponent(c),{method:"POST",credentials:"include"});
+                const d=await r.json();
+                if(!r.ok)throw new Error(d.error||"Failed");
+                setRepairMsg(`✓ ${c} repaired · prev matchId=${d.prevMatchId||"none"} · teams reset=${d.teamsReset} · ${d.next}`);
+                setRepairCodeInput("");
+              }catch(e){setRepairMsg("✗ "+(e.message||"error"));}
+              setRepairLoading(false);
+              setTimeout(()=>setRepairMsg(""),15000);
+            }} disabled={repairLoading||!repairCodeInput?.trim()} style={{background:repairLoading?"#374151":"rgba(248,113,113,0.12)",border:"1px solid "+(repairLoading?"#374151":"#F8717150"),borderRadius:7,padding:"5px 11px",color:repairLoading?th.t3:"#F87171",fontSize:11,cursor:repairLoading||!repairCodeInput?.trim()?"default":"pointer",fontWeight:700,flexShrink:0}}>
+              {repairLoading?"⏳":"🛠 Repair"}
+            </button>
+          </div>
+          {repairMsg&&<div style={{marginTop:6,fontSize:10,fontWeight:600,color:repairMsg.startsWith("✓")?"#10B981":"#F87171"}}>{repairMsg}</div>}
+        </div>
 
         {/* Admin: Fetch & cache any match by CricAPI matchId */}
         <div style={{margin:"8px 14px 0",padding:"10px 13px",background:th.card2,borderRadius:10,border:"1px solid "+th.brd}}>

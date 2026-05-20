@@ -26,6 +26,15 @@ const BASE      = "https://api.cricapi.com/v1";
 const RAPID_KEY = process.env.RAPIDAPI_KEY || "";
 const CB_BASE   = "https://cricbuzz-cricket.p.rapidapi.com";
 
+// Map of IPL team short codes → full names that may appear in CricAPI matchName.
+// Used by the off-hours cross-contamination guard to verify a cached scorecard
+// actually belongs to the requested t1/t2 before serving it.
+const CB_ALIAS: Record<string, string> = {
+  CSK: "chennai", MI: "mumbai", RCB: "bangalore", KKR: "kolkata",
+  SRH: "hyderabad", RR: "rajasthan", GT: "gujarat", PBKS: "punjab",
+  DC: "delhi", LSG: "lucknow",
+};
+
 // ── Persistent DB — every successful scorecard fetch is saved here immediately ──
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -518,6 +527,27 @@ router.get("/cricapi/score", async (req, res) => {
       if (mid) {
         const stored = await dbGet(`raw_scorecard:${mid}`);
         if (stored?.players && Object.keys(stored.players).length > 0) {
+          // ── Cross-contamination guard ────────────────────────────────────
+          // If the cached scorecard's matchName clearly belongs to a DIFFERENT
+          // pair of teams than requested (t1/t2), refuse to serve it. Prevents
+          // bugs like score:PUB059 (DC vs RR) getting overwritten with the
+          // cached CSK vs SRH scorecard because the client passed a stale mid.
+          const storedName: string = String(stored.matchName || "").toLowerCase();
+          if (t1 && t2 && storedName) {
+            const reqHas = (code: string) =>
+              storedName.includes(code.toLowerCase()) ||
+              storedName.includes((CB_ALIAS as any)[code]?.toLowerCase?.() || "___");
+            if (!reqHas(t1) || !reqHas(t2)) {
+              console.warn(`[cricapi/score] off-hours mid=${mid} cache is "${stored.matchName}" but request is ${t1} vs ${t2} — refusing to serve wrong match`);
+              trackProvider("stub");
+              return res.json({
+                matchStatus: "Not Started", score: "", players: {},
+                matchName: `${t1} vs ${t2}`, offHours: true,
+                info: "Cached scorecard is for a different match — refused.",
+                source: "stub",
+              });
+            }
+          }
           trackProvider("db");
           return res.json({
             matchStatus: stored.matchStatus || "Complete",
