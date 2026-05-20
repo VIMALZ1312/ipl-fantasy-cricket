@@ -822,7 +822,7 @@ router.post("/scores/:leagueCode", async (req, res) => {
     const finalLocked  = !!(await dbGet(`finalpts:${code}`));
     if (isEmptyFetch || (finalLocked && !hasRealStats)) {
       // No-op: don't update score:CODE, don't recompute league.points
-      logger.warn(
+      console.warn(
         { code, hadExisting: !!existing, finalLocked, incomingStatus, playerCount: Object.keys(incomingPlayers).length },
         "[scores] Refusing empty-stats overwrite — preserving existing data"
       );
@@ -838,7 +838,7 @@ router.post("/scores/:leagueCode", async (req, res) => {
     const incomingMid = req.body.matchId ? String(req.body.matchId) : "";
     const existingMid = existing?.matchId ? String(existing.matchId) : "";
     if (incomingMid && existingMid && incomingMid !== existingMid) {
-      logger.warn(
+      console.warn(
         { code, incomingMid, existingMid },
         "[scores] Refusing matchId mismatch overwrite — preserving existing data"
       );
@@ -1086,25 +1086,71 @@ router.post("/admin/repair-league-score/:code", async (req, res) => {
     // ── Parse t1/t2 from league.matchTitle (e.g. "DC vs RR - May 17") ──
     const codes = extractTeamCodes(String(lg.matchTitle || lg.name || ""));
     if (!codes) {
-      logger.warn({ code, matchTitle: lg.matchTitle }, "[admin repair] Could not extract t1/t2");
+      console.warn({ code, matchTitle: lg.matchTitle }, "[admin repair] Could not extract t1/t2");
       res.json({ ok: true, code, cleared: true, refetched: false,
         warning: `Could not parse teams from matchTitle "${lg.matchTitle}". Open the league and tap Load Final Scores manually.` });
       return;
     }
     const [t1, t2] = codes;
 
-    // ── Fetch fresh Cricbuzz scorecard for the real teams ──
-    const players = await fetchCBScorecard(t1, t2);
+    // ── Build the set of player names the league's teams selected ──
+    const selectedNames = new Set<string>();
+    if (Array.isArray(lg.teams)) {
+      for (const t of lg.teams) {
+        if (Array.isArray(t.selected)) for (const p of t.selected) {
+          if (p?.n) selectedNames.add(String(p.n).toLowerCase().trim());
+        }
+      }
+    }
+
+    // ── SMART: scan cached raw_scorecard:* rows first; find the best match ──
+    //   We pick the cached scorecard whose player roster overlaps the most with
+    //   the league's selected players. This avoids a live Cricbuzz call entirely
+    //   when the correct scorecard is already cached (the common case).
+    let players: Record<string, any> | null = null;
+    let source = "";
+    let cachedKey = "";
+    try {
+      const cached = await pool.query(
+        `SELECT key, data FROM ipl_store
+         WHERE key LIKE 'raw_scorecard:%'
+         ORDER BY updated_at DESC LIMIT 50`
+      );
+      let best: { key: string; players: Record<string, any>; overlap: number } | null = null;
+      for (const row of cached.rows) {
+        const pl = (row.data as any)?.players as Record<string, any> | undefined;
+        if (!pl || typeof pl !== "object") continue;
+        const keys = Object.keys(pl);
+        if (keys.length < 10) continue; // ignore stubs
+        let overlap = 0;
+        for (const k of keys) if (selectedNames.has(k.toLowerCase().trim())) overlap++;
+        if (!best || overlap > best.overlap) best = { key: row.key, players: pl, overlap };
+      }
+      if (best && best.overlap >= 4) {
+        players = best.players;
+        cachedKey = best.key;
+        source = `cache:${best.key} (overlap=${best.overlap})`;
+        console.warn({ code, ...best, overlap: best.overlap }, "[admin repair] Using cached raw_scorecard");
+      }
+    } catch (e: any) {
+      console.warn({ code, err: e.message }, "[admin repair] Cache scan failed, will try live");
+    }
+
+    // ── Fallback: live Cricbuzz fetch if nothing usable in cache ──
+    if (!players) {
+      players = await fetchCBScorecard(t1, t2);
+      source = "cricbuzz-live";
+    }
     if (!players || Object.keys(players).length === 0) {
-      logger.warn({ code, t1, t2 }, "[admin repair] Cricbuzz returned no players");
+      console.warn({ code, t1, t2 }, "[admin repair] No scorecard found in cache or live");
       res.json({ ok: true, code, cleared: true, refetched: false,
-        warning: `Cricbuzz had no scorecard for ${t1} vs ${t2}. Try again later or use Load Final Scores manually.` });
+        warning: `No scorecard found in DB cache or Cricbuzz live for ${t1} vs ${t2}. Use Load Final Scores manually.` });
       return;
     }
 
     // ── Save fresh score:CODE with correct matchName ──
     const matchName = `${t1} vs ${t2}`;
-    await dbSet(scoreKey, { players, matchName, matchStatus: "Complete", source: "admin-repair", cachedAt: Date.now() });
+    await dbSet(scoreKey, { players, matchName, matchStatus: "Complete", source: `admin-repair:${source}`, cachedFrom: cachedKey || undefined, cachedAt: Date.now() });
 
     // ── Recompute every team's points from authoritative scorecard ──
     const playerKeys = Object.keys(players);
@@ -1124,12 +1170,13 @@ router.post("/admin/repair-league-score/:code", async (req, res) => {
       await dbSet(`league:${code}`, lg);
     }
 
-    logger.warn({ code, t1, t2, players: playerKeys.length, recomputed, prevMatchId: before?.matchId || null }, "[admin] Repaired + refetched league score");
+    console.warn({ code, t1, t2, players: playerKeys.length, recomputed, source, prevMatchId: before?.matchId || null }, "[admin] Repaired league score");
     res.json({
       ok: true, code, cleared: true, refetched: true,
       matchName, players: playerKeys.length, teamsRecomputed: recomputed,
+      source, cachedFrom: cachedKey || null,
       prevMatchId: before?.matchId || null,
-      message: `Repaired ${code}: refetched ${t1} vs ${t2} from Cricbuzz, recomputed ${recomputed} teams.`,
+      message: `Repaired ${code}: ${t1} vs ${t2} (${source}), recomputed ${recomputed} teams.`,
     });
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });
