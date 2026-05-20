@@ -1083,23 +1083,53 @@ router.post("/admin/repair-league-score/:code", async (req, res) => {
     await pool.query("DELETE FROM ipl_store WHERE key = $1", [scoreKey]);
     await pool.query("DELETE FROM ipl_store WHERE key = $1", [finalKey]);
 
-    let resetCount = 0;
-    if (Array.isArray(lg.teams)) {
-      const updatedTeams = lg.teams.map((t: any) => {
-        if ((t.points || 0) !== 0) { resetCount++; return { ...t, points: 0 }; }
-        return t;
-      });
-      await dbSet(`league:${code}`, { ...lg, teams: updatedTeams });
+    // ── Parse t1/t2 from league.matchTitle (e.g. "DC vs RR - May 17") ──
+    const codes = extractTeamCodes(String(lg.matchTitle || lg.name || ""));
+    if (!codes) {
+      logger.warn({ code, matchTitle: lg.matchTitle }, "[admin repair] Could not extract t1/t2");
+      res.json({ ok: true, code, cleared: true, refetched: false,
+        warning: `Could not parse teams from matchTitle "${lg.matchTitle}". Open the league and tap Load Final Scores manually.` });
+      return;
+    }
+    const [t1, t2] = codes;
+
+    // ── Fetch fresh Cricbuzz scorecard for the real teams ──
+    const players = await fetchCBScorecard(t1, t2);
+    if (!players || Object.keys(players).length === 0) {
+      logger.warn({ code, t1, t2 }, "[admin repair] Cricbuzz returned no players");
+      res.json({ ok: true, code, cleared: true, refetched: false,
+        warning: `Cricbuzz had no scorecard for ${t1} vs ${t2}. Try again later or use Load Final Scores manually.` });
+      return;
     }
 
-    logger.warn({ code, prevMatchId: before?.matchId || null, prevPlayerCount: before?.players ? Object.keys(before.players).length : 0, resetCount }, "[admin] Repaired league score");
+    // ── Save fresh score:CODE with correct matchName ──
+    const matchName = `${t1} vs ${t2}`;
+    await dbSet(scoreKey, { players, matchName, matchStatus: "Complete", source: "admin-repair", cachedAt: Date.now() });
+
+    // ── Recompute every team's points from authoritative scorecard ──
+    const playerKeys = Object.keys(players);
+    let recomputed = 0;
+    if (Array.isArray(lg.teams)) {
+      lg.teams = lg.teams.map((t: any) => {
+        if (!Array.isArray(t.selected) || t.selected.length !== 11) return { ...t, points: 0 };
+        const pts = t.selected.reduce((sum: number, p: any) => {
+          const matched = scoreFuzzyMatch(p.n, playerKeys);
+          const stats   = matched ? (players as Record<string, any>)[matched] : null;
+          const base    = scoreCalcPts(stats);
+          return sum + scoreApplyMul(base, p.n === t.captain, p.n === t.vc);
+        }, 0);
+        recomputed++;
+        return { ...t, points: pts };
+      });
+      await dbSet(`league:${code}`, lg);
+    }
+
+    logger.warn({ code, t1, t2, players: playerKeys.length, recomputed, prevMatchId: before?.matchId || null }, "[admin] Repaired + refetched league score");
     res.json({
-      ok: true, code,
-      cleared: { score: !!before, finalpts: true },
+      ok: true, code, cleared: true, refetched: true,
+      matchName, players: playerKeys.length, teamsRecomputed: recomputed,
       prevMatchId: before?.matchId || null,
-      prevScore: before?.score || null,
-      teamsReset: resetCount,
-      next: "Open this league in the app and tap 'Load Final Scores' to refetch.",
+      message: `Repaired ${code}: refetched ${t1} vs ${t2} from Cricbuzz, recomputed ${recomputed} teams.`,
     });
   } catch (e: unknown) {
     res.status(500).json({ error: (e as Error).message });
