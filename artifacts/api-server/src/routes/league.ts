@@ -1070,7 +1070,7 @@ router.post("/admin/repair-league-score/:code", async (req, res) => {
   try {
     const username = (req.session as any)?.username;
     if (username !== "ADIPOLYGON") { res.status(403).json({ error: "Admin only" }); return; }
-    const code = req.params.code;
+    const code = (req.params.code || "").toUpperCase().trim();
     if (!code) { res.status(400).json({ error: "league code required" }); return; }
 
     const lg = await dbGet(`league:${code}`) as any;
