@@ -832,18 +832,47 @@ router.post("/scores/:leagueCode", async (req, res) => {
 
     // ── Cross-contamination guard ────────────────────────────────────────
     // If the league has a stored matchId and the incoming payload's matchId
-    // differs, refuse the write. This prevents a stale client-side mid from
-    // overwriting score:CODE with a totally different match's data (e.g.
-    // PUB059 DC vs RR got nuked by m:60 CSK vs SRH cache on May 18).
+    // differs, the write is suspect — BUT it may also be the self-heal
+    // correcting bad data. Decide by comparing player-overlap with the
+    // league's selected roster: whichever side overlaps more is the truth.
     const incomingMid = req.body.matchId ? String(req.body.matchId) : "";
     const existingMid = existing?.matchId ? String(existing.matchId) : "";
     if (incomingMid && existingMid && incomingMid !== existingMid) {
+      let accept = false;
+      let incomingOverlap = 0, existingOverlap = 0;
+      try {
+        const lgData = await dbGet(`league:${code}`) as any;
+        const selectedNames = new Set<string>();
+        for (const t of (lgData?.teams || [])) {
+          if (Array.isArray(t.selected)) for (const p of t.selected) {
+            if (p?.n) selectedNames.add(String(p.n).toLowerCase().trim());
+          }
+        }
+        if (selectedNames.size > 0) {
+          const countOverlap = (pl: Record<string, any>) => {
+            let n = 0;
+            for (const k of Object.keys(pl || {})) {
+              if (selectedNames.has(k.toLowerCase().trim())) n++;
+            }
+            return n;
+          };
+          incomingOverlap = countOverlap(incomingPlayers);
+          existingOverlap = countOverlap(existing?.players || {});
+          if (incomingOverlap > existingOverlap + 1) accept = true; // strictly better
+        }
+      } catch { /* fall through to reject */ }
+      if (!accept) {
+        console.warn(
+          { code, incomingMid, existingMid, incomingOverlap, existingOverlap },
+          "[scores] Refusing matchId mismatch overwrite — incoming roster does not match league better"
+        );
+        res.json({ ok: true, skipped: "matchid-mismatch", incomingMid, existingMid });
+        return;
+      }
       console.warn(
-        { code, incomingMid, existingMid },
-        "[scores] Refusing matchId mismatch overwrite — preserving existing data"
+        { code, incomingMid, existingMid, incomingOverlap, existingOverlap },
+        "[scores] Accepting matchId mismatch overwrite — incoming roster matches league better (self-heal correction)"
       );
-      res.json({ ok: true, skipped: "matchid-mismatch", incomingMid, existingMid });
-      return;
     }
 
     await dbSet(key, {
