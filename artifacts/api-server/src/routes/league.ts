@@ -1153,6 +1153,94 @@ router.post("/season-player-pts", async (req, res) => {
 // Final Scores" — fetchLive() goes through Cricbuzz primary with the league's
 // real t1/t2, fetches the correct scorecard, and POSTs to /api/scores/CODE
 // which recomputes team points cleanly.
+// POST /league/:code/recompute
+// Cheap, idempotent: re-runs the points calculation for ONE league using the
+// current score:CODE (or best-overlap raw_scorecard:* as fallback) and writes
+// the result back. Used by ⚡ in the client to heal every league at once.
+router.post("/league/:code/recompute", async (req, res) => {
+  try {
+    const code = (req.params.code || "").toUpperCase().trim();
+    if (!code) { res.status(400).json({ error: "code required" }); return; }
+    const lg = await dbGet(`league:${code}`) as any;
+    if (!lg || !Array.isArray(lg.teams) || lg.teams.length === 0) {
+      res.json({ ok: true, code, skipped: "no-league-or-teams" });
+      return;
+    }
+
+    const hasReal = (pl: Record<string, any> | undefined) =>
+      !!pl && Object.values(pl).some((s: any) => {
+        if (!s || typeof s !== "object") return false;
+        const v = (k: string) => Number(s[k] ?? 0);
+        return v("r") > 0 || v("b") > 0 || v("w") > 0 || v("ov") > 0 ||
+               v("ct") > 0 || v("st") > 0 || v("4s") > 0 || v("6s") > 0;
+      });
+
+    let playersForRecompute: Record<string, any> | null = null;
+    let source = "";
+    const scoreSnap = await dbGet(`score:${code}`) as { players?: Record<string, any> } | null;
+    if (hasReal(scoreSnap?.players)) {
+      playersForRecompute = scoreSnap!.players!;
+      source = "score";
+    } else {
+      const selectedNames = new Set<string>();
+      for (const t of (lg.teams as any[])) {
+        if (Array.isArray(t.selected)) for (const p of t.selected) {
+          if (p?.n) selectedNames.add(String(p.n).toLowerCase().trim());
+        }
+      }
+      if (selectedNames.size > 0) {
+        const rows = await pool.query(
+          `SELECT key, data FROM ipl_store
+           WHERE key LIKE 'raw_scorecard:%'
+           ORDER BY updated_at DESC LIMIT 100`
+        );
+        let best: { key: string; players: Record<string, any>; overlap: number } | null = null;
+        for (const row of rows.rows) {
+          const pl = row.data?.players as Record<string, any> | undefined;
+          if (!pl || !hasReal(pl)) continue;
+          const keys = Object.keys(pl);
+          if (keys.length < 10) continue;
+          let overlap = 0;
+          for (const k of keys) if (selectedNames.has(k.toLowerCase().trim())) overlap++;
+          if (!best || overlap > best.overlap) best = { key: row.key, players: pl, overlap };
+        }
+        if (best && best.overlap >= 4) {
+          playersForRecompute = best.players;
+          source = `raw_scorecard fallback (${best.key}, overlap=${best.overlap})`;
+        }
+      }
+    }
+
+    if (!playersForRecompute) {
+      res.json({ ok: true, code, skipped: "no-stats-available" });
+      return;
+    }
+
+    const playerKeys = Object.keys(playersForRecompute);
+    let totalDelta = 0;
+    lg.teams = (lg.teams as any[]).map((t: any) => {
+      if (!Array.isArray(t.selected) || t.selected.length !== 11) return t;
+      const freshPts = t.selected.reduce((sum: number, p: any) => {
+        const matchedKey = scoreFuzzyMatch(p.n, playerKeys);
+        const rawStats   = matchedKey ? playersForRecompute![matchedKey] : null;
+        const stats      = rawStats ?? (matchedKey ? {} : null);
+        const base       = scoreCalcPts(stats);
+        return sum + scoreApplyMul(base, p.n === t.captain, p.n === t.vc);
+      }, 0);
+      totalDelta += Math.abs(freshPts - (t.points || 0));
+      return { ...t, points: freshPts };
+    });
+
+    if (totalDelta > 0) {
+      await dbSet(`league:${code}`, lg);
+      console.warn(`[league /recompute] ${code} updated via ${source}, totalDelta=${totalDelta}`);
+    }
+    res.json({ ok: true, code, source, totalDelta, teams: lg.teams.length });
+  } catch (e: unknown) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
 router.post("/admin/repair-league-score/:code", async (req, res) => {
   try {
     const username = (req.session as any)?.username;

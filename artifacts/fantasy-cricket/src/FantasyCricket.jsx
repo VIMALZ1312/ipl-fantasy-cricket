@@ -1894,7 +1894,21 @@ export default function App(){
   async function rebuildSeasonFromAllLeagues(){
     setSeasonLoading(true);setSeasonMsg("");
     try{
-      const r=await fetch("/api/leagues/all");
+      // First pass: ask the server to recompute every league's stored points
+      // using current score:CODE (or best-overlap raw_scorecard:* as fallback).
+      // This heals any league whose score record got corrupted (e.g. Playing XI
+      // lineup with null stats overwriting a real scorecard). Without this step
+      // ⚡ just reads the broken cached points and shows everyone tied at 50.
+      try{
+        const pre=await fetch("/api/leagues/all");
+        if(pre.ok){
+          const codes=(await pre.json()).map(l=>l.code).filter(Boolean);
+          await Promise.all(codes.map(c=>
+            fetch(`/api/league/${c}/recompute`,{method:"POST"}).catch(()=>null)
+          ));
+        }
+      }catch{/* non-fatal — fall through to plain read below */}
+      const r=await fetch("/api/leagues/all",{cache:"no-store"});
       if(!r.ok)return;
       const allLeagues=await r.json();
       // Build from scratch from DB leagues only.
