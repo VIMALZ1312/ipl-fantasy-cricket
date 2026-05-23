@@ -373,14 +373,59 @@ router.post("/league/:code", async (req, res) => {
     // selected — they are now wrong. Recompute from the actual saved XI so the
     // stored total always matches what the drill-down per-player sum will show.
     try {
+      let playersForRecompute: Record<string, any> | null = null;
       const scoreSnap = await dbGet(`score:${code}`) as { players?: Record<string, any> } | null;
-      if (scoreSnap?.players && Object.keys(scoreSnap.players).length > 0) {
-        const playerKeys = Object.keys(scoreSnap.players);
+      const hasReal = (pl: Record<string, any> | undefined) =>
+        !!pl && Object.values(pl).some((s: any) => {
+          if (!s || typeof s !== "object") return false;
+          const v = (k: string) => Number(s[k] ?? 0);
+          return v("r") > 0 || v("b") > 0 || v("w") > 0 || v("ov") > 0 ||
+                 v("ct") > 0 || v("st") > 0 || v("4s") > 0 || v("6s") > 0;
+        });
+      if (hasReal(scoreSnap?.players)) {
+        playersForRecompute = scoreSnap!.players!;
+      } else if (lg.teams?.length) {
+        // Self-heal: score:CODE is null/empty (Playing XI lineup or wrong
+        // match cached). Scan raw_scorecard:* for the one whose players
+        // overlap best with this league's roster, and recompute from THAT.
+        // Prevents the "all 50pts" tie bug when score record is corrupt.
+        try {
+          const selectedNames = new Set<string>();
+          for (const t of (lg.teams as any[])) {
+            if (Array.isArray(t.selected)) for (const p of t.selected) {
+              if (p?.n) selectedNames.add(String(p.n).toLowerCase().trim());
+            }
+          }
+          if (selectedNames.size > 0) {
+            const rows = await pool.query(
+              `SELECT key, data FROM ipl_store
+               WHERE key LIKE 'raw_scorecard:%'
+               ORDER BY updated_at DESC LIMIT 50`
+            );
+            let best: { key: string; players: Record<string, any>; overlap: number } | null = null;
+            for (const row of rows.rows) {
+              const pl = row.data?.players as Record<string, any> | undefined;
+              if (!pl || !hasReal(pl)) continue;
+              const keys = Object.keys(pl);
+              if (keys.length < 10) continue;
+              let overlap = 0;
+              for (const k of keys) if (selectedNames.has(k.toLowerCase().trim())) overlap++;
+              if (!best || overlap > best.overlap) best = { key: row.key, players: pl, overlap };
+            }
+            if (best && best.overlap >= 4) {
+              console.warn(`[league recompute] score:${code} has no real stats; self-heal using ${best.key} (overlap=${best.overlap})`);
+              playersForRecompute = best.players;
+            }
+          }
+        } catch { /* swallow */ }
+      }
+      if (playersForRecompute) {
+        const playerKeys = Object.keys(playersForRecompute);
         lg.teams = (lg.teams as any[]).map((t: any) => {
           if (!Array.isArray(t.selected) || t.selected.length !== 11) return t;
           const freshPts = t.selected.reduce((sum: number, p: any) => {
             const matchedKey = scoreFuzzyMatch(p.n, playerKeys);
-            const rawStats   = matchedKey ? (scoreSnap.players as Record<string, any>)[matchedKey] : null;
+            const rawStats   = matchedKey ? playersForRecompute![matchedKey] : null;
             const stats      = rawStats ?? (matchedKey ? {} : null);
             const base       = scoreCalcPts(stats);
             return sum + scoreApplyMul(base, p.n === t.captain, p.n === t.vc);
@@ -820,13 +865,24 @@ router.post("/scores/:leagueCode", async (req, res) => {
     const incomingStatus = String(req.body.matchStatus || "").toLowerCase();
     const isEmptyFetch = !hasRealStats && (incomingStatus === "" || incomingStatus.includes("not started"));
     const finalLocked  = !!(await dbGet(`finalpts:${code}`));
-    if (isEmptyFetch || (finalLocked && !hasRealStats)) {
+    // Also refuse: incoming has player NAMES but every stat is null/empty (a
+    // Playing XI lineup, not a real scorecard), AND the existing score record
+    // already has real stats. This stops a post-match lineup fetch from
+    // wiping out the real completed scorecard.
+    const existingHasRealStats = existing?.players && Object.values(existing.players).some((s: any) => {
+      if (!s || typeof s !== "object") return false;
+      const v = (k: string) => Number(s[k] ?? 0);
+      return v("r") > 0 || v("b") > 0 || v("w") > 0 || v("ov") > 0 ||
+             v("ct") > 0 || v("st") > 0 || v("4s") > 0 || v("6s") > 0;
+    });
+    const isLineupOverwrite = !hasRealStats && Object.keys(incomingPlayers).length > 0 && existingHasRealStats;
+    if (isEmptyFetch || (finalLocked && !hasRealStats) || isLineupOverwrite) {
       // No-op: don't update score:CODE, don't recompute league.points
       console.warn(
-        { code, hadExisting: !!existing, finalLocked, incomingStatus, playerCount: Object.keys(incomingPlayers).length },
-        "[scores] Refusing empty-stats overwrite — preserving existing data"
+        { code, hadExisting: !!existing, finalLocked, incomingStatus, playerCount: Object.keys(incomingPlayers).length, reason: isLineupOverwrite ? "lineup-over-real" : (finalLocked ? "finalized" : "empty-fetch") },
+        "[scores] Refusing empty/lineup overwrite — preserving existing data"
       );
-      res.json({ ok: true, skipped: finalLocked ? "finalized-no-stats" : "empty-fetch" });
+      res.json({ ok: true, skipped: isLineupOverwrite ? "lineup-overwrite" : (finalLocked ? "finalized-no-stats" : "empty-fetch") });
       return;
     }
 
