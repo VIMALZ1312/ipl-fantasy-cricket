@@ -373,8 +373,10 @@ router.post("/league/:code", async (req, res) => {
     // selected — they are now wrong. Recompute from the actual saved XI so the
     // stored total always matches what the drill-down per-player sum will show.
     try {
-      let playersForRecompute: Record<string, any> | null = null;
-      const scoreSnap = await dbGet(`score:${code}`) as { players?: Record<string, any> } | null;
+      // STRICT: only use this league's own score or its raw_scorecard:<mid>.
+      // Never cross-match from another match's scorecard via name overlap —
+      // that wrongly inflated pre-match leagues (e.g. KKR vs DC picking up
+      // DC players' stats from a prior DC vs RR scorecard).
       const hasReal = (pl: Record<string, any> | undefined) =>
         !!pl && Object.values(pl).some((s: any) => {
           if (!s || typeof s !== "object") return false;
@@ -382,42 +384,17 @@ router.post("/league/:code", async (req, res) => {
           return v("r") > 0 || v("b") > 0 || v("w") > 0 || v("ov") > 0 ||
                  v("ct") > 0 || v("st") > 0 || v("4s") > 0 || v("6s") > 0;
         });
+      const scoreSnap = await dbGet(`score:${code}`) as { players?: Record<string, any>; matchId?: string | number } | null;
+      let playersForRecompute: Record<string, any> | null = null;
       if (hasReal(scoreSnap?.players)) {
         playersForRecompute = scoreSnap!.players!;
-      } else if (lg.teams?.length) {
-        // Self-heal: score:CODE is null/empty (Playing XI lineup or wrong
-        // match cached). Scan raw_scorecard:* for the one whose players
-        // overlap best with this league's roster, and recompute from THAT.
-        // Prevents the "all 50pts" tie bug when score record is corrupt.
-        try {
-          const selectedNames = new Set<string>();
-          for (const t of (lg.teams as any[])) {
-            if (Array.isArray(t.selected)) for (const p of t.selected) {
-              if (p?.n) selectedNames.add(String(p.n).toLowerCase().trim());
-            }
-          }
-          if (selectedNames.size > 0) {
-            const rows = await pool.query(
-              `SELECT key, data FROM ipl_store
-               WHERE key LIKE 'raw_scorecard:%'
-               ORDER BY updated_at DESC LIMIT 50`
-            );
-            let best: { key: string; players: Record<string, any>; overlap: number } | null = null;
-            for (const row of rows.rows) {
-              const pl = row.data?.players as Record<string, any> | undefined;
-              if (!pl || !hasReal(pl)) continue;
-              const keys = Object.keys(pl);
-              if (keys.length < 10) continue;
-              let overlap = 0;
-              for (const k of keys) if (selectedNames.has(k.toLowerCase().trim())) overlap++;
-              if (!best || overlap > best.overlap) best = { key: row.key, players: pl, overlap };
-            }
-            if (best && best.overlap >= 4) {
-              console.warn(`[league recompute] score:${code} has no real stats; self-heal using ${best.key} (overlap=${best.overlap})`);
-              playersForRecompute = best.players;
-            }
-          }
-        } catch { /* swallow */ }
+      } else if (scoreSnap?.matchId) {
+        const cricMid = String(scoreSnap.matchId);
+        const raw = await dbGet(`raw_scorecard:${cricMid}`) as { players?: Record<string, any> } | null;
+        if (hasReal(raw?.players)) {
+          playersForRecompute = raw!.players!;
+          console.warn(`[league recompute] score:${code} has no real stats; using raw_scorecard:${cricMid}`);
+        }
       }
       if (playersForRecompute) {
         const playerKeys = Object.keys(playersForRecompute);
@@ -1175,45 +1152,26 @@ router.post("/league/:code/recompute", async (req, res) => {
                v("ct") > 0 || v("st") > 0 || v("4s") > 0 || v("6s") > 0;
       });
 
-    let playersForRecompute: Record<string, any> | null = null;
-    let source = "";
-    const scoreSnap = await dbGet(`score:${code}`) as { players?: Record<string, any> } | null;
+    // Choose source — STRICT: never cross-match a different match's stats.
+    //  1) score:CODE with real stats → use it.
+    //  2) score:CODE exists with a Cricbuzz matchId, and raw_scorecard:<mid>
+    //     has real stats → use that (heals the null-lineup case).
+    //  3) Otherwise → use EMPTY stats → recompute baseline (~50 pre-match).
+    //     This deliberately RESETS any wrongly-inflated points back to the
+    //     pre-match XI bonus, so a pre-match league never shows phantom runs.
+    let playersForRecompute: Record<string, any> = {};
+    let source = "empty-baseline";
+    const scoreSnap = await dbGet(`score:${code}`) as { players?: Record<string, any>; matchId?: string | number } | null;
     if (hasReal(scoreSnap?.players)) {
       playersForRecompute = scoreSnap!.players!;
       source = "score";
-    } else {
-      const selectedNames = new Set<string>();
-      for (const t of (lg.teams as any[])) {
-        if (Array.isArray(t.selected)) for (const p of t.selected) {
-          if (p?.n) selectedNames.add(String(p.n).toLowerCase().trim());
-        }
+    } else if (scoreSnap?.matchId) {
+      const cricMid = String(scoreSnap.matchId);
+      const raw = await dbGet(`raw_scorecard:${cricMid}`) as { players?: Record<string, any> } | null;
+      if (hasReal(raw?.players)) {
+        playersForRecompute = raw!.players!;
+        source = `raw_scorecard:${cricMid}`;
       }
-      if (selectedNames.size > 0) {
-        const rows = await pool.query(
-          `SELECT key, data FROM ipl_store
-           WHERE key LIKE 'raw_scorecard:%'
-           ORDER BY updated_at DESC LIMIT 100`
-        );
-        let best: { key: string; players: Record<string, any>; overlap: number } | null = null;
-        for (const row of rows.rows) {
-          const pl = row.data?.players as Record<string, any> | undefined;
-          if (!pl || !hasReal(pl)) continue;
-          const keys = Object.keys(pl);
-          if (keys.length < 10) continue;
-          let overlap = 0;
-          for (const k of keys) if (selectedNames.has(k.toLowerCase().trim())) overlap++;
-          if (!best || overlap > best.overlap) best = { key: row.key, players: pl, overlap };
-        }
-        if (best && best.overlap >= 4) {
-          playersForRecompute = best.players;
-          source = `raw_scorecard fallback (${best.key}, overlap=${best.overlap})`;
-        }
-      }
-    }
-
-    if (!playersForRecompute) {
-      res.json({ ok: true, code, skipped: "no-stats-available" });
-      return;
     }
 
     const playerKeys = Object.keys(playersForRecompute);
