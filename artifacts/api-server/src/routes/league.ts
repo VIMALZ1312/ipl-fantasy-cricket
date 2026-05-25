@@ -550,6 +550,11 @@ router.get("/season/win-forecast/:leagueCode", async (req, res) => {
     const force = req.query.force === "1";
     const cacheKey = `winforecast:${req.params.leagueCode}`;
     const ENTRY_FEE = 10;
+    const PLAYOFF_MID_MIN = 200;
+    const PLAYOFF_ENTRY_FEE = 20;
+    const PLAYOFF_PRIZE_6 = [60, 30, 20, 10, 0, 0];
+    const isPlayoffMid = (mid: number | string | undefined) => Number(mid) >= PLAYOFF_MID_MIN;
+    const getEntryFee = (mid: number | string | undefined) => isPlayoffMid(mid) ? PLAYOFF_ENTRY_FEE : ENTRY_FEE;
     const N_SIMS = 10000;
     // Prize structure must mirror getMatchPrize() in FantasyCricket.jsx so the
     // forecast matches what the season standings actually show. Many older
@@ -557,10 +562,12 @@ router.get("/season/win-forecast/:leagueCode", async (req, res) => {
     // derive prize from rank + team count for those, otherwise we silently
     // count those matches as ₹0 wins and tank everyone's projected profit.
     const SEASON_PRIZE = [25, 15, 10, 0];
-    function getMatchPrize(rank: number, pc: number): number {
+    function getMatchPrize(rank: number, pc: number, mid?: number | string): number {
       if (!rank) return 0;
+      if (isPlayoffMid(mid) && pc === 6) return PLAYOFF_PRIZE_6[rank - 1] ?? 0;
       if (pc <= 2) return [30, 20][rank - 1] ?? 0;
       if (pc === 3) return [25, 15, 10][rank - 1] ?? 0;
+      if (pc === 6) return [30, 15, 10, 5, 0, 0][rank - 1] ?? 0;
       return SEASON_PRIZE[rank - 1] ?? 0;
     }
 
@@ -594,8 +601,8 @@ router.get("/season/win-forecast/:leagueCode", async (req, res) => {
         if (!m || m.joined === false) continue;
         const prize = typeof m._prizeAmt === "number"
           ? m._prizeAmt
-          : getMatchPrize(m.rank, m._teamCount || 4);
-        const profit = prize - ENTRY_FEE;
+          : getMatchPrize(m.rank, m._teamCount || 4, k);
+        const profit = prize - getEntryFee(k);
         profits.push(profit);
         total += profit;
       }
@@ -1152,25 +1159,70 @@ router.post("/league/:code/recompute", async (req, res) => {
                v("ct") > 0 || v("st") > 0 || v("4s") > 0 || v("6s") > 0;
       });
 
-    // Choose source — STRICT: never cross-match a different match's stats.
-    //  1) score:CODE with real stats → use it.
-    //  2) score:CODE exists with a Cricbuzz matchId, and raw_scorecard:<mid>
-    //     has real stats → use that (heals the null-lineup case).
-    //  3) Otherwise → use EMPTY stats → recompute baseline (~50 pre-match).
-    //     This deliberately RESETS any wrongly-inflated points back to the
-    //     pre-match XI bonus, so a pre-match league never shows phantom runs.
+    // Build the set of player names this league actually selected, so we can
+    // verify that whichever scorecard we use actually MATCHES this league's
+    // match. Cross-match contamination (e.g. score:PUB059 pointing at the
+    // wrong matchId 152196=May 18 when PUB059 is May 17 DC vs RR) gives
+    // every team 0 points and ties them all at rank 1.
+    const selectedNames = new Set<string>();
+    for (const t of (lg.teams as any[])) {
+      if (Array.isArray(t.selected)) for (const p of t.selected) {
+        if (p?.n) selectedNames.add(String(p.n).toLowerCase().trim());
+      }
+    }
+    const overlap = (pl: Record<string, any> | undefined | null) => {
+      if (!pl) return 0;
+      let n = 0;
+      for (const k of Object.keys(pl)) if (selectedNames.has(k.toLowerCase().trim())) n++;
+      return n;
+    };
+    const MIN_OVERLAP = 4; // need at least 4 league players present in the scorecard
+
+    // Choose source — STRICT + ROSTER-VERIFIED:
+    //  1) score:CODE has real stats AND ≥4 league players present → use it.
+    //  2) score:CODE.matchId points at a raw_scorecard that overlaps ≥4 → use that.
+    //  3) Scan recent raw_scorecard:* for the best overlap with this league's
+    //     selected players. If best ≥4 → use that. Heals the case where
+    //     score:CODE was overwritten with a wrong/stub match.
+    //  4) Otherwise → EMPTY stats → recompute baseline (~50 pre-match XI bonus).
     let playersForRecompute: Record<string, any> = {};
     let source = "empty-baseline";
     const scoreSnap = await dbGet(`score:${code}`) as { players?: Record<string, any>; matchId?: string | number } | null;
-    if (hasReal(scoreSnap?.players)) {
+    const scoreOv = hasReal(scoreSnap?.players) ? overlap(scoreSnap!.players) : 0;
+    if (scoreOv >= MIN_OVERLAP) {
       playersForRecompute = scoreSnap!.players!;
-      source = "score";
+      source = `score (overlap=${scoreOv})`;
     } else if (scoreSnap?.matchId) {
       const cricMid = String(scoreSnap.matchId);
       const raw = await dbGet(`raw_scorecard:${cricMid}`) as { players?: Record<string, any> } | null;
-      if (hasReal(raw?.players)) {
+      const rawOv = hasReal(raw?.players) ? overlap(raw!.players) : 0;
+      if (rawOv >= MIN_OVERLAP) {
         playersForRecompute = raw!.players!;
-        source = `raw_scorecard:${cricMid}`;
+        source = `raw_scorecard:${cricMid} (overlap=${rawOv})`;
+      }
+    }
+    // Fallback scan — find best-overlap raw_scorecard if nothing above worked
+    if (source === "empty-baseline" && selectedNames.size > 0) {
+      try {
+        const cached = await pool.query(
+          `SELECT key, data FROM ipl_store
+           WHERE key LIKE 'raw_scorecard:%'
+           ORDER BY updated_at DESC LIMIT 80`
+        );
+        let best: { key: string; players: Record<string, any>; ov: number } | null = null;
+        for (const row of cached.rows) {
+          const pl = (row.data as any)?.players as Record<string, any> | undefined;
+          if (!pl || typeof pl !== "object") continue;
+          if (Object.keys(pl).length < 10) continue;
+          const ov = overlap(pl);
+          if (!best || ov > best.ov) best = { key: row.key, players: pl, ov };
+        }
+        if (best && best.ov >= MIN_OVERLAP) {
+          playersForRecompute = best.players;
+          source = `${best.key} scan (overlap=${best.ov})`;
+        }
+      } catch (e: any) {
+        console.warn(`[league /recompute] ${code} raw_scorecard scan failed: ${e.message}`);
       }
     }
 

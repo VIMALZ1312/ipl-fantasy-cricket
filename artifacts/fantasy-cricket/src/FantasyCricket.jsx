@@ -671,7 +671,16 @@ async function saveSeasonStats(stats){
   try{localStorage.setItem("ipl_season_"+SEASON_KEY,JSON.stringify(stats));}catch{}
 }
 const SEASON_PRIZE=[25,15,10,0]; // legacy 4-player default (kept only as a back-compat constant)
-const ENTRY_FEE=10; // ₹ per match joined
+const ENTRY_FEE=10; // ₹ per league-stage match joined (May 25 2026 and earlier)
+// ── Playoff economics (Qualifier 1 / Eliminator / Qualifier 2 / Final) ──
+// Match IDs 200-203 = IPL 2026 playoffs (see lib/match-schedule). From these
+// matches onwards the entry fee doubles to ₹20 and the 6-player prize table
+// becomes 60/30/20/10/0/0 (pool ₹120 = 6 × ₹20). User decision May 24 2026.
+const PLAYOFF_MID_MIN=200;
+const PLAYOFF_ENTRY_FEE=20;
+const PLAYOFF_PRIZE_6=[60,30,20,10,0,0];
+const isPlayoffMid=mid=>Number(mid)>=PLAYOFF_MID_MIN;
+const getEntryFee=mid=>isPlayoffMid(mid)?PLAYOFF_ENTRY_FEE:ENTRY_FEE;
 // Active season expected player count. From PUB068 (May 03 2026) onwards we lock
 // the league at 6 players — prize table is fixed at 30/15/10/5/0/0 (₹60 pool)
 // regardless of attendance. Missing players still owe the ₹10 entry fee, which
@@ -701,19 +710,22 @@ const HALL_OF_FAME=[
   {year:"2025 IPL",    winner:"Thamarai", runnerUp:"Ram",      third:"Vinay"    },
   // IPL 2026 → add after this season ends
 ];
-// Prize varies by how many players entered that match
-function getMatchPrize(rank,playerCount){
+// Prize varies by how many players entered that match.
+// matchId is optional — when present and the match is a playoff (mid≥200)
+// the 6-player table is overridden to PLAYOFF_PRIZE_6 (₹120 pool).
+function getMatchPrize(rank,playerCount,matchId){
+  if(isPlayoffMid(matchId)&&playerCount===6)return(PLAYOFF_PRIZE_6[rank-1]??0); // playoff 6p
   if(playerCount<=2)return([30,20][rank-1]??0);              // 2p: ₹30 + ₹20 = ₹50
   if(playerCount===3)return([25,15,10][rank-1]??0);          // 3p: ₹25 + ₹15 + ₹10 = ₹50
   if(playerCount===4)return([25,15,10,0][rank-1]??0);        // 4p: ₹25 + ₹15 + ₹10 + ₹0 = ₹50
   if(playerCount===5)return([25,15,10,0,0][rank-1]??0);      // 5p: ₹25 + ₹15 + ₹10 + ₹0 + ₹0 = ₹50
-  if(playerCount===6)return([30,15,10,5,0,0][rank-1]??0);    // 6p: ₹30 + ₹15 + ₹10 + ₹5 + ₹0 + ₹0 = ₹60
+  if(playerCount===6)return([30,15,10,5,0,0][rank-1]??0);    // 6p league: ₹60 pool
   // 7+: extend 6-player scheme with zeros for tail ranks
   return([30,15,10,5,0,0,0,0,0,0][rank-1]??0);
 }
-function getPrizeStructure(playerCount){
+function getPrizeStructure(playerCount,matchId){
   if(playerCount<=0)return[];
-  return Array.from({length:playerCount},(_,i)=>getMatchPrize(i+1,playerCount));
+  return Array.from({length:playerCount},(_,i)=>getMatchPrize(i+1,playerCount,matchId));
 }
 /* ── Tie-aware prize distribution ──────────────────────────────────────
    Given an array of teams already sorted by points DESC and a total player
@@ -728,7 +740,7 @@ function getPrizeStructure(playerCount){
    This matches Dream11 / standard fantasy-league behaviour and the user's
    manually-entered HIST entries (e.g. RR vs CSK Mar 30: 12.5/12.5 split).
 */
-function distributePrizesWithTies(rankedTeams,playerCount){
+function distributePrizesWithTies(rankedTeams,playerCount,matchId){
   const out=new Array(rankedTeams.length);
   let i=0,rankSlot=1;
   while(i<rankedTeams.length){
@@ -736,7 +748,7 @@ function distributePrizesWithTies(rankedTeams,playerCount){
     while(j<rankedTeams.length&&(rankedTeams[j].points||0)===(rankedTeams[i].points||0))j++;
     const groupSize=j-i;
     let pool=0;
-    for(let k=0;k<groupSize;k++)pool+=getMatchPrize(rankSlot+k,playerCount);
+    for(let k=0;k<groupSize;k++)pool+=getMatchPrize(rankSlot+k,playerCount,matchId);
     const each=pool/groupSize;
     for(let k=i;k<j;k++)out[k]={rank:rankSlot,prize:each};
     rankSlot+=groupSize;
@@ -778,10 +790,10 @@ function computeSeasonStats(stats){
       // chronoMid so out-of-order sentinel mids like 999 (Apr 19 PBKS vs LSG)
       // are correctly treated as pre-lock 5-team matches, not 6-team.
       const tc=m._teamCount||(chronoMid(midNum)>=chronoMid(SEASON_LOCK_MID)?SEASON_TEAM_COUNT:5);
-      const mp=m._prizeAmt!=null?m._prizeAmt:getMatchPrize(m.rank,tc);
+      const mp=m._prizeAmt!=null?m._prizeAmt:getMatchPrize(m.rank,tc,midNum);
       if(mp===0)zeros++; // won ₹0 this match
       winAmount+=mp;
-      matchProfits.push(mp-ENTRY_FEE);
+      matchProfits.push(mp-getEntryFee(midNum));
     }
     firstJoinedMid[name]=firstMid;
     const recent=matchProfits.slice(-10);
@@ -804,9 +816,11 @@ function computeSeasonStats(stats){
     // Filter by chronological order (not raw mid) so late joiners aren't
     // billed for sentinel-id matches that predate them — see chronoMid.
     const fmChrono=chronoMid(fm);
-    const obligated=fm===Infinity?0:knownMids.filter(k=>chronoMid(k)>=fmChrono).length;
+    const obligatedMids=fm===Infinity?[]:knownMids.filter(k=>chronoMid(k)>=fmChrono);
+    const obligated=obligatedMids.length;
     p.misses=Math.max(0,obligated-p.played);
-    p.entryFee=obligated*ENTRY_FEE;
+    // Per-match fee (₹10 league / ₹20 playoff) — sum, don't multiply by flat fee
+    p.entryFee=obligatedMids.reduce((s,k)=>s+getEntryFee(k),0);
     p.profit=p.winAmount-p.entryFee;
     p.seasonAvg=obligated>0?p.profit/obligated:0;
     p.firstJoinedMid=fm===Infinity?null:fm;
@@ -1179,7 +1193,7 @@ export default function App(){
     // Rank teams (tie-aware: shared rank + pooled prize split)
     const ranked=[...lg.teams].sort((a,b)=>(b.points||0)-(a.points||0));
     const tcForPrize=lg.matchId>=SEASON_LOCK_MID?SEASON_TEAM_COUNT:(ranked.length||5);
-    const dist=distributePrizesWithTies(ranked,tcForPrize);
+    const dist=distributePrizesWithTies(ranked,tcForPrize,lg.matchId);
     ranked.forEach((team,i)=>{
       const name=normalizeOwner(team.ownerName); // normalize casing to prevent duplicate rows
       if(!raw.players[name])raw.players[name]={matches:{}};
@@ -1958,7 +1972,7 @@ export default function App(){
           changed=true;
         }
         const tcForPrize=matchId>=SEASON_LOCK_MID?SEASON_TEAM_COUNT:(ranked.length||5);
-        const dist=distributePrizesWithTies(ranked,tcForPrize);
+        const dist=distributePrizesWithTies(ranked,tcForPrize,matchId);
         ranked.forEach((team,i)=>{
           const name=normalizeOwner(team.ownerName);
           if(!raw.players[name])raw.players[name]={matches:{}};
@@ -4453,14 +4467,17 @@ export default function App(){
         )}
 
         {rankedByProfit.length>0&&<>
-          {/* Prize legend — locked at SEASON_TEAM_COUNT (6) for the rest of IPL 2026.
-              Missing players still owe ₹10 entry fee — that funds the prize pool gap. */}
+          {/* Prize legend — locked at SEASON_TEAM_COUNT (6).
+              League stage: ₹10 entry, prize 30/15/10/5/0/0 (₹60 pool).
+              Playoffs (Q1/Elim/Q2/Final): ₹20 entry, prize 60/30/20/10/0/0 (₹120 pool). */}
           {(()=>{
-            const prizes=getPrizeStructure(SEASON_TEAM_COUNT);
-            const total=prizes.reduce((a,b)=>a+b,0);
-            return(
-              <div style={{margin:"10px 14px 0",padding:"8px 12px",background:th.card2,borderRadius:8,border:"1px solid "+th.brd}}>
-                <div style={{fontSize:9,color:th.t3,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:5}}>Prize structure · {SEASON_TEAM_COUNT} players · Entry ₹{ENTRY_FEE}/match · Pool ₹{total}</div>
+            const leaguePrizes=getPrizeStructure(SEASON_TEAM_COUNT);
+            const playoffPrizes=getPrizeStructure(SEASON_TEAM_COUNT,PLAYOFF_MID_MIN);
+            const lTotal=leaguePrizes.reduce((a,b)=>a+b,0);
+            const pTotal=playoffPrizes.reduce((a,b)=>a+b,0);
+            const row=(label,fee,prizes,total)=>(
+              <div style={{marginTop:6}}>
+                <div style={{fontSize:9,color:th.t3,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:3}}>{label} · Entry ₹{fee} · Pool ₹{total}</div>
                 <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
                   {prizes.map((v,i)=>(
                     <span key={i} style={{fontSize:10,color:v===0?th.t3:i===0?th.warn:i===1?"#9CA3AF":i===2?"#CD7F32":th.t2,fontWeight:600}}>
@@ -4468,7 +4485,13 @@ export default function App(){
                     </span>
                   ))}
                 </div>
-                <div style={{fontSize:9,color:th.t3,marginTop:4,fontStyle:"italic"}}>No-show? Still owe ₹{ENTRY_FEE} — goes to the winner pool.</div>
+              </div>
+            );
+            return(
+              <div style={{margin:"10px 14px 0",padding:"8px 12px",background:th.card2,borderRadius:8,border:"1px solid "+th.brd}}>
+                {row(`League stage · ${SEASON_TEAM_COUNT} players`,ENTRY_FEE,leaguePrizes,lTotal)}
+                {row(`Playoffs · ${SEASON_TEAM_COUNT} players`,PLAYOFF_ENTRY_FEE,playoffPrizes,pTotal)}
+                <div style={{fontSize:9,color:th.t3,marginTop:6,fontStyle:"italic"}}>No-show? Still owe that match's entry fee — goes to the winner pool.</div>
               </div>
             );
           })()}
