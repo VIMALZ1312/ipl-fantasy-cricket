@@ -112,6 +112,11 @@ export const SCHEDULE: Match[] = [
   {m:72,d:"May 23",t1:"LSG",t2:"PBKS",v:"Ekana, Lucknow",hh:19,mm:30},
   {m:65,d:"May 24",t1:"KKR",t2:"DC",v:"Eden Gardens, Kolkata",hh:19,mm:30},
   {m:66,d:"May 24",t1:"MI",t2:"RR",v:"Wankhede, Mumbai",hh:15,mm:30},
+  // ── Playoffs (IPL 2026) — teams may show as TBC until preceding game decides ──
+  {m:200,d:"May 26",t1:"RCB",t2:"GT", v:"HPCA, Dharamsala",            hh:19,mm:30}, // Qualifier 1
+  {m:201,d:"May 27",t1:"SRH",t2:"RR", v:"Maharaja Yadavindra, Mullanpur",hh:19,mm:30}, // Eliminator
+  {m:202,d:"May 29",t1:"TBC",t2:"TBC",v:"Maharaja Yadavindra, Mullanpur",hh:19,mm:30}, // Qualifier 2
+  {m:203,d:"May 31",t1:"TBC",t2:"TBC",v:"Narendra Modi Stadium, Ahmedabad",hh:19,mm:30}, // Final
 ];
 
 const _byMid = new Map<number, Match>(SCHEDULE.map(m => [m.m, m]));
