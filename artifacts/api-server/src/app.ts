@@ -718,13 +718,15 @@ async function clearStaleScorePUB200(pool: pg.Pool): Promise<void> {
     // Clear any stale score:PUB200 snapshot.
     await pool.query("DELETE FROM ipl_store WHERE key = 'score:PUB200'");
 
-    // Reset team.points in league:PUB200 to 0 so the leaderboard starts clean.
+    // Reset team.points in league:PUB200 to 50 (the app's pre-match baseline,
+    // matching what Vijay and Adi already show). Live scoring will overwrite
+    // this with real points once the fresh today's-match scorecard arrives.
     await pool.query(`
       UPDATE ipl_store
       SET data = jsonb_set(
         data, '{teams}',
         (SELECT jsonb_agg(
-          CASE WHEN team ? 'points' THEN jsonb_set(team, '{points}', '0'::jsonb) ELSE team END
+          CASE WHEN team ? 'points' THEN jsonb_set(team, '{points}', '50'::jsonb) ELSE team END
         ) FROM jsonb_array_elements(data->'teams') AS team)
       ),
       updated_at = NOW()
