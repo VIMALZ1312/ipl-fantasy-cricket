@@ -553,7 +553,10 @@ router.get("/season/win-forecast/:leagueCode", async (req, res) => {
     const PLAYOFF_MID_MIN = 200;
     const PLAYOFF_ENTRY_FEE = 20;
     const PLAYOFF_PRIZE_6 = [60, 30, 20, 10, 0, 0];
-    const isPlayoffMid = (mid: number | string | undefined) => Number(mid) >= PLAYOFF_MID_MIN;
+    // Explicit set — mid 999 is a chronological sentinel for an Apr 19 PBKS vs LSG
+    // game inserted between mids 28 and 29; it is NOT a playoff despite being >= 200.
+    const PLAYOFF_MIDS = new Set([200, 201, 202, 203]);
+    const isPlayoffMid = (mid: number | string | undefined) => PLAYOFF_MIDS.has(Number(mid));
     const getEntryFee = (mid: number | string | undefined) => isPlayoffMid(mid) ? PLAYOFF_ENTRY_FEE : ENTRY_FEE;
     const N_SIMS = 10000;
     // Prize structure must mirror getMatchPrize() in FantasyCricket.jsx so the

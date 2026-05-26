@@ -679,7 +679,8 @@ const ENTRY_FEE=10; // ₹ per league-stage match joined (May 25 2026 and earlie
 const PLAYOFF_MID_MIN=200;
 const PLAYOFF_ENTRY_FEE=20;
 const PLAYOFF_PRIZE_6=[60,30,20,10,0,0];
-const isPlayoffMid=mid=>Number(mid)>=PLAYOFF_MID_MIN;
+const PLAYOFF_MIDS=new Set([200,201,202,203]);
+const isPlayoffMid=mid=>PLAYOFF_MIDS.has(Number(mid));
 const getEntryFee=mid=>isPlayoffMid(mid)?PLAYOFF_ENTRY_FEE:ENTRY_FEE;
 // Active season expected player count. From PUB068 (May 03 2026) onwards we lock
 // the league at 6 players — prize table is fixed at 30/15/10/5/0/0 (₹60 pool)
