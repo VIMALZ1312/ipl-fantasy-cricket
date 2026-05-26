@@ -698,6 +698,50 @@ async function recoverPUB068_v2(pool: pg.Pool): Promise<void> {
   }
 }
 
+// ── One-shot startup: clean stale "previous-encounter" data for PUB200 ──────
+// Same class of bug as clearStaleScorePUB040. Today's RCB vs GT (mid 200,
+// Qualifier 1, May 26 2026) had not started yet, but a stale
+// cb_scorecard:GT:RCB from the Apr 30 regular-season encounter was being
+// reused to score the live league, giving THAM=832 and RAM=826 points
+// from a completely different match. Delete the stale scorecard and zero
+// league:PUB200 team.points so the leaderboard starts clean.
+// Idempotent via marker key.
+async function clearStaleScorePUB200(pool: pg.Pool): Promise<void> {
+  try {
+    const markerKey = "migration:clearStaleScorePUB200_v1";
+    const marker = await pool.query("SELECT 1 FROM ipl_store WHERE key = $1", [markerKey]);
+    if (marker.rows.length) return;
+
+    // Clear the team-pair CB cache so fresh fetch resolves today's match.
+    await pool.query("DELETE FROM ipl_store WHERE key IN ('cb_scorecard:GT:RCB','cb_scorecard:RCB:GT')");
+
+    // Clear any stale score:PUB200 snapshot.
+    await pool.query("DELETE FROM ipl_store WHERE key = 'score:PUB200'");
+
+    // Reset team.points in league:PUB200 to 0 so the leaderboard starts clean.
+    await pool.query(`
+      UPDATE ipl_store
+      SET data = jsonb_set(
+        data, '{teams}',
+        (SELECT jsonb_agg(
+          CASE WHEN team ? 'points' THEN jsonb_set(team, '{points}', '0'::jsonb) ELSE team END
+        ) FROM jsonb_array_elements(data->'teams') AS team)
+      ),
+      updated_at = NOW()
+      WHERE key = 'league:PUB200'
+        AND jsonb_typeof(data->'teams') = 'array'
+    `);
+
+    await pool.query(
+      "INSERT INTO ipl_store (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO NOTHING",
+      [markerKey, JSON.stringify({ ranAt: new Date().toISOString() })]
+    );
+    logger.info("[startup] clearStaleScorePUB200 complete — stale GT:RCB scorecard cleared, PUB200 team.points reset");
+  } catch (e: any) {
+    logger.error({ err: e.message, stack: e.stack }, "[startup] clearStaleScorePUB200 failed");
+  }
+}
+
 // One-shot fix: season:IPL2026 mid 999 (PBKS vs LSG, Apr 19) had its
 // _prizeAmt values incorrectly DOUBLED by the playoff prize logic because
 // `isPlayoffMid` used a >= 200 threshold and mid 999 is a chronological
@@ -886,5 +930,5 @@ app.use("/api", (req: Request, _res: Response, next: NextFunction) => {
 
 app.use("/api", router);
 
-export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068, recoverPUB068_v2, fixMid999PlayoffPrizeCorruption };
+export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068, recoverPUB068_v2, fixMid999PlayoffPrizeCorruption, clearStaleScorePUB200 };
 export default app;
