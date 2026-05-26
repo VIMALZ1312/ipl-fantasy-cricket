@@ -698,6 +698,56 @@ async function recoverPUB068_v2(pool: pg.Pool): Promise<void> {
   }
 }
 
+// One-shot fix: season:IPL2026 mid 999 (PBKS vs LSG, Apr 19) had its
+// _prizeAmt values incorrectly DOUBLED by the playoff prize logic because
+// `isPlayoffMid` used a >= 200 threshold and mid 999 is a chronological
+// sentinel (not an actual playoff). Correct prizes for a 6-player league:
+// rank 1=30, 2=15, 3=10, 4=5, 5=0, 6=0. Restore stored values.
+// Idempotent via marker.
+async function fixMid999PlayoffPrizeCorruption(pool: pg.Pool): Promise<void> {
+  try {
+    const markerKey = "migration:fixMid999PlayoffPrizeCorruption_v1";
+    const marker = await pool.query("SELECT 1 FROM ipl_store WHERE key = $1", [markerKey]);
+    if (marker.rows.length) return;
+
+    const r = await pool.query("SELECT data FROM ipl_store WHERE key = 'season:IPL2026'");
+    const season: any = r.rows[0]?.data;
+    if (!season?.players) {
+      logger.warn("[startup] fixMid999PlayoffPrizeCorruption: season:IPL2026 missing, skipping");
+      return;
+    }
+
+    const LEAGUE_PRIZE_6 = [30, 15, 10, 5, 0, 0];
+    const fixed: Record<string, { rank: number; before: any; after: number }> = {};
+    let anyChanged = false;
+    for (const [name, p] of Object.entries(season.players) as [string, any][]) {
+      const m999 = p?.matches?.["999"];
+      if (!m999 || typeof m999.rank !== "number") continue;
+      const correct = LEAGUE_PRIZE_6[m999.rank - 1] ?? 0;
+      if (m999._prizeAmt !== correct) {
+        fixed[name] = { rank: m999.rank, before: m999._prizeAmt, after: correct };
+        m999._prizeAmt = correct;
+        anyChanged = true;
+      }
+    }
+
+    if (anyChanged) {
+      await pool.query(
+        "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = 'season:IPL2026'",
+        [JSON.stringify(season)]
+      );
+    }
+
+    await pool.query(
+      "INSERT INTO ipl_store (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO NOTHING",
+      [markerKey, JSON.stringify({ ranAt: new Date().toISOString(), fixed })]
+    );
+    logger.info({ fixed }, "[startup] fixMid999PlayoffPrizeCorruption complete");
+  } catch (e: any) {
+    logger.error({ err: e.message, stack: e.stack }, "[startup] fixMid999PlayoffPrizeCorruption failed");
+  }
+}
+
 // One-shot fix for PUB068 (GT vs PBKS, May 03 2026): THAM saved a 10-player
 // roster (missing 1 BWL/AR slot) before the saveTeam guard was deployed.
 // Match started, team locked, and his standings froze at 50 points. Inject
@@ -836,5 +886,5 @@ app.use("/api", (req: Request, _res: Response, next: NextFunction) => {
 
 app.use("/api", router);
 
-export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068, recoverPUB068_v2 };
+export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068, recoverPUB068_v2, fixMid999PlayoffPrizeCorruption };
 export default app;
