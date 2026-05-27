@@ -247,10 +247,23 @@ async function fetchCricbuzzMatch(t1: string, t2: string): Promise<CbMatchData |
   if (cached) return cached;
 
   // Helper: when CB live API fails (429 / network), fall back to last good DB snapshot.
+  // ROOT-CAUSE GUARD: cb_scorecard:T1:T2 is keyed only by the team pair — every rematch
+  // (regular-season repeat, playoffs) reuses the same slot. Without an age cap, today's
+  // not-yet-started match silently serves last week's completed scorecard, corrupting
+  // league.team.points with phantom values. Cap stale data at 24h: real live matches
+  // refresh every ~60s, so a snapshot older than 24h is by definition a prior encounter
+  // we must NOT serve as live data. Past-match recovery paths (recoverPUB068_v2, etc.)
+  // bypass this helper and read cb_scorecard directly via pool.query, so they're unaffected.
+  const STALE_SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
   const fromDb = async (): Promise<CbMatchData | null> => {
     const stored = await dbGet(dbKey);
     if (stored?.players && Object.keys(stored.players).length > 0) {
-      console.log(`[CB] serving stored snapshot for ${t1} vs ${t2} (${Object.keys(stored.players).length} players, age ${Math.round((Date.now()-(stored.savedAt||0))/60000)}m)`);
+      const ageMs = Date.now() - (stored.savedAt || 0);
+      if (ageMs > STALE_SNAPSHOT_MAX_AGE_MS) {
+        console.log(`[CB] REFUSING stored snapshot for ${t1} vs ${t2} — age ${Math.round(ageMs/3600000)}h > 24h cap (likely a prior encounter, not today's match)`);
+        return null;
+      }
+      console.log(`[CB] serving stored snapshot for ${t1} vs ${t2} (${Object.keys(stored.players).length} players, age ${Math.round(ageMs/60000)}m)`);
       return {
         players:     stored.players,
         state:       stored.state || "Complete",

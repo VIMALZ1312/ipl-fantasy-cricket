@@ -744,6 +744,44 @@ async function clearStaleScorePUB200(pool: pg.Pool): Promise<void> {
   }
 }
 
+// ── One-shot: same stale-prior-encounter bug, this time PUB201 (Eliminator) ──
+// SRH vs RR May 27. Stale cb_scorecard:RR:SRH from Apr 25 was contaminating
+// today's league. The fetchCricbuzzMatch fromDb helper now refuses snapshots
+// older than 24h, but the bad team.points in league:PUB201 were already
+// persisted by an earlier scoring pass — reset them and let live scoring
+// repopulate from today's real data. Idempotent.
+async function clearStaleScorePUB201(pool: pg.Pool): Promise<void> {
+  try {
+    const markerKey = "migration:clearStaleScorePUB201_v1";
+    const marker = await pool.query("SELECT 1 FROM ipl_store WHERE key = $1", [markerKey]);
+    if (marker.rows.length) return;
+
+    await pool.query("DELETE FROM ipl_store WHERE key IN ('cb_scorecard:RR:SRH','cb_scorecard:SRH:RR','cb:matchPair:RR-SRH','cb:matchPair:SRH-RR')");
+    await pool.query("DELETE FROM ipl_store WHERE key = 'score:PUB201'");
+
+    await pool.query(`
+      UPDATE ipl_store
+      SET data = jsonb_set(
+        data, '{teams}',
+        (SELECT jsonb_agg(
+          CASE WHEN team ? 'points' THEN jsonb_set(team, '{points}', '50'::jsonb) ELSE team END
+        ) FROM jsonb_array_elements(data->'teams') AS team)
+      ),
+      updated_at = NOW()
+      WHERE key = 'league:PUB201'
+        AND jsonb_typeof(data->'teams') = 'array'
+    `);
+
+    await pool.query(
+      "INSERT INTO ipl_store (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO NOTHING",
+      [markerKey, JSON.stringify({ ranAt: new Date().toISOString() })]
+    );
+    logger.info("[startup] clearStaleScorePUB201 complete — stale RR:SRH scorecard cleared, PUB201 team.points reset to 50");
+  } catch (e: any) {
+    logger.error({ err: e.message, stack: e.stack }, "[startup] clearStaleScorePUB201 failed");
+  }
+}
+
 // One-shot fix: season:IPL2026 mid 999 (PBKS vs LSG, Apr 19) had its
 // _prizeAmt values incorrectly DOUBLED by the playoff prize logic because
 // `isPlayoffMid` used a >= 200 threshold and mid 999 is a chronological
@@ -932,5 +970,5 @@ app.use("/api", (req: Request, _res: Response, next: NextFunction) => {
 
 app.use("/api", router);
 
-export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068, recoverPUB068_v2, fixMid999PlayoffPrizeCorruption, clearStaleScorePUB200 };
+export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068, recoverPUB068_v2, fixMid999PlayoffPrizeCorruption, clearStaleScorePUB200, clearStaleScorePUB201 };
 export default app;

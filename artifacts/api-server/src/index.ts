@@ -1,4 +1,4 @@
-import app, { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068, recoverPUB068_v2, fixMid999PlayoffPrizeCorruption, clearStaleScorePUB200 } from "./app";
+import app, { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068, recoverPUB068_v2, fixMid999PlayoffPrizeCorruption, clearStaleScorePUB200, clearStaleScorePUB201 } from "./app";
 import { logger } from "./lib/logger";
 import { runBackup } from "./routes/backup";
 
@@ -42,6 +42,8 @@ app.listen(port, (err) => {
   fixMid999PlayoffPrizeCorruption(sessionPool).catch(() => {});
   // ── One-time: clear stale GT:RCB scorecard polluting PUB200 (Qualifier 1) ─────
   clearStaleScorePUB200(sessionPool).catch(() => {});
+  // ── One-time: clear stale RR:SRH scorecard polluting PUB201 (Eliminator) ──────
+  clearStaleScorePUB201(sessionPool).catch(() => {});
 
   // ── Daily backfill: rebuild season_player_pts at 8am IST (2:30am UTC) ──────
   // Reads only from DB cache (raw_scorecard:* keys) — no CricAPI calls during cron.
