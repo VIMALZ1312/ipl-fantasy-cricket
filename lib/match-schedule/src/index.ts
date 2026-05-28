@@ -115,7 +115,7 @@ export const SCHEDULE: Match[] = [
   // ── Playoffs (IPL 2026) — teams may show as TBC until preceding game decides ──
   {m:200,d:"May 26",t1:"RCB",t2:"GT", v:"HPCA, Dharamsala",            hh:19,mm:30}, // Qualifier 1
   {m:201,d:"May 27",t1:"SRH",t2:"RR", v:"Maharaja Yadavindra, Mullanpur",hh:19,mm:30}, // Eliminator
-  {m:202,d:"May 29",t1:"TBC",t2:"TBC",v:"Maharaja Yadavindra, Mullanpur",hh:19,mm:30}, // Qualifier 2
+  {m:202,d:"May 29",t1:"GT", t2:"RR", v:"Maharaja Yadavindra, Mullanpur",hh:19,mm:30}, // Qualifier 2 (Q1 loser vs Eliminator winner)
   {m:203,d:"May 31",t1:"TBC",t2:"TBC",v:"Narendra Modi Stadium, Ahmedabad",hh:19,mm:30}, // Final
 ];
 
