@@ -1,4 +1,4 @@
-import app, { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068, recoverPUB068_v2, fixMid999PlayoffPrizeCorruption, clearStaleScorePUB200, clearStaleScorePUB201, fixZeroSumPrizePools } from "./app";
+import app, { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068, recoverPUB068_v2, clearStaleScorePUB200, clearStaleScorePUB201, fixZeroSumPrizePools } from "./app";
 import { logger } from "./lib/logger";
 import { runBackup } from "./routes/backup";
 
@@ -38,8 +38,6 @@ app.listen(port, (err) => {
   injectRashidIntoTHAMpub068(sessionPool).catch(() => {});
   // ── One-time: recover PUB068 points wiped by empty CricBuzz fetch (May 04 2026) ─
   recoverPUB068_v2(sessionPool).catch(() => {});
-  // ── One-time: undo doubled prize values for sentinel mid 999 in season:IPL2026 ──
-  fixMid999PlayoffPrizeCorruption(sessionPool).catch(() => {});
   // ── One-time: clear stale GT:RCB scorecard polluting PUB200 (Qualifier 1) ─────
   clearStaleScorePUB200(sessionPool).catch(() => {});
   // ── One-time: clear stale RR:SRH scorecard polluting PUB201 (Eliminator) ──────
