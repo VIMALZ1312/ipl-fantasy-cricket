@@ -1978,7 +1978,12 @@ export default function App(){
           raw.knownMatches[key]={title:entry.title,leagueCode:entry.leagueCode,done:true};
           changed=true;
         }
-        const tcForPrize=matchId>=SEASON_LOCK_MID?SEASON_TEAM_COUNT:(ranked.length||5);
+        // Class by chronoMid (true date), NOT raw mid number. Rescheduled ids
+        // (sentinel 999 = Apr 19 pre-lock; 48/57/62 numerically < 68 but played
+        // after May 03) must use their real era so the pool size matches how many
+        // owners owed an entry fee that match. This MUST match the single-match
+        // path (updateSeasonStatsFromLeague) or this full-rebuild re-corrupts them.
+        const tcForPrize=chronoMid(matchId)>=chronoMid(SEASON_LOCK_MID)?SEASON_TEAM_COUNT:(ranked.length||5);
         const dist=distributePrizesWithTies(ranked,tcForPrize,matchId);
         ranked.forEach((team,i)=>{
           const name=normalizeOwner(team.ownerName);
@@ -1990,7 +1995,7 @@ export default function App(){
           raw.players[name].matches[key]={
             pts:team.points||0,rank:dist[i].rank,title:entry.title,done:true,
             leagueCode:entry.leagueCode,teamName:team.teamName,joined:true,
-            _teamCount:matchId>=SEASON_LOCK_MID?SEASON_TEAM_COUNT:undefined,
+            _teamCount:chronoMid(matchId)>=chronoMid(SEASON_LOCK_MID)?SEASON_TEAM_COUNT:undefined,
             _prizeAmt:dist[i].prize,
           };
           changed=true;
