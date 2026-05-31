@@ -899,6 +899,94 @@ async function injectRashidIntoTHAMpub068(pool: pg.Pool): Promise<void> {
   }
 }
 
+// One-shot fix: season profit column wasn't summing to zero (was −₹20). Root
+// cause — the prize-pool size was derived from how many owners *showed up* a
+// match instead of how many owners were *in the league and owed an entry fee*
+// that match. Two distinct failures, both from using a raw mid-number compare
+// against SEASON_LOCK_MID (68) instead of chronological order:
+//
+//   • mid 999 (PBKS vs LSG, Apr 19) — a chronological sentinel that sorts
+//     BEFORE the 6-player lock. Only 5 owners existed then (Crowkiller joined
+//     May 03), so only ₹50 was collected, but it was paid out as a 6-player
+//     ₹60 pool → +₹10 overpaid. Correct: 5-player table [25,15,10,0,0], ₹50.
+//     (This supersedes fixMid999PlayoffPrizeCorruption, which had wrongly
+//     assumed mid 999 was a 6-player match.)
+//
+//   • mids 48 / 57 / 62 (May 07 / 16 / 21) — numerically below 68 but
+//     chronologically AFTER it, so they belong to the 6-player era. Each had
+//     one no-show, so only 5 owners played and the pool was distributed with
+//     the 5-player table (₹50). But all 6 owe ₹10 (the no-show fee still
+//     counts), so the pool must be the 6-player ₹60 table [30,15,10,5,0,0],
+//     with the 5 who played taking ranks 1-5 and the absentee getting ₹0.
+//     −₹10 each, −₹30 total.
+//
+// Net correction: +10 − 30 = −20, landing the season profit column on ₹0.
+// The frontend now compares by chronoMid so this can't recur. Idempotent.
+async function fixZeroSumPrizePools(pool: pg.Pool): Promise<void> {
+  try {
+    const markerKey = "migration:fixZeroSumPrizePools_v1";
+    const marker = await pool.query("SELECT 1 FROM ipl_store WHERE key = $1", [markerKey]);
+    if (marker.rows.length) return;
+
+    const r = await pool.query("SELECT data FROM ipl_store WHERE key = 'season:IPL2026'");
+    const season: any = r.rows[0]?.data;
+    if (!season?.players) {
+      logger.warn("[startup] fixZeroSumPrizePools: season:IPL2026 missing, skipping");
+      await pool.query(
+        "INSERT INTO ipl_store (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO NOTHING",
+        [markerKey, JSON.stringify({ ranAt: new Date().toISOString(), action: "noop-no-season" })]
+      );
+      return;
+    }
+
+    // mid → { table, teamCount }. Prize assigned by stored rank (no ties exist
+    // in these four matches, mirroring the direct-rank approach used elsewhere).
+    const TABLE_5 = [25, 15, 10, 0, 0];      // 5-player ₹50 pool
+    const TABLE_6 = [30, 15, 10, 5, 0, 0];   // 6-player ₹60 pool
+    const corrections: Record<number, { table: number[]; teamCount: number }> = {
+      999: { table: TABLE_5, teamCount: 5 },
+      48:  { table: TABLE_6, teamCount: 6 },
+      57:  { table: TABLE_6, teamCount: 6 },
+      62:  { table: TABLE_6, teamCount: 6 },
+    };
+
+    const fixed: Record<string, any> = {};
+    let anyChanged = false;
+    for (const [midStr, cfg] of Object.entries(corrections)) {
+      for (const [name, p] of Object.entries(season.players) as [string, any][]) {
+        const m = p?.matches?.[midStr];
+        if (!m || typeof m.rank !== "number" || m.joined === false) continue;
+        const correctPrize = cfg.table[m.rank - 1] ?? 0;
+        if (m._prizeAmt !== correctPrize || m._teamCount !== cfg.teamCount) {
+          fixed[`${midStr}:${name}`] = {
+            rank: m.rank,
+            prizeBefore: m._prizeAmt, prizeAfter: correctPrize,
+            tcBefore: m._teamCount ?? null, tcAfter: cfg.teamCount,
+          };
+          m._prizeAmt = correctPrize;
+          m._teamCount = cfg.teamCount;
+          anyChanged = true;
+        }
+      }
+    }
+
+    if (anyChanged) {
+      await pool.query(
+        "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = 'season:IPL2026'",
+        [JSON.stringify(season)]
+      );
+    }
+
+    await pool.query(
+      "INSERT INTO ipl_store (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO NOTHING",
+      [markerKey, JSON.stringify({ ranAt: new Date().toISOString(), fixed })]
+    );
+    logger.info({ fixed }, "[startup] fixZeroSumPrizePools complete — season profit column rebalanced to ₹0");
+  } catch (e: any) {
+    logger.error({ err: e.message, stack: e.stack }, "[startup] fixZeroSumPrizePools failed");
+  }
+}
+
 const PgSession = connectPg(session);
 
 const sessionPool = new pg.Pool({
@@ -970,5 +1058,5 @@ app.use("/api", (req: Request, _res: Response, next: NextFunction) => {
 
 app.use("/api", router);
 
-export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068, recoverPUB068_v2, fixMid999PlayoffPrizeCorruption, clearStaleScorePUB200, clearStaleScorePUB201 };
+export { sessionPool, patchMissingPredResults, restorePub020Teams, recomputePub020Points, fixFinalptsPUB020AndSeason, clearStaleScorePUB040, injectRashidIntoTHAMpub068, recoverPUB068_v2, fixMid999PlayoffPrizeCorruption, clearStaleScorePUB200, clearStaleScorePUB201, fixZeroSumPrizePools };
 export default app;

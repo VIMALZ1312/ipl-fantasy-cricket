@@ -1193,7 +1193,12 @@ export default function App(){
     raw.players=raw.players||{};
     // Rank teams (tie-aware: shared rank + pooled prize split)
     const ranked=[...lg.teams].sort((a,b)=>(b.points||0)-(a.points||0));
-    const tcForPrize=lg.matchId>=SEASON_LOCK_MID?SEASON_TEAM_COUNT:(ranked.length||5);
+    // Use chronoMid, not the raw mid number: out-of-order ids (sentinel 999 sorts
+    // before the lock; mids 48/57/62 are numerically < 68 but chronologically
+    // after it) must be classed by true date so the pool size matches how many
+    // owners were in the league (= owed an entry fee) that match. Post-lock
+    // matches always use the fixed 6-player pool even when someone is a no-show.
+    const tcForPrize=chronoMid(lg.matchId)>=chronoMid(SEASON_LOCK_MID)?SEASON_TEAM_COUNT:(ranked.length||5);
     const dist=distributePrizesWithTies(ranked,tcForPrize,lg.matchId);
     ranked.forEach((team,i)=>{
       const name=normalizeOwner(team.ownerName); // normalize casing to prevent duplicate rows
@@ -1209,8 +1214,9 @@ export default function App(){
         leagueCode:lg.code,teamName:team.teamName,
         captain:team.captain,vc:team.vc,joined:true,
         // Lock match at fixed season size so prize stays 30/15/10/5/0/0
-        // even when fewer than 6 owners actually joined this match.
-        _teamCount:lg.matchId>=SEASON_LOCK_MID?SEASON_TEAM_COUNT:undefined,
+        // even when fewer than 6 owners actually joined this match. Classed by
+        // chronoMid so out-of-order ids (999 / 48 / 57 / 62) get the right era.
+        _teamCount:chronoMid(lg.matchId)>=chronoMid(SEASON_LOCK_MID)?SEASON_TEAM_COUNT:undefined,
         // Persist tie-split prize so computeSeasonStats reads it directly
         // instead of recomputing from rank (which would lose the split).
         _prizeAmt:dist[i].prize,
