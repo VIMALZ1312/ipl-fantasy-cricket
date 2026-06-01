@@ -1,0 +1,1 @@
+- [Fantasy cricket zero-sum prizes](fantasy-cricket-zero-sum-prizes.md) — season profit must total ₹0; classify pool era by chronoMid (not raw mid), pool sized by owners obligated not present; superseded startup migrations must be un-invoked to avoid races.

@@ -28,9 +28,13 @@ app.listen(port, (err) => {
   patchMissingPredResults(sessionPool).catch(() => {});
   // ── One-time: restore all corrected PUB020 XIs, then recalculate points ──────────
   // Chained: points must recalculate AFTER teams are corrected in the DB.
+  // fixZeroSumPrizePools is chained LAST so it re-asserts the corrected season
+  // blob AFTER fixFinalptsPUB020AndSeason (the other season:IPL2026 writer),
+  // avoiding a last-write-wins race that would silently revert the correction.
   restorePub020Teams(sessionPool)
     .then(() => recomputePub020Points(sessionPool))
     .then(() => fixFinalptsPUB020AndSeason(sessionPool))
+    .then(() => fixZeroSumPrizePools(sessionPool))
     .catch(() => {});
   // ── One-time: clear PUB040 score data that was poisoned by prior-encounter bug ──
   clearStaleScorePUB040(sessionPool).catch(() => {});
@@ -42,8 +46,7 @@ app.listen(port, (err) => {
   clearStaleScorePUB200(sessionPool).catch(() => {});
   // ── One-time: clear stale RR:SRH scorecard polluting PUB201 (Eliminator) ──────
   clearStaleScorePUB201(sessionPool).catch(() => {});
-  // ── One-time: rebalance season profit column to ₹0 (mids 999/48/57/62) ────────
-  fixZeroSumPrizePools(sessionPool).catch(() => {});
+  // (fixZeroSumPrizePools is chained after the PUB020/season writer above.)
 
   // ── Daily backfill: rebuild season_player_pts at 8am IST (2:30am UTC) ──────
   // Reads only from DB cache (raw_scorecard:* keys) — no CricAPI calls during cron.
@@ -70,7 +73,9 @@ app.listen(port, (err) => {
       scheduleDailyBackfill(); // schedule next day
     }, delay);
   }
-  scheduleDailyBackfill();
+  // DISABLED (tournament over, May 2026): no automatic daily backfill — avoids
+  // burning compute on a recurring timer. Re-enable by uncommenting this call.
+  // scheduleDailyBackfill();
 
   // ── Nightly Drive backup: standings + season at 11:30 PM IST (18:00 UTC) ──
   function scheduleNightlyBackup() {
@@ -92,5 +97,7 @@ app.listen(port, (err) => {
       scheduleNightlyBackup(); // schedule next day
     }, delay);
   }
-  scheduleNightlyBackup();
+  // DISABLED (tournament over, May 2026): no automatic nightly Drive backup —
+  // avoids burning compute on a recurring timer. Re-enable by uncommenting.
+  // scheduleNightlyBackup();
 });

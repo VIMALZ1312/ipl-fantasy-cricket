@@ -924,18 +924,17 @@ async function injectRashidIntoTHAMpub068(pool: pg.Pool): Promise<void> {
 // The frontend now compares by chronoMid so this can't recur. Idempotent.
 async function fixZeroSumPrizePools(pool: pg.Pool): Promise<void> {
   try {
-    const markerKey = "migration:fixZeroSumPrizePools_v1";
-    const marker = await pool.query("SELECT 1 FROM ipl_store WHERE key = $1", [markerKey]);
-    if (marker.rows.length) return;
-
+    // Self-healing (runs every startup, NOT one-shot). These four rescheduled
+    // matches (out-of-order mids) kept getting re-corrupted by the Season tab's
+    // full-rebuild path, so a one-shot data patch could not survive. The frontend
+    // rebuild now classes pools by chronoMid, so this should stay a no-op — but
+    // re-asserting the correct values on every boot guarantees the season profit
+    // column lands on ₹0 regardless. It only writes when a value is actually
+    // wrong, so the steady-state cost is a single SELECT.
     const r = await pool.query("SELECT data FROM ipl_store WHERE key = 'season:IPL2026'");
     const season: any = r.rows[0]?.data;
     if (!season?.players) {
       logger.warn("[startup] fixZeroSumPrizePools: season:IPL2026 missing, skipping");
-      await pool.query(
-        "INSERT INTO ipl_store (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO NOTHING",
-        [markerKey, JSON.stringify({ ranAt: new Date().toISOString(), action: "noop-no-season" })]
-      );
       return;
     }
 
@@ -975,13 +974,8 @@ async function fixZeroSumPrizePools(pool: pg.Pool): Promise<void> {
         "UPDATE ipl_store SET data = $1::jsonb, updated_at = NOW() WHERE key = 'season:IPL2026'",
         [JSON.stringify(season)]
       );
+      logger.info({ fixed }, "[startup] fixZeroSumPrizePools applied corrections — season profit column rebalanced to ₹0");
     }
-
-    await pool.query(
-      "INSERT INTO ipl_store (key, data, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (key) DO NOTHING",
-      [markerKey, JSON.stringify({ ranAt: new Date().toISOString(), fixed })]
-    );
-    logger.info({ fixed }, "[startup] fixZeroSumPrizePools complete — season profit column rebalanced to ₹0");
   } catch (e: any) {
     logger.error({ err: e.message, stack: e.stack }, "[startup] fixZeroSumPrizePools failed");
   }
